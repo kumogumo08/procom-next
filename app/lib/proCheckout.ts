@@ -85,12 +85,9 @@ export function proBillingTargetAllowed(env: ProBillingEnv): boolean {
   return proBillingOperationalPlace(env) !== 'closed';
 }
 
-// 本番の会員向け PHOTO BOARD は公開作業まで停止する。
-const PRODUCTION_PRO_RELEASED = false;
-
+/** PHOTO BOARD の会員フラグを適用できる環境か。課金基盤・新規受付の切り替えとは独立。 */
 export function proReleaseAllowed(env: ProBillingEnv): boolean {
-  const place = proBillingPlace(env);
-  return place === 'emulator' || (PRODUCTION_PRO_RELEASED && place === 'production');
+  return proBillingPlace(env) !== 'closed';
 }
 
 export type ProPriceShape = {

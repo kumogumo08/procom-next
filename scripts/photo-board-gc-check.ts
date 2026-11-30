@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { canUsePhotoBoard } from '@/lib/photoBoardAccess';
+import { photoBoardAccess } from '@/lib/photoBoardAccess';
 import {
   canonicalPhotoBoardImageUrl,
   photoBoardGcAction,
@@ -69,22 +69,28 @@ assert(photoGc.includes('deleteAfterMs: now + PHOTO_RETENTION_MS'), '期限は�
 assert(photoGc.includes("where('deleteAfterMs', '<=', now)"), '期限前の予約は走査しない');
 assert(photoGc.includes("objectPath.startsWith(`${PHOTO_BOARD_FOLDER}/`)"), '走査の削除分岐はPHOTO BOARDだけ');
 assert(imageRoute.includes('schedulePhotoBoardRetention(uid, objectPath)'), '画像APIが猶予を記録する');
-assert(imageRoute.includes('if (!canUsePhotoBoard(session.uid))'), '画像APIはサーバー側で権限を見る');
-assert(userRoute.includes('if (!canUsePhotoBoard(sessionUid))'), '保存APIはサーバー側で権限を見る');
-assert(userRoute.includes('photoBoardForSave = existingProfile.photoBoard'), '非管理者の保存は既存ボードを残す');
-assert(userRoute.includes('includePhotoBoardForViewer'), '取得APIは権限のある本人だけ返す');
-assert(page.includes('const photoBoardEnabled = isEditable && canUsePhotoBoard(loggedInUid)'), '表示は本人かつ権限');
-assert(page.includes('hidePhotoBoard'), '公開ページの初期データからボードを外す');
+assert(imageRoute.includes('readPhotoBoardAccess'), '画像APIはサーバー側で権限を見る');
+assert(imageRoute.includes('status: 403'), '無権限の画像操作は403');
+assert(userRoute.includes('readPhotoBoardAccess'), '保存APIはサーバー側で権限を見る');
+assert(userRoute.includes('photoBoardForSave = existingProfile.photoBoard'), '無権限の保存は既存ボードを残す');
+assert(userRoute.includes('sectionOrderForPhotoBoardSave'), '無権限では並びへPHOTO BOARDを足さない');
+assert(userRoute.includes('photoBoardProfileForViewer'), '取得APIは閲覧者と所有者の権限に応じて返す');
+assert(page.includes('photoBoardProfileForViewer(profile, uid, loggedInUid)'), '表示は所有者と認証済み閲覧者の権限を確認する');
+assert(read('app/lib/photoBoardAccessServer.ts').includes('hidePhotoBoard(profile)'), '非公開時は共通処理で初期データからボードを外す');
 assert(deletion.includes("deleteOwnedStoragePrefix(uid, 'photo-board')"), '退会時のフォルダ削除は維持');
-assert(access.includes('return isAdmin(uid ?? undefined)'), '権限は既存の管理者判定だけ');
+assert(access.includes('paidBlockAccess('), 'PHOTO BOARDは共通権限を使う');
 assert(!access.includes('isAdmin:') && !access.includes('body.isAdmin'), 'クライアントの管理者フラグは見ない');
 
 const previousAdminUids = process.env.ADMIN_UIDS;
 process.env.ADMIN_UIDS = 'gc-check-admin';
 try {
-  assert(canUsePhotoBoard('gc-check-admin'), '管理者は使える');
-  assert(!canUsePhotoBoard('gc-check-user'), '非管理者は使えない');
-  assert(!canUsePhotoBoard(null), '未ログインは使えない');
+  const now = 1_700_000_000;
+  const admin = photoBoardAccess({ uid: 'gc-check-admin', billing: null, now, suspended: false, deletionPending: false });
+  assert(admin.edit && admin.show, '管理者は使える');
+  const user = photoBoardAccess({ uid: 'gc-check-user', billing: null, now, suspended: false, deletionPending: false });
+  assert(!user.edit && !user.show, '契約のない会員は使えない');
+  const anon = photoBoardAccess({ uid: null, billing: null, now, suspended: false, deletionPending: false });
+  assert(!anon.edit && !anon.show, '未ログインは使えない');
 } finally {
   if (previousAdminUids === undefined) delete process.env.ADMIN_UIDS;
   else process.env.ADMIN_UIDS = previousAdminUids;

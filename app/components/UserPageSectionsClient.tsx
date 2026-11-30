@@ -611,10 +611,12 @@ export default function UserPageSectionsClient({
   verifiedBaseProducts = [],
   verifiedBaseShopUrl = null,
   photoBoardEnabled,
+  photoBoardVisible,
 }: {
   uid: string;
   isEditable: boolean;
   photoBoardEnabled: boolean;
+  photoBoardVisible: boolean;
   initialProfile: Profile;
   initialSectionOrder: string[];
   initialApps: AppProject[];
@@ -1220,12 +1222,12 @@ export default function UserPageSectionsClient({
           onSettingsChange={isEditable ? onStoresProductsSettingsChange : undefined}
         />
       ),
-      PhotoBoard: photoBoardEnabled ? (
+      PhotoBoard: photoBoardVisible ? (
         <PhotoBoardBlock
-          isEditable={isEditable}
+          isEditable={isEditable && photoBoardEnabled}
           initialItems={draftProfile.photoBoard?.items}
           initialTheme={draftProfile.photoBoard?.theme}
-          onDraftChange={onPhotoBoardDraftChange}
+          onDraftChange={photoBoardEnabled ? onPhotoBoardDraftChange : undefined}
         />
       ) : null,
     }),
@@ -1246,6 +1248,7 @@ export default function UserPageSectionsClient({
       onStoresProductsSettingsChange,
       onPhotoBoardDraftChange,
       photoBoardEnabled,
+      photoBoardVisible,
       verifiedBaseProducts,
       verifiedBaseShopUrl,
       onTikTokDraftChange,
@@ -1497,9 +1500,16 @@ export default function UserPageSectionsClient({
               {draggingBlockId ? <BlockDragPreview id={draggingBlockId} /> : null}
             </DragOverlay>
             <BlockAddControl
-              available={availableBlocks(visibleOrder).filter(
-                (block) => photoBoardEnabled || block !== 'PhotoBoard'
-              )}
+              available={
+                photoBoardEnabled
+                  ? availableBlocks(visibleOrder)
+                  : availableBlocks(visibleOrder).filter((block) => block !== 'PhotoBoard')
+              }
+              locked={
+                photoBoardEnabled || !availableBlocks(visibleOrder).includes('PhotoBoard')
+                  ? []
+                  : ['PhotoBoard']
+              }
               closeTick={addPanelCloseTick}
               dragActive={paletteDrag}
               onAdd={(block) => applyBlockEdit({ op: 'add', block })}

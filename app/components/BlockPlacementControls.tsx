@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -12,6 +13,7 @@ import {
   type BlockAddCategoryId,
 } from '@/lib/blockAddCategories';
 import { BLOCK_LABELS, isKnownBlockType, type BlockType } from '@/lib/blockLayout';
+import { addCategoryAvailability, isProBlock, PRO_BLOCK_SUMMARY } from '@/lib/proBlocks';
 
 export const PALETTE_DRAG_PREFIX = 'palette:';
 export const PROFILE_INSERT_COLUMN_ID = 'profile-insert-column';
@@ -110,13 +112,55 @@ function PaletteAddOption({
   );
 }
 
+function CategoryBlocks({
+  blocks,
+  available,
+  locked,
+  onAdd,
+}: {
+  blocks: readonly BlockType[];
+  available: readonly BlockType[];
+  locked: readonly BlockType[];
+  onAdd: (block: BlockType) => void;
+}) {
+  const addable = availableBlocksInCategory(blocks, available);
+  const lockedSet = new Set<string>(locked);
+  const lockedBlocks = blocks.filter((block) => lockedSet.has(block)).filter(isProBlock);
+  if (addable.length === 0 && lockedBlocks.length === 0) {
+    return <p className="block-placement-note">このカテゴリのブロックはすべて追加済みです。</p>;
+  }
+  return (
+    <>
+      {addable.map((block) => (
+        <PaletteAddOption key={block} block={block} onAdd={onAdd} />
+      ))}
+      {lockedBlocks.map((block) => (
+        <div key={block} className="block-add-locked" data-pro-locked="" role="group" aria-label="PROのため追加できません">
+          <p className="block-add-locked__title">
+            <span className="block-add-pro">PRO</span>
+            <span>{BLOCK_LABELS[block]}</span>
+            <span aria-hidden="true">🔒</span>
+          </p>
+          <p className="block-placement-note">{PRO_BLOCK_SUMMARY[block]}</p>
+          <p className="block-placement-note">無料会員は追加できません。説明はここから確認できます。</p>
+          <Link href="/pro" className="block-add-locked__link">
+            PROの内容を見る
+          </Link>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function BlockAddControl({
   available,
+  locked = [],
   onAdd,
   closeTick = 0,
   dragActive = false,
 }: {
   available: readonly BlockType[];
+  locked?: readonly BlockType[];
   onAdd: (block: BlockType) => void;
   closeTick?: number;
   dragActive?: boolean;
@@ -136,9 +180,6 @@ export function BlockAddControl({
   const wasOpenRef = useRef(false);
   const closeTickRef = useRef(closeTick);
   const selectedCategory = BLOCK_ADD_CATEGORIES.find((category) => category.id === categoryId) ?? null;
-  const selectedBlocks = selectedCategory
-    ? availableBlocksInCategory(selectedCategory.blocks, available)
-    : [];
 
   const closePanel = useCallback(() => {
     restoreCategoryRef.current = null;
@@ -259,29 +300,24 @@ export function BlockAddControl({
               </h2>
             ) : null}
             <div className="block-add-panel__list">
-              {available.length === 0 ? (
+              {available.length === 0 && locked.length === 0 ? (
                 <p className="block-placement-note">
                   追加できるブロックはありません。すべての種類が配置済みです。
                 </p>
               ) : selectedCategory ? (
-                selectedBlocks.length === 0 ? (
-                  <p className="block-placement-note">このカテゴリのブロックはすべて追加済みです。</p>
-                ) : (
-                  selectedBlocks.map((block) => (
-                    <PaletteAddOption
-                      key={block}
-                      block={block}
-                      onAdd={(next) => {
-                        onAdd(next);
-                        closePanel();
-                      }}
-                    />
-                  ))
-                )
+                <CategoryBlocks
+                  blocks={selectedCategory.blocks}
+                  available={available}
+                  locked={locked}
+                  onAdd={(next) => {
+                    onAdd(next);
+                    closePanel();
+                  }}
+                />
               ) : (
                 BLOCK_ADD_CATEGORIES.map((category) => {
-                  const count = availableBlocksInCategory(category.blocks, available).length;
-                  const placed = count === 0;
+                  const state = addCategoryAvailability(category.blocks, available, locked);
+                  const placed = state === 'placed';
                   return (
                     <button
                       key={category.id}
@@ -290,11 +326,15 @@ export function BlockAddControl({
                       data-category={category.id}
                       data-block-add-category={category.id}
                       data-block-add-option={placed ? undefined : ''}
+                      data-pro-locked={state === 'locked' ? '' : undefined}
                       disabled={placed}
                       onClick={() => setCategoryId(category.id)}
                     >
                       <span className="block-add-category__text">
-                        <span className="block-add-category__label">{category.label}</span>
+                        <span className="block-add-category__label">
+                          {category.label}
+                          {state === 'locked' ? <span className="block-add-pro">PRO</span> : null}
+                        </span>
                         <span className="block-add-category__description">
                           {placed ? 'すべて追加済み' : category.description}
                         </span>

@@ -16,6 +16,7 @@
 
 # next.js
 /.next/
+/.next-emulator/
 /out/
 
 # production
@@ -43,6 +44,9 @@ next-env.d.ts
 
 user_data/
 firebase-key.json
+
+# Firebase Emulator export（ローカルのテストデータ）
+/scripts/onboarding-emulator/export/
 
 # Firebase Emulator logs
 firebase-debug.log

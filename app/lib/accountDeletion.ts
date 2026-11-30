@@ -5,6 +5,7 @@ import { assertDeletionSealConfigured, classifyDeletionMarker, signDeletionMarke
 import { enqueueUserListing, listingOutboxPending, runListingWorker } from '@/lib/listing/firestoreListing';
 import { deleteSupportHistory } from '@/lib/oshiDaily';
 import { invalidateListingAfterUnpublish, invalidateListingPages } from '@/lib/listing/listingCache';
+import { stopProBillingForWithdrawal } from '@/lib/proWithdrawalServer';
 
 const MARKER = 'accountDeletions';
 const SWEEP_LIMIT = 20;
@@ -43,6 +44,7 @@ export type AccountDeletionPorts = {
   noteAuthDeleted(uid: string): Promise<void>;
   deleteMarker(uid: string): Promise<void>;
   unpublish(uid: string): Promise<void>;
+  stopBilling(uid: string): Promise<void>;
   deleteAuth(uid: string): Promise<void>;
   deleteStorage(uid: string): Promise<void>;
   deleteUserDoc(uid: string): Promise<void>;
@@ -83,6 +85,7 @@ export async function runAccountDeletion(uid: string, ports: AccountDeletionPort
   }
 
   await ports.unpublish(uid);
+  await ports.stopBilling(uid);
   await ports.deleteAuth(uid);
   await ports.noteAuthDeleted(uid);
   await ports.deleteStorage(uid);
@@ -191,6 +194,7 @@ export async function resumeIncompleteAccountDeletions(
       }
       const steps: Array<[string, () => Promise<void>]> = [
         ['unpublish', () => ports.unpublish(uid)],
+        ['stopBilling', () => ports.stopBilling(uid)],
         ['deleteStorage', () => ports.deleteStorage(uid)],
         ['deleteUserDoc', () => ports.deleteUserDoc(uid)],
         ['syncListing', () => ports.syncListing(uid)],
@@ -295,6 +299,9 @@ export function firebaseDeletionPorts(): AccountDeletionPorts {
       }
       await enqueueUserListing(uid);
       invalidateListingAfterUnpublish();
+    },
+    async stopBilling(uid) {
+      await stopProBillingForWithdrawal(uid);
     },
     async deleteAuth(uid) {
       try {

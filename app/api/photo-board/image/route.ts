@@ -13,7 +13,7 @@ import {
   PHOTO_BOARD_FOLDER,
   photoBoardImagePaths,
 } from '@/lib/photoBoard';
-import { canUsePhotoBoard } from '@/lib/photoBoardAccess';
+import { readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
 import { schedulePhotoBoardRetention } from '@/lib/photoGc';
 
 export const runtime = 'nodejs';
@@ -30,7 +30,8 @@ async function ownerUid(req: NextRequest): Promise<string | NextResponse> {
   }
   const suspended = await rejectIfSuspended(session.uid);
   if (suspended) return suspended;
-  if (!canUsePhotoBoard(session.uid)) {
+  const access = await readPhotoBoardAccess(session.uid);
+  if (!access.edit) {
     return NextResponse.json({ error: '権限がありません' }, { status: 403 });
   }
   return session.uid;

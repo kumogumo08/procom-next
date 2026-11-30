@@ -58,6 +58,7 @@ const PrivacyPolicy: FC = () => {
           <p className="mb-2">収集した情報は、以下の目的で利用します：</p>
           <ul className="list-disc pl-6 space-y-1 mb-6">
             <li>ユーザー本人確認、マイページ作成・管理</li>
+            <li>有料機能の契約、決済、請求の確認</li>
             <li>サービスの改善や新機能開発</li>
             <li>不正アクセスの監視やセキュリティ確保</li>
           </ul>
@@ -67,17 +68,22 @@ const PrivacyPolicy: FC = () => {
             本人の同意がある場合または法令に基づく場合を除き、収集した情報を第三者に提供することはありません。
           </p>
 
-          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">4. セキュリティ</h2>
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">4. 契約と決済の委託</h2>
+          <p className="mb-6">
+            PROの申込みでは、決済に必要な情報の取り扱いをStripeに委託します。この委託は、前項の第三者提供とは別です。カード番号の入力先はStripeの決済画面です。当サイトが保存するのは、契約の状態、料金、期間、Stripeの顧客を識別する情報です。退会後も、これらの契約・請求の記録と、Stripeに残る顧客情報は削除しません。保存期間は、このページでは定めていません。
+          </p>
+
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">5. セキュリティ</h2>
           <p className="mb-6">
             当サイトは、ユーザーの情報を安全に管理するため、適切なセキュリティ対策を講じています。
           </p>
 
-          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">5. プライバシーポリシーの変更</h2>
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">6. プライバシーポリシーの変更</h2>
           <p className="mb-6">
             本ポリシーは必要に応じて変更されることがあります。重要な変更がある場合は、当サイト上で告知します。
           </p>
 
-          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">6. お問い合わせ</h2>
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">7. お問い合わせ</h2>
           <p>
             本ポリシーに関するお問い合わせは、
             <Link href="/help" className="text-blue-600 underline hover:text-blue-800">

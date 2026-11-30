@@ -36,7 +36,6 @@ import {
   type ProductGallerySettings,
 } from '@/lib/productGallery';
 import {
-  coercePhotoBoard,
   isSafePhotoBoardObject,
   MISSING_PHOTO_BOARD_IMAGE_MESSAGE,
   photoBoardImagePaths,
@@ -64,7 +63,8 @@ import { readUserSuspended } from '@/lib/accountSuspension';
 import { suspendedWriteResponse } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
-import { canUsePhotoBoard } from '@/lib/photoBoardAccess';
+import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
+import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
 import { rejectContactEmail } from '@/lib/contactEmail';
 
 initializeFirebaseAdmin();
@@ -77,11 +77,16 @@ function hasOwn(obj: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
 }
 
-/** 本人かつ PHOTO BOARD を使えるときだけ、取得結果にボードを載せる。 */
-async function includePhotoBoardForViewer(req: NextRequest, uid: string): Promise<boolean> {
-  const sessionUid = await resolveSessionUid(req);
-  if (sessionUid instanceof NextResponse || sessionUid !== uid) return false;
-  return canUsePhotoBoard(sessionUid);
+function settingsForPhotoBoardSave(existing: unknown, incoming: unknown, canEdit: boolean): Record<string, unknown> {
+  const merged = mergeProfileSettings(existing, incoming);
+  if (canEdit) return merged;
+  const existingOrder =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? (existing as { sectionOrder?: unknown }).sectionOrder
+      : undefined;
+  const order = sectionOrderForPhotoBoardSave(existingOrder, merged.sectionOrder, false);
+  if (Array.isArray(order)) merged.sectionOrder = order;
+  return merged;
 }
 
 /**
@@ -143,14 +148,17 @@ export async function GET(
     if (data?.deletionPending === true || readUserSuspended(data)) {
       return NextResponse.json({ error: 'ユーザーが存在しません' }, { status: 404 });
     }
-    const rawProfile = data?.profile || {};
-    if (isOnboardingBlocked(rawProfile)) {
-      const sessionUid = await resolveSessionUid(req);
+    const storedProfile = data?.profile || {};
+    const sessionUid = await resolveSessionUid(req);
+    if (isOnboardingBlocked(storedProfile)) {
       if (sessionUid instanceof NextResponse) return sessionUid;
       if (sessionUid !== uid) {
         return NextResponse.json({ error: 'ユーザーが存在しません' }, { status: 404 });
       }
     }
+    const { profile: rawProfile } = await photoBoardProfileForViewer(
+      storedProfile, uid, typeof sessionUid === 'string' ? sessionUid : null,
+    );
 
     const photos = Array.isArray(rawProfile.photos)
       ? rawProfile.photos
@@ -216,9 +224,8 @@ export async function GET(
             coerceStoresProductsSettings(rawProfile.storesProductsSettings) ?? emptyStoresShopSettings(),
         };
       })(),
-      ...(await includePhotoBoardForViewer(req, uid) &&
-      Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
-        ? { photoBoard: coercePhotoBoard(rawProfile.photoBoard, uid, bucket.name) }
+      ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
+        ? { photoBoard: rawProfile.photoBoard }
         : {}),
     };
 
@@ -226,7 +233,7 @@ export async function GET(
       message: 'ユーザー取得成功',
       uid,
       profile,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) {
     console.error('❌ ユーザー取得中エラー:', err);
     return NextResponse.json({ error: 'サーバーエラー' }, { status: 500 });
@@ -569,11 +576,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       }
     }
 
+    const boardAccess = await readPhotoBoardAccess(sessionUid);
     const photoBoardTouched =
       hasOwn(incomingProfileForGallery, 'photoBoard') || hasOwn(existingProfile, 'photoBoard');
     let photoBoardForSave: unknown;
     let prunePhotoBoardImages = false;
-    if (!canUsePhotoBoard(sessionUid)) {
+    if (!boardAccess.edit) {
       if (hasOwn(existingProfile, 'photoBoard')) photoBoardForSave = existingProfile.photoBoard;
     } else if (photoBoardTouched) {
       const fromClient = hasOwn(incomingProfileForGallery, 'photoBoard');
@@ -626,7 +634,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       bannerLinks: pickArray(incomingProfile, 'bannerLinks', existingProfile.bannerLinks),
       customLinks: pickArray(incomingProfile, 'customLinks', existingProfile.customLinks),
       emailForContact: pickString(incomingProfile, 'emailForContact', existingProfile.emailForContact),
-      settings: mergeProfileSettings(existingProfile.settings, profile.settings),
+      settings: settingsForPhotoBoardSave(existingProfile.settings, profile.settings, boardAccess.edit),
       productGallery: galleryForSave,
       productGallerySettings: settingsForSave,
       baseProducts: baseProductsForSave,

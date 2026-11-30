@@ -53,15 +53,15 @@ const OwnerPage: FC = () => {
 
           <h2 className="text-2xl text-[#38385a] mt-8 mb-2 font-semibold">お問い合わせ</h2>
           <p>
-            ご不明点やお問い合わせは{' '}
+            ご不明点やお問い合わせは info@procom.jp または{' '}
             <Link href="/help" className="text-blue-600 underline">
               ヘルプページ
-            </Link>{' '}
-            またはお問い合わせフォームよりご連絡ください。
+            </Link>
+            よりご連絡ください。
           </p>
 
           <h2 className="text-2xl text-[#38385a] mt-8 mb-2 font-semibold">所在地</h2>
-          <p>東京都内（詳細はお問い合わせに応じて開示）</p>
+          <p>現に活動している住所と電話番号は、info@procom.jp への請求があれば電子メールで遅滞なく開示します。</p>
 
           <h2 className="text-2xl text-[#38385a] mt-8 mb-2 font-semibold">運営開始日</h2>
           <p>2025年5月</p>

@@ -3,9 +3,7 @@ const nextConfig = {
   trailingSlash: false,
   output: 'standalone',
   reactStrictMode: true,
-  env: {
-    FIREBASE_KEY_PATH: process.env.FIREBASE_KEY_PATH,
-  },
+  // Keep FIREBASE_KEY_PATH server-side and resolve it at runtime.
   images: {
     remotePatterns: [
       {
@@ -18,7 +16,7 @@ const nextConfig = {
   experimental: {
     // 必要があればここに書く
   },
-  serverExternalPackages: ['sharp'],
+  serverExternalPackages: ['sharp', 'stripe'],
   // revalidate が60秒のページは s-maxage=60, stale-while-revalidate=60 になる。
   expireTime: 120,
   /**

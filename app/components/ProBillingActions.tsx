@@ -1,0 +1,78 @@
+'use client';
+
+import { useState } from 'react';
+
+import { hostedStripeUrl } from '@/lib/proHostedUrl';
+
+function useHostedPost(path: string, kind: 'checkout' | 'portal', fallback: string) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const start = () => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    void (async () => {
+      try {
+        const res = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        const body = (await res.json().catch(() => null)) as { url?: unknown; error?: unknown } | null;
+        const url = hostedStripeUrl(kind, body?.url);
+        if (!res.ok || !url) {
+          setError(typeof body?.error === 'string' && body.error.trim() ? body.error : fallback);
+          setPending(false);
+          return;
+        }
+        window.location.assign(url);
+      } catch {
+        setError(fallback);
+        setPending(false);
+      }
+    })();
+  };
+
+  return { pending, error, start };
+}
+
+export function ProPurchaseButton({
+  className,
+  noteClassName,
+  label,
+}: {
+  className: string;
+  noteClassName: string;
+  label: string;
+}) {
+  const { pending, error, start } = useHostedPost('/api/stripe/checkout', 'checkout', '購入を開始できません');
+  return (
+    <div>
+      <button type="button" className={className} disabled={pending} onClick={start}>
+        {pending ? '移動しています' : label}
+      </button>
+      {error ? (
+        <p className={noteClassName} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function ProPortalButton({ className, noteClassName }: { className: string; noteClassName: string }) {
+  const { pending, error, start } = useHostedPost('/api/stripe/portal', 'portal', '契約管理を開けません');
+  return (
+    <div>
+      <button type="button" className={className} disabled={pending} onClick={start}>
+        {pending ? '移動しています' : '契約を管理する'}
+      </button>
+      {error ? (
+        <p className={noteClassName} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

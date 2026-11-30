@@ -1,0 +1,65 @@
+/**
+ * PHOTO BOARD の権限をサーバーで読む。文書は作らないし、更新しない。
+ * 会員利用フラグが無い、または決済環境が閉じているときは契約を読まず、管理者だけにする。
+ * Checkout の公開フラグでは開かない。公開判定は渡された所有者の契約を見る。
+ */
+import 'server-only';
+
+import { readUserSuspended } from '@/lib/accountSuspension';
+import { bucket, db } from '@/lib/firebase-admin';
+import { coercePhotoBoard } from '@/lib/photoBoard';
+import { hidePhotoBoard, photoBoardAccess, photoBoardBilling, photoBoardUsesContract, photoBoardViewerAccess, type PhotoBoardAccessInput } from '@/lib/photoBoardAccess';
+import { readPastDueGraceSeconds, type PaidBlockAccess } from '@/lib/proAccess';
+import { readProBillingRecord } from '@/lib/proBillingServer';
+import { proBillingEnvFrom, proReleaseAllowed } from '@/lib/proCheckout';
+
+function memberPhotoBoardEnabled(): boolean {
+  return photoBoardUsesContract(
+    process.env.PRO_PHOTO_BOARD_MEMBER_ACCESS,
+    proReleaseAllowed(proBillingEnvFrom(process.env)),
+  );
+}
+
+export async function readPhotoBoardAccess(uid: string | null | undefined, now = Math.floor(Date.now() / 1000)): Promise<PaidBlockAccess> {
+  return readOwnerAccess(uid, memberPhotoBoardEnabled(), now);
+}
+
+async function readOwnerAccess(uid: string | null | undefined, useContract: boolean, now: number): Promise<PaidBlockAccess> {
+  if (!uid) {
+    return photoBoardAccess({ uid, billing: null, now, suspended: false, deletionPending: false });
+  }
+  const [user, billing] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    useContract ? readProBillingRecord(uid) : Promise.resolve(null),
+  ]);
+  const data = user.data();
+  const input: PhotoBoardAccessInput = {
+    uid,
+    billing: photoBoardBilling(billing, useContract),
+    now,
+    suspended: readUserSuspended(data),
+    deletionPending: !!data && (data as { deletionPending?: unknown }).deletionPending === true,
+    pastDueGraceSeconds: readPastDueGraceSeconds(process.env.PRO_PAST_DUE_GRACE_SECONDS),
+    accountKind: data?.accountKind,
+  };
+  return photoBoardAccess(input);
+}
+
+export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; settings?: unknown }>(
+  profile: T,
+  ownerUid: string,
+  viewerUid: string | null,
+): Promise<{ profile: T; access: PaidBlockAccess }> {
+  const memberAccess = memberPhotoBoardEnabled();
+  if (!memberAccess && viewerUid !== ownerUid) {
+    return { profile: hidePhotoBoard(profile), access: { edit: false, show: false } };
+  }
+  const ownerAccess = await readOwnerAccess(ownerUid, memberAccess, Math.floor(Date.now() / 1000));
+  const access = photoBoardViewerAccess(ownerUid, viewerUid, ownerAccess, memberAccess, profile);
+  if (!access.show) return { profile: hidePhotoBoard(profile), access };
+  if (!Object.prototype.hasOwnProperty.call(profile, 'photoBoard')) return { profile, access };
+  return {
+    profile: { ...profile, photoBoard: coercePhotoBoard(profile.photoBoard, ownerUid, bucket.name) },
+    access,
+  };
+}

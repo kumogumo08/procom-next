@@ -11,6 +11,8 @@ const REDIRECT_EXCLUDED_PATHS = new Set([
   '/register',
   '/forgot-password',
   '/reset',
+  // Stripe の Webhook は POST のまま届ける。転送すると署名検証に失敗する。
+  '/api/stripe/webhook',
 ]);
 
 export function middleware(request: NextRequest) {

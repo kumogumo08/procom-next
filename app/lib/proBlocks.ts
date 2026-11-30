@@ -1,0 +1,34 @@
+/**
+ * 有料ブロックの追加画面。今は PHOTO BOARD だけ。
+ * 置けるかどうかはサーバーの権限が決める。この一覧は説明の表示に使う。
+ */
+import type { BlockType } from '@/lib/blockLayout';
+
+export const PRO_BLOCKS = ['PhotoBoard'] as const satisfies readonly BlockType[];
+
+export const PRO_BLOCK_SUMMARY: Record<(typeof PRO_BLOCKS)[number], string> = {
+  PhotoBoard: '写真を最大10枚、7種類のテーマで並べるボードです。PROで最初に提供する機能です。',
+};
+
+export function isProBlock(block: string): block is (typeof PRO_BLOCKS)[number] {
+  return (PRO_BLOCKS as readonly string[]).includes(block);
+}
+
+/** すべて追加済みと、PROのため追加できない状態を分ける。 */
+export function addCategoryAvailability(
+  blocks: readonly string[],
+  available: readonly string[],
+  locked: readonly string[]
+): 'placed' | 'addable' | 'locked' {
+  const availableSet = new Set(available);
+  const lockedSet = new Set(locked);
+  let addable = false;
+  let lockedOnly = false;
+  for (const block of blocks) {
+    if (availableSet.has(block)) addable = true;
+    else if (lockedSet.has(block)) lockedOnly = true;
+  }
+  if (addable) return 'addable';
+  if (lockedOnly) return 'locked';
+  return 'placed';
+}

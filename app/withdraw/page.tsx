@@ -52,7 +52,12 @@ const WithdrawPage: FC = () => {
           </ul>
 
           <p className="mb-6">
-            退会後は、登録情報・プロフィール・SNSリンク・写真・予定などのすべてのデータが完全に削除されます。
+            退会後は、登録情報、プロフィール、SNSリンク、写真、予定を削除します。契約と請求の記録、およびStripeに残る顧客情報は削除しません。
+          </p>
+
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">PROを契約している場合</h2>
+          <p className="mb-6">
+            退会すると、継続中のPROの請求は停止します。アカウントを残したまま、期間の終わりに解約する操作は、アカウント設定の「契約を管理する」です。そちらの予約後は、その期間が終わるまで利用できます。
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">注意事項</h2>

@@ -19,7 +19,7 @@ async function AccountMembership() {
     if (!snap.exists || snap.get('deletionPending') === true) return null;
 
     const view = mypageView(snap.get('accountKind'), snap.get('profile'), snap.get('fanName'));
-    const [offer, contract] = await Promise.all([loadProOffer(), loadProContract(uid)]);
+    const [offer, contract] = await Promise.all([loadProOffer(uid), loadProContract(uid)]);
     return (
       <div className={styles.page}>
         <ProMembershipCard viewer={view.role === 'fan' ? 'fan' : 'creator'} offer={offer} contract={contract} />

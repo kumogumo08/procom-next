@@ -18,8 +18,8 @@ import {
   checkoutLockUntil,
   checkoutReturnUrls,
   expectedProUnitAmount,
-  parseCheckoutEnabled,
   parseCheckoutOffer,
+  proCheckoutOpenForViewer,
   planCheckoutSubscriptions,
   proPriceIds,
   purchaseEligibility,
@@ -99,7 +99,7 @@ export async function startProCheckout(input: {
   });
   const place = proBillingOperationalPlace(proBillingEnvFrom(process.env));
   const gate = checkoutGate({
-    enabled: parseCheckoutEnabled(process.env.STRIPE_PRO_CHECKOUT_ENABLED) && place !== 'closed',
+    enabled: proCheckoutOpenForViewer(input.uid, process.env),
     offer: parseCheckoutOffer(process.env.STRIPE_PRO_OFFER),
     introPriceId: prices.intro,
     standardPriceId: prices.standard,

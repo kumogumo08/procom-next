@@ -101,14 +101,14 @@ function PurchaseAction({
 }
 
 export default async function ProPage() {
-  const offer = await loadProOffer();
+  let uid: string | null = null;
   let viewer: 'guest' | 'fan' | 'creator' = 'guest';
   let blocked = false;
   let contract: ProContractLoad | null = null;
   let authNote: string | null = null;
 
   try {
-    const uid = await getLoggedInUid();
+    uid = await getLoggedInUid();
     if (uid) {
       const snap = await db.collection('users').doc(uid).get();
       const data = snap.data();
@@ -120,6 +120,8 @@ export default async function ProPage() {
     if (!isAuthUnavailable(err)) throw err;
     authNote = AUTH_UNAVAILABLE_MESSAGE;
   }
+
+  const offer = await loadProOffer(uid);
 
   return (
     <>

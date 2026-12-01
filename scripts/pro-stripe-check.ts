@@ -24,6 +24,7 @@ import {
   proBillingOperationalPlace,
   proBillingEnvFrom,
   proBillingTargetAllowed,
+  proCheckoutOpenForViewer,
   proReleaseAllowed,
   planCheckoutSubscriptions,
   proPriceIds,
@@ -99,6 +100,42 @@ const productionEnv = proBillingEnvFrom({
   STRIPE_SECRET_KEY: 'sk_live_example',
 });
 assert(proBillingOperationalPlace(productionEnv) === 'closed', '本番鍵があっても課金基盤は既定で停止');
+const checkoutEnv: NodeJS.ProcessEnv = {
+  NODE_ENV: 'production',
+  FIREBASE_PROJECT_ID: 'procom-fea80',
+  STRIPE_SECRET_KEY: 'sk_live_example',
+  STRIPE_PRO_BILLING_ENABLED: '1',
+  STRIPE_PRO_CHECKOUT_ENABLED: '1',
+};
+const limitedCheckout = {
+  ...checkoutEnv,
+  STRIPE_PRO_CHECKOUT_MODE: 'limited',
+  STRIPE_PRO_CHECKOUT_ALLOWED_UIDS: ' pilot-1, ,pilot-2 ',
+};
+assert(proCheckoutOpenForViewer('pilot-1', limitedCheckout), '限定は許可UIDを通す');
+assert(proCheckoutOpenForViewer('pilot-2', limitedCheckout), '限定はカンマ区切りの複数UIDを通す');
+assert(!proCheckoutOpenForViewer('pilot', limitedCheckout), '限定は部分一致を拒否する');
+assert(!proCheckoutOpenForViewer('other', limitedCheckout), '限定は対象外UIDを拒否する');
+assert(!proCheckoutOpenForViewer(null, limitedCheckout), '限定は未ログインに案内しない');
+assert(!proCheckoutOpenForViewer('pilot-1', { ...limitedCheckout, STRIPE_PRO_CHECKOUT_ALLOWED_UIDS: undefined }), '限定はUIDリスト未設定で閉じる');
+assert(!proCheckoutOpenForViewer('pilot-1', { ...limitedCheckout, STRIPE_PRO_CHECKOUT_ALLOWED_UIDS: ' , ' }), '限定はUIDリストが空なら閉じる');
+assert(!proCheckoutOpenForViewer('pilot-1', checkoutEnv), 'モード未設定は閉じる');
+assert(!proCheckoutOpenForViewer('pilot-1', { ...limitedCheckout, STRIPE_PRO_CHECKOUT_MODE: 'invalid' }), '不正なモードは閉じる');
+const publicCheckout = { ...checkoutEnv, STRIPE_PRO_CHECKOUT_MODE: 'public' };
+assert(proCheckoutOpenForViewer('other', publicCheckout), '公開ではUIDリストは不要');
+assert(proCheckoutOpenForViewer(null, publicCheckout), '公開では未ログインにも料金を案内する');
+for (const env of [limitedCheckout, publicCheckout]) {
+  assert(!proCheckoutOpenForViewer('pilot-1', { ...env, STRIPE_PRO_BILLING_ENABLED: '0' }), '課金基盤OFFは受付停止');
+  assert(!proCheckoutOpenForViewer('pilot-1', { ...env, STRIPE_PRO_CHECKOUT_ENABLED: '0' }), 'Checkout OFFは受付停止');
+}
+const emulatorCheckout = {
+  ...limitedCheckout,
+  PROCOM_EMULATOR: '1',
+  FIREBASE_PROJECT_ID: 'demo-procom-local',
+  STRIPE_SECRET_KEY: 'sk_test_example',
+};
+assert(proCheckoutOpenForViewer('pilot-1', emulatorCheckout), 'Emulatorでも有効な限定Checkoutを通す');
+assert(!proCheckoutOpenForViewer('pilot-1', { ...emulatorCheckout, STRIPE_PRO_BILLING_ENABLED: '0' }), 'Emulatorでも課金基盤OFFは受付停止');
 assert(!proBillingTargetAllowed({ ...productionEnv, productionBillingEnabled: 'true' }), '課金基盤の有効値は厳密に1');
 assert(proReleaseAllowed(productionEnv), '有効な本番環境では課金基盤の停止中もPHOTO BOARDの会員フラグを適用できる');
 assert(!proReleaseAllowed({ ...productionEnv, secret: 'sk_test_example' }), '本番とテスト鍵の混在ではPHOTO BOARDの会員利用を拒否');

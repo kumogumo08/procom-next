@@ -85,6 +85,23 @@ export function proBillingTargetAllowed(env: ProBillingEnv): boolean {
   return proBillingOperationalPlace(env) !== 'closed';
 }
 
+/** 公開モードではゲストにも料金を案内する。Checkout API は認証済み UID のみ通す。 */
+export function proCheckoutOpenForViewer(uid: string | null, env: NodeJS.ProcessEnv): boolean {
+  if (
+    env.STRIPE_PRO_BILLING_ENABLED !== '1' ||
+    !parseCheckoutEnabled(env.STRIPE_PRO_CHECKOUT_ENABLED) ||
+    !proBillingTargetAllowed(proBillingEnvFrom(env))
+  ) {
+    return false;
+  }
+  if (env.STRIPE_PRO_CHECKOUT_MODE === 'public') return true;
+  return (
+    env.STRIPE_PRO_CHECKOUT_MODE === 'limited' &&
+    !!uid &&
+    (env.STRIPE_PRO_CHECKOUT_ALLOWED_UIDS ?? '').split(',').some((allowed) => allowed.trim() === uid)
+  );
+}
+
 /** PHOTO BOARD の会員フラグを適用できる環境か。課金基盤・新規受付の切り替えとは独立。 */
 export function proReleaseAllowed(env: ProBillingEnv): boolean {
   return proBillingPlace(env) !== 'closed';

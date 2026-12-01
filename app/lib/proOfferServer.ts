@@ -10,11 +10,10 @@ import type { ProSubscriptionStatus } from '@/lib/proBilling';
 import {
   acceptedProPrice,
   expectedProUnitAmount,
-  parseCheckoutEnabled,
   parseCheckoutOffer,
   proBillingEnvFrom,
   proBillingOperationalPlace,
-  proBillingTargetAllowed,
+  proCheckoutOpenForViewer,
   proPriceIds,
 } from '@/lib/proCheckout';
 import { INTRO_BOOK_COLLECTION, INTRO_BOOK_DOC, INTRO_SLOT_LIMIT, introUsedCount, readIntroBook } from '@/lib/proIntro';
@@ -64,14 +63,12 @@ async function readIntroUsed(): Promise<number | null> {
   }
 }
 
-export async function loadProOffer(): Promise<PublicProOffer> {
+export async function loadProOffer(uid: string | null): Promise<PublicProOffer> {
   const ids = proPriceIds({
     intro: process.env.STRIPE_PRICE_PRO_INTRO,
     standard: process.env.STRIPE_PRICE_PRO_STANDARD,
   });
-  const checkoutOpen =
-    parseCheckoutEnabled(process.env.STRIPE_PRO_CHECKOUT_ENABLED) &&
-    proBillingTargetAllowed(proBillingEnvFrom(process.env));
+  const checkoutOpen = proCheckoutOpenForViewer(uid, process.env);
   const [introAmount, standardAmount, introUsed] = await Promise.all([
     checkoutOpen && ids.intro ? readYenAmount(ids.intro) : Promise.resolve(null),
     checkoutOpen && ids.standard ? readYenAmount(ids.standard) : Promise.resolve(null),

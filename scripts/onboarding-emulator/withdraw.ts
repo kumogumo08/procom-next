@@ -337,6 +337,29 @@ async function main(): Promise<number> {
 
       const keeper = await seed('keeper');
 
+      const authOnly = await seed('auth-only');
+      const authOnlyJar: CookieJar = new Map();
+      const authOnlyToken = await signIn(authOnly.email, PASSWORD);
+      await sessionLogin(authOnlyToken, authOnlyJar);
+      await db.collection('users').doc(authOnly.uid).delete();
+      const authOnlyFresh: CookieJar = new Map();
+      const orphanLogin = await sessionLogin(authOnlyToken, authOnlyFresh);
+      const orphanSession = await request('/api/session', authOnlyJar);
+      row('Auth のみ残存', orphanLogin.status === 403 && authOnlyFresh.size === 0 && orphanSession.status === 403, `login=${orphanLogin.status} cookie=${orphanSession.status}`);
+
+      await admin.auth().setCustomUserClaims(authOnly.uid, { procomRegistration: 'pending', procomAccountKind: 'fan' });
+      const pendingSession = await request('/api/session', authOnlyJar);
+      const pendingLogin = await sessionLogin(await signIn(authOnly.email, PASSWORD), authOnlyFresh);
+      const resumedDoc = await db.collection('users').doc(authOnly.uid).get();
+      row('正規の登録再開', pendingSession.status === 200 && pendingLogin.status === 200 && resumedDoc.exists, `login=${pendingLogin.status} cookie=${pendingSession.status}`);
+
+      const fan = await seed('fan-session');
+      await db.collection('users').doc(fan.uid).update({ accountKind: 'fan' });
+      const fanJar: CookieJar = new Map();
+      const fanLogin = await sessionLogin(await signIn(fan.email, PASSWORD), fanJar);
+      const fanSession = await request('/api/session', fanJar);
+      row('ファンの通常ログイン', fanLogin.status === 200 && fanLogin.text.includes('/mypage') && fanSession.text.includes('"loggedIn":true'), `HTTP ${fanLogin.status}`);
+
       async function faulted(label: string, step: string) {
         const user = await seed(label);
         const jar: CookieJar = new Map();
@@ -368,14 +391,14 @@ async function main(): Promise<number> {
         authFail.failed.status === 500 && authStill.uid === authFail.user.uid && authDoc.exists && authDoc.get('deletionPending') === true && !authListed.exists && authFiles.length === 1,
         `HTTP ${authFail.failed.status}`
       );
-      async function sweep(fault?: string) {
+      async function sweep(fault?: string, retryAuthDeletion = false) {
         return request('/api/internal/account-deletion-resume', new Map(), {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             authorization: `Bearer ${process.env.ACCOUNT_DELETION_RESUME_SECRET ?? ''}`,
           },
-          body: JSON.stringify(fault ? { fault, uid: keeper.uid } : { uid: keeper.uid }),
+          body: JSON.stringify({ fault, uid: keeper.uid, retryAuthDeletion }),
         });
       }
 
@@ -399,14 +422,51 @@ async function main(): Promise<number> {
       row(
         '後処理はAuth残存を消さない',
         sweepWhileAuth.status === 200 &&
+          JSON.parse(sweepWhileAuth.text).authRemaining === 1 &&
           authAfterSweep.uid === authFail.user.uid &&
           authDocAfterSweep.exists &&
           authFilesAfter.length === 1 &&
           keeperDuringSweep.exists,
         `HTTP ${sweepWhileAuth.status}`
       );
+      const pendingToken = await signIn(authFail.user.email, PASSWORD);
+      const pendingFresh: CookieJar = new Map();
+      const pendingMarkerLogin = await sessionLogin(pendingToken, pendingFresh);
+      const pendingMarkerSession = await request('/api/session', authFail.jar);
+      await db.collection('users').doc(authFail.user.uid).update({ deletionPending: false });
+      const markerOnly = await request('/api/session', authFail.jar);
+      row('退会記録で新規ログインと既存Cookieを拒否', pendingMarkerLogin.status === 403 && pendingFresh.size === 0 &&
+        pendingMarkerSession.status === 403 && markerOnly.status === 403, `login=${pendingMarkerLogin.status} cookie=${markerOnly.status}`);
+
+      await db.collection('users').doc(fan.uid).update({ deletionPending: true });
+      const flagOnlyLogin = await sessionLogin(await signIn(fan.email, PASSWORD), new Map());
+      const flagOnlySession = await request('/api/session', fanJar);
+      row('deletionPending 単独でも拒否', flagOnlyLogin.status === 403 && flagOnlySession.status === 403, `login=${flagOnlyLogin.status} cookie=${flagOnlySession.status}`);
+
+      const previousCookie = new Map(authFail.jar);
       const authRetry = await request('/api/account/delete', authFail.jar, { method: 'DELETE' });
       row('14. Auth失敗後の再試行', authRetry.status === 200 && (await gone(authFail.user.uid)), `HTTP ${authRetry.status}`);
+      const deletedLogin = await sessionLogin(pendingToken, new Map());
+      const deletedSession = await request('/api/session', previousCookie);
+      row('退会完了後の再ログインと既存Cookie', deletedLogin.status === 401 &&
+        deletedSession.text.includes('"loggedIn":false'), `login=${deletedLogin.status} cookie=${deletedSession.status}`);
+
+      const operationRetry = await faulted('operations-retry', 'deleteAuth');
+      const billingRef = db.collection('billing').doc(operationRetry.user.uid);
+      await billingRef.set({ status: 'active' });
+      try {
+        const blockedRetry = await sweep(undefined, true);
+        const pendingAuth = await admin.auth().getUser(operationRetry.user.uid);
+        const pendingMarker = await db.collection('accountDeletions').doc(operationRetry.user.uid).get();
+        row('請求停止を確認できない場合は Auth と退会記録を保持', blockedRetry.status === 200 &&
+          JSON.parse(blockedRetry.text).failed === 1 && JSON.parse(blockedRetry.text).authRemaining === 1 &&
+          pendingAuth.uid === operationRetry.user.uid && pendingMarker.get('phase') === 'started', `HTTP ${blockedRetry.status}`);
+      } finally {
+        await billingRef.delete();
+      }
+      const retried = await sweep(undefined, true);
+      row('署名済み記録から Cookie なしで再試行', operationRetry.failed.status === 500 && retried.status === 200 &&
+        JSON.parse(retried.text).authRemaining === 0 && (await gone(operationRetry.user.uid)), `HTTP ${retried.status}`);
 
       const storeFail = await faulted('storefail', 'deleteStorage');
       let storeAuthGone = false;

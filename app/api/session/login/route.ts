@@ -7,12 +7,13 @@ import { ACCOUNT_SUSPENDED_PATH, readUserSuspended } from "@/lib/accountSuspensi
 import { profileLoginPath } from "@/lib/onboarding";
 import {
   claimsToPersist,
-  isFirestoreAlreadyExists,
   newUserRecord,
-  registrationResumeAction,
 } from "@/lib/registration";
 import { setSessionCookie } from "@/lib/session";
-import { AUTH_REJECTED_MESSAGE, AUTH_UNAVAILABLE_MESSAGE, classifyGetUserError, noteEmulatorAuthFault } from "@/lib/activeSession";
+import {
+  authRejectedResponse, authUnavailableResponse, AUTH_REJECTED_MESSAGE,
+  AUTH_UNAVAILABLE_MESSAGE, classifyGetUserError, loadAuthUser, requireActiveAccount,
+} from "@/lib/activeSession";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,8 +28,7 @@ export async function POST(req: NextRequest) {
     const uid = decoded.uid;
     let userRecord;
     try {
-      noteEmulatorAuthFault();
-      userRecord = await admin.auth().getUser(uid);
+      userRecord = await loadAuthUser(uid);
     } catch (lookupErr: unknown) {
       const code = (lookupErr as { code?: string }).code;
       console.error('SESSION LOGIN ERROR', code ?? 'unknown');
@@ -41,24 +41,19 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ ok: false, error: AUTH_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
-    if (userRecord.disabled === true) {
-      return NextResponse.json({ ok: false, error: AUTH_REJECTED_MESSAGE }, { status: 403 });
-    }
     const db = admin.firestore();
-    const userRef = db.collection("users").doc(uid);
-    const existing = await userRef.get();
-    if (
-      registrationResumeAction({
-        documentExists: existing.exists,
-        claim: userRecord.customClaims?.procomRegistration,
-      }) === "create-missing-document"
-    ) {
+    const account = await requireActiveAccount(userRecord);
+    const userRef = account.document.ref;
+    let saved = account.document;
+    if (account.canResumeRegistration) {
       const name =
         typeof userRecord.displayName === "string" && userRecord.displayName.trim()
           ? userRecord.displayName.trim()
           : "ユーザー";
-      try {
-        await userRef.create({
+      await db.runTransaction(async (transaction) => {
+        const current = await requireActiveAccount(userRecord, transaction);
+        if (!current.canResumeRegistration) return;
+        transaction.create(userRef, {
           ...newUserRecord({
             uid,
             email: userRecord.email ?? decoded.email ?? "",
@@ -68,12 +63,9 @@ export async function POST(req: NextRequest) {
           }),
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-      } catch (resumeErr: unknown) {
-        const code = (resumeErr as { code?: unknown }).code;
-        if (!isFirestoreAlreadyExists(code)) throw resumeErr;
-      }
+      });
+      saved = (await requireActiveAccount(userRecord)).document;
     }
-    const saved = await userRef.get();
     // 確認メールのリンクは Auth 側で処理されるため、再ログイン時に Firestore を同期する。
     const authEmail = userRecord.email;
     if (saved.exists && authEmail && saved.get('email') !== authEmail) {
@@ -109,6 +101,8 @@ export async function POST(req: NextRequest) {
     return res;
 
   } catch (e: unknown) {
+    const accountFailure = authUnavailableResponse(e) ?? authRejectedResponse(e);
+    if (accountFailure) return accountFailure;
     const code = (e as { code?: string }).code;
     console.error('SESSION LOGIN ERROR', code ?? (e instanceof Error ? e.name : 'error'));
     return NextResponse.json({ ok: false }, { status: 401 });

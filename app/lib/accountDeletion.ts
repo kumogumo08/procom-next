@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { classifyGetUserError, loadAuthUser } from '@/lib/activeSession';
+import { ACCOUNT_DELETIONS_COLLECTION, classifyGetUserError, loadAuthUser } from '@/lib/activeSession';
 import { admin, bucket, db } from '@/lib/firebase';
 import { assertDeletionSealConfigured, classifyDeletionMarker, signDeletionMarker } from '@/lib/accountDeletionSeal';
 import { enqueueUserListing, listingOutboxPending, runListingWorker } from '@/lib/listing/firestoreListing';
@@ -7,7 +7,7 @@ import { deleteSupportHistory } from '@/lib/oshiDaily';
 import { invalidateListingAfterUnpublish, invalidateListingPages } from '@/lib/listing/listingCache';
 import { stopProBillingForWithdrawal } from '@/lib/proWithdrawalServer';
 
-const MARKER = 'accountDeletions';
+const MARKER = ACCOUNT_DELETIONS_COLLECTION;
 const SWEEP_LIMIT = 20;
 const LOCK_TTL_MS = 90_000;
 
@@ -104,12 +104,13 @@ export type DeletionSweep = {
   completed: number;
   skipped: number;
   failed: number;
+  authRemaining: number;
   skippedLock: boolean;
   unavailable: boolean;
 };
 
 function emptySweep(partial: Partial<DeletionSweep> = {}): DeletionSweep {
-  return { completed: 0, skipped: 0, failed: 0, skippedLock: false, unavailable: false, ...partial };
+  return { completed: 0, skipped: 0, failed: 0, authRemaining: 0, skippedLock: false, unavailable: false, ...partial };
 }
 
 async function acquireSweepLock(owner: string): Promise<boolean> {
@@ -134,11 +135,11 @@ async function releaseSweepLock(owner: string): Promise<void> {
 }
 
 /**
- * Cookie が無くても、Auth 削除済みの未完了記録だけを片付ける。
- * Auth が残っている記録と、署名のない記録は削除しない。
+ * 署名済みの未完了記録を処理する。Auth 削除前の再試行は明示指定時のみ。
  */
 export async function resumeIncompleteAccountDeletions(
-  ports: AccountDeletionPorts = firebaseDeletionPorts()
+  ports: AccountDeletionPorts = firebaseDeletionPorts(),
+  retryAuthDeletion = false
 ): Promise<DeletionSweep> {
   const result = emptySweep();
   try {
@@ -187,7 +188,9 @@ export async function resumeIncompleteAccountDeletions(
         continue;
       }
       const auth = await ports.authState(uid);
-      if (auth !== 'missing') {
+      if (auth === 'present' || auth === 'disabled') result.authRemaining += 1;
+      const retryAuth = retryAuthDeletion && auth === 'present' && data.phase === 'started';
+      if (auth !== 'missing' && !retryAuth) {
         console.error('退会後処理を見送り:', auth === 'unavailable' ? 'Authを確認できません' : 'Authが残っています', uid);
         result.skipped += 1;
         continue;
@@ -195,15 +198,21 @@ export async function resumeIncompleteAccountDeletions(
       const steps: Array<[string, () => Promise<void>]> = [
         ['unpublish', () => ports.unpublish(uid)],
         ['stopBilling', () => ports.stopBilling(uid)],
+      ];
+      if (retryAuth) {
+        steps.push(['deleteAuth', () => ports.deleteAuth(uid)], ['noteAuthDeleted', () => ports.noteAuthDeleted(uid)]);
+      }
+      steps.push(
         ['deleteStorage', () => ports.deleteStorage(uid)],
         ['deleteUserDoc', () => ports.deleteUserDoc(uid)],
         ['syncListing', () => ports.syncListing(uid)],
-        ['deleteMarker', () => ports.deleteMarker(uid)],
-      ];
+        ['deleteMarker', () => ports.deleteMarker(uid)]
+      );
       let failed = false;
       for (const [name, run] of steps) {
         try {
           await run();
+          if (name === 'deleteAuth') result.authRemaining -= 1;
         } catch (err: unknown) {
           const code = (err as { code?: string }).code;
           console.error('退会後処理に失敗:', uid, name, code ?? (err instanceof Error ? err.name : 'error'));

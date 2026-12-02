@@ -33,7 +33,7 @@ function localEmulator(): boolean {
   }
 }
 
-/** 署名済みの未完了記録だけを後処理する。UID は受け取らない。 */
+/** 対象はサーバー署名済みの未完了記録。Auth 残存分の再試行は retryAuthDeletion: true で有効にする。 */
 export async function POST(req: NextRequest) {
   const secret = resumeSecret();
   if (!secret) {
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers: PRIVATE });
   }
 
-  const body = (await req.json().catch(() => null)) as { fault?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { fault?: unknown; retryAuthDeletion?: unknown } | null;
   const fault = body?.fault;
   if (fault != null && !localEmulator()) {
     return NextResponse.json({ error: 'bad request' }, { status: 400, headers: PRIVATE });
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await resumeIncompleteAccountDeletions(ports);
+    const result = await resumeIncompleteAccountDeletions(ports, body?.retryAuthDeletion === true);
     if (result.unavailable) {
       console.error('退会後処理を見送り: 署名設定がありません');
       return NextResponse.json({ error: '退会後処理の署名設定がありません' }, { status: 503, headers: PRIVATE });
@@ -73,6 +73,7 @@ export async function POST(req: NextRequest) {
       `completed=${result.completed}`,
       `skipped=${result.skipped}`,
       `failed=${result.failed}`,
+      `authRemaining=${result.authRemaining}`,
       `skippedLock=${result.skippedLock}`
     );
     return NextResponse.json(
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
         completed: result.completed,
         skipped: result.skipped,
         failed: result.failed,
+        authRemaining: result.authRemaining,
         skippedLock: result.skippedLock,
       },
       { headers: PRIVATE }

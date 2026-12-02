@@ -4,7 +4,9 @@
  */
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
 import { admin, db } from '@/lib/firebase';
+import { ACCOUNT_DELETIONS_COLLECTION } from '@/lib/activeSession';
 import { readUserAccountKind } from '@/lib/accountKind';
 import { BILLING_COLLECTION, readStripeId } from '@/lib/proBilling';
 import { BILLING_CUSTOMER_COLLECTION, readFirebaseUid, readMetadataUid } from '@/lib/proWebhook';
@@ -115,7 +117,15 @@ export async function startProCheckout(input: {
   const urls = checkoutReturnUrls(input.origin, input.dev);
   if (!urls) return { status: 403, error: '購入を開始できません' };
 
-  const user = await db.collection('users').doc(input.uid).get();
+  const userRef = db.collection('users').doc(input.uid);
+  const deletionRef = db.collection(ACCOUNT_DELETIONS_COLLECTION).doc(input.uid);
+  async function checkoutUrl(url: string): Promise<CheckoutResult> {
+    if ((await deletionRef.get()).get('status') === 'in_progress') {
+      return { status: 409, error: 'このアカウントでは購入できません' };
+    }
+    return { status: 200, url };
+  }
+  const user = await userRef.get();
   const eligibility = purchaseEligibility(user.exists ? user.data() : null);
   if (eligibility === 'missing') return { status: 404, error: 'アカウントが見つかりません' };
   if (eligibility === 'fan') return { status: 403, error: 'クリエイター登録のあと購入できます' };
@@ -134,13 +144,18 @@ export async function startProCheckout(input: {
 
   const billingRef = db.collection(BILLING_COLLECTION).doc(input.uid);
   const locked = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(billingRef);
-    if (checkoutLockDecision(snap.get('checkoutLockUntil'), input.now) === 'busy') return false;
-    tx.set(billingRef, { checkoutLockUntil: checkoutLockUntil(input.now) }, { merge: true });
-    return true;
+    const [snap, currentUser, deletion] = await tx.getAll(billingRef, userRef, deletionRef);
+    const now = Math.floor(Date.now() / 1000);
+    if (purchaseEligibility(currentUser.data()) !== 'ok' || deletion.get('status') === 'in_progress') return null;
+    if (checkoutLockDecision(snap.get('checkoutLockUntil'), now) === 'busy') return null;
+    const until = checkoutLockUntil(now);
+    tx.set(billingRef, { checkoutLockUntil: until }, { merge: true });
+    return until;
   });
   if (!locked) return { status: 409, error: '購入手続きが進行中です' };
 
+  let heldUntil = locked;
+  let creationUnconfirmed = false;
   try {
     const stored = await billingRef.get();
     const storedCustomerId = readStripeId(stored.get('stripeCustomerId'));
@@ -209,7 +224,7 @@ export async function startProCheckout(input: {
       if (offer === 'standard' && (!session || !checkoutUsesPrice(session, gate.standardPriceId))) {
         return { status: 409, error: '以前の決済手続きの有効期限が切れてから、もう一度お試しください' };
       }
-      return { status: 200, url: plan.url };
+      return await checkoutUrl(plan.url);
     }
     if (plan.action === 'replace-incomplete') {
       for (const subscriptionId of plan.cancelIds) {
@@ -227,17 +242,30 @@ export async function startProCheckout(input: {
     });
     let session: { id: string; url: string | null };
     try {
+      const params = buildCheckoutSessionParams({
+        uid: input.uid,
+        customerId: resolved.customerId,
+        priceId: chosen.priceId,
+        successUrl: urls.successUrl,
+        cancelUrl: urls.cancelUrl,
+        now: Math.floor(Date.now() / 1000) + 5,
+      });
+      const canCreate = await db.runTransaction(async (tx) => {
+        const [billing, currentUser, deletion] = await tx.getAll(billingRef, userRef, deletionRef);
+        if (billing.get('checkoutLockUntil') !== heldUntil || heldUntil <= Date.now() / 1000 ||
+            purchaseEligibility(currentUser.data()) !== 'ok' || deletion.get('status') === 'in_progress') return false;
+        tx.update(billingRef, { checkoutLockUntil: params.expires_at });
+        return true;
+      });
+      if (!canCreate) throw new Error('checkout-no-longer-allowed');
+      heldUntil = params.expires_at;
+      // An ambiguous Stripe response must keep withdrawal blocked until this URL could no longer be used.
+      creationUnconfirmed = true;
       session = await stripe.checkout.sessions.create(
-        buildCheckoutSessionParams({
-          uid: input.uid,
-          customerId: resolved.customerId,
-          priceId: chosen.priceId,
-          successUrl: urls.successUrl,
-          cancelUrl: urls.cancelUrl,
-          now: input.now,
-        }),
-        { idempotencyKey: `pro_checkout_${input.uid}_${chosen.priceId}_${Math.floor(input.now / 30)}` }
+        params,
+        { idempotencyKey: `pro_checkout_${randomUUID()}` }
       );
+      creationUnconfirmed = false;
     } catch (createErr: unknown) {
       if (chosen.held) await releaseOpenIntroHold(input.uid).catch(() => undefined);
       throw createErr;
@@ -247,7 +275,7 @@ export async function startProCheckout(input: {
       return { status: 503, error: PRIVATE_ERROR };
     }
     if (chosen.held) await attachIntroCheckoutSession(input.uid, session.id).catch(() => undefined);
-    return { status: 200, url: session.url };
+    return await checkoutUrl(session.url);
   } catch (err: unknown) {
     if (err instanceof Error && err.message === 'pro-customer-conflict') {
       return { status: 409, error: PRIVATE_ERROR };
@@ -255,8 +283,7 @@ export async function startProCheckout(input: {
     console.error('pro checkout', err instanceof Error ? err.name : 'error');
     return { status: 503, error: PRIVATE_ERROR };
   } finally {
-    const heldUntil = checkoutLockUntil(input.now);
-    await db
+    if (!creationUnconfirmed) await db
       .runTransaction(async (tx) => {
         const snap = await tx.get(billingRef);
         if (snap.get('checkoutLockUntil') !== heldUntil) return;

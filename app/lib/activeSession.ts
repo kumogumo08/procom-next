@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { NextResponse } from 'next/server';
-import { admin } from '@/lib/firebase';
+import { admin, db } from '@/lib/firebase';
+import { registrationResumeAction } from '@/lib/registration';
+
+export const ACCOUNT_DELETIONS_COLLECTION = 'accountDeletions';
 
 export const AUTH_UNAVAILABLE_MESSAGE =
   '認証サービスが一時的に利用できません。時間をおいて再度お試しください。';
@@ -77,15 +80,43 @@ export function noteEmulatorAuthFault(): void {
   throwEmulatorAuthFault();
 }
 
+/** Login may recreate a document only for a pending registration. */
+export async function requireActiveAccount(
+  user: Awaited<ReturnType<typeof loadAuthUser>>,
+  transaction?: FirebaseFirestore.Transaction
+) {
+  if (user.disabled) throw new AuthRejectedError();
+  const userRef = db.collection('users').doc(user.uid);
+  const markerRef = db.collection(ACCOUNT_DELETIONS_COLLECTION).doc(user.uid);
+  let snapshots;
+  try {
+    snapshots = await (transaction ?? db).getAll(userRef, markerRef);
+  } catch {
+    console.error('アカウント状態を取得できません');
+    throw new AuthUnavailableError();
+  }
+  const [document, marker] = snapshots;
+  if (marker.get('status') === 'in_progress' || document.get('deletionPending') === true) {
+    throw new AuthRejectedError();
+  }
+  const canResumeRegistration = registrationResumeAction({
+    documentExists: document.exists,
+    claim: user.customClaims?.procomRegistration,
+  }) === 'create-missing-document';
+  if (!document.exists && !canResumeRegistration) throw new AuthRejectedError();
+  return { document, canResumeRegistration };
+}
+
 /** 有効な Auth ユーザーのときだけ UID を返す。無効化は拒否、一時障害は例外。Cookie は消さない。 */
 export async function confirmActiveUid(uid: string | null | undefined): Promise<string | null> {
   if (!uid) return null;
   try {
     const user = await loadAuthUser(uid);
-    if (user.disabled === true) throw new AuthRejectedError();
+    await requireActiveAccount(user);
     return uid;
   } catch (err: unknown) {
     if (isAuthRejected(err) || classifyGetUserError(err) === 'rejected') throw new AuthRejectedError();
+    if (isAuthUnavailable(err)) throw err;
     if (classifyGetUserError(err) === 'missing') return null;
     console.error('Authユーザー確認に失敗:', authErrorCode(err) || 'unknown');
     throw new AuthUnavailableError();

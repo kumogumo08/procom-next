@@ -4,11 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MAX_OSHI_PER_DAY = 5;
 const LIMIT_MESSAGE = '今日の推し活完了！また明日✨';
+const REJECTED_MESSAGE = 'このアカウントでは推し登録できません。ログイン状態をご確認ください。';
+const UNAVAILABLE_MESSAGE = '認証サービスを利用できません。時間をおいてもう一度お試しください。';
 
 type OshiResponse = {
   success?: boolean;
   reason?: string;
-  todayCount?: number;
+  todayCount?: number | null;
+  todayError?: number;
   totalCount?: number;
   oshiCount?: number;
 };
@@ -19,9 +22,11 @@ function readCount(value: unknown): number | null {
 }
 
 export default function OshiButton({ uid }: { uid: string }) {
-  const [totalCount, setTotalCount] = useState(0);
-  const [todayCount, setTodayCount] = useState(0);
-  const [ready, setReady] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [todayCount, setTodayCount] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [totalFailed, setTotalFailed] = useState(false);
+  const [todayError, setTodayError] = useState<number | undefined>();
   const [posting, setPosting] = useState(false);
   const [animate, setAnimate] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -39,27 +44,40 @@ export default function OshiButton({ uid }: { uid: string }) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    setLoading(true);
 
     fetch(`/api/oshi/${encodeURIComponent(uid)}`, {
       cache: 'no-store',
       signal: controller.signal,
     })
-      .then((res) => res.json())
-      .then((data: OshiResponse) => {
+      .then(async (res) => {
+        if (!res.ok) throw new Error('oshi-count-fetch');
+        const data = (await res.json()) as OshiResponse;
         if (controller.signal.aborted || postingRef.current) return;
-        applyCounts(data);
+        const total = readCount(data.totalCount) ?? readCount(data.oshiCount);
+        if (total === null) throw new Error('oshi-count-missing');
+        const today = readCount(data.todayCount);
+        setTotalCount(total);
+        setTotalFailed(false);
+        setTodayCount(today);
+        setTodayError(today === null ? data.todayError ?? 500 : undefined);
       })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
+      .catch(() => {
+        if (controller.signal.aborted || postingRef.current) return;
+        setTotalFailed(true);
+        setTodayCount(null);
+        setTodayError(undefined);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setReady(true);
+        if (!controller.signal.aborted) setLoading(false);
       });
-  }, [applyCounts, uid]);
+  }, [uid]);
 
   useEffect(() => {
-    setTotalCount(0);
-    setReady(false);
+    setTotalCount(null);
+    setTodayCount(null);
+    setTotalFailed(false);
+    setTodayError(undefined);
     refreshCounts();
     return () => {
       abortRef.current?.abort();
@@ -81,11 +99,12 @@ export default function OshiButton({ uid }: { uid: string }) {
     };
   }, [refreshCounts]);
 
-  const reached = todayCount >= MAX_OSHI_PER_DAY;
-  const disabled = !ready || posting || reached;
+  const reached = todayCount !== null && todayCount >= MAX_OSHI_PER_DAY;
+  const disabled = todayCount === null || posting || reached;
+  const unknownCount = loading ? '取得中…' : '取得できません';
 
   const handleOshi = async () => {
-    if (postingRef.current) return;
+    if (postingRef.current || todayCount === null) return;
     if (todayCount >= MAX_OSHI_PER_DAY) {
       alert(LIMIT_MESSAGE);
       return;
@@ -95,6 +114,7 @@ export default function OshiButton({ uid }: { uid: string }) {
     setPosting(true);
     setAnimate(true);
     abortRef.current?.abort();
+    setLoading(false);
 
     try {
       const res = await fetch(`/api/oshi/${encodeURIComponent(uid)}`, {
@@ -104,12 +124,24 @@ export default function OshiButton({ uid }: { uid: string }) {
       const data = (await res.json().catch(() => ({}))) as OshiResponse;
       if (res.ok && data.success) {
         applyCounts(data);
+        setTotalFailed(false);
+        setTodayError(undefined);
         return;
       }
       if (data.reason === 'daily_limit') {
         const today = readCount(data.todayCount);
         setTodayCount(today ?? MAX_OSHI_PER_DAY);
         alert(LIMIT_MESSAGE);
+        return;
+      }
+      if (res.status === 403) {
+        setTodayCount(null);
+        setTodayError(403);
+        alert(REJECTED_MESSAGE);
+        return;
+      }
+      if (res.status === 503) {
+        alert(UNAVAILABLE_MESSAGE);
         return;
       }
       alert('推しに失敗しました...');
@@ -138,8 +170,11 @@ export default function OshiButton({ uid }: { uid: string }) {
       {reached && (
         <p style={{ fontSize: '0.9rem', color: '#666', marginTop: '6px' }}>{LIMIT_MESSAGE}</p>
       )}
-      <p>✨ 合計推し数：<span>{totalCount}</span></p>
-      <p>📅 今日使った推し数：<span>{todayCount}</span> / {MAX_OSHI_PER_DAY}</p>
+      <p>✨ 合計推し数：<span>{totalCount ?? unknownCount}</span></p>
+      {totalFailed && totalCount !== null && <p role="status">最新の合計推し数を取得できません</p>}
+      <p>📅 今日使った推し数：<span>{todayCount ?? unknownCount}</span> / {MAX_OSHI_PER_DAY}</p>
+      {todayError === 403 && <p role="status">{REJECTED_MESSAGE}</p>}
+      {todayError === 503 && <p role="status">{UNAVAILABLE_MESSAGE}</p>}
 
       <style jsx>{`
         .oshi-container {

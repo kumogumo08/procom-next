@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'crypto';
 import type { NextRequest } from 'next/server';
 import { admin, db } from '@/lib/firebase';
 import { AccountSuspendedError, readUserSuspended } from '@/lib/accountSuspension';
+import { AuthRejectedError, confirmActiveUid } from '@/lib/activeSession';
 import { isProfilePublicWithOnboarding } from '@/lib/onboarding';
-import { getSessionUID } from '@/lib/session';
+import { readSessionUid } from '@/lib/session';
 
 export const MAX_OSHI_PER_DAY = 5;
 export const OSHI_DAILY_COLLECTION = 'oshiDaily';
@@ -131,8 +132,10 @@ function readTargets(value: unknown): Record<string, number> {
  * 未ログイン時だけ httpOnly の匿名 ID を使う。ID 自体はドキュメントへ保存しない。
  */
 export async function resolveOshiActor(req: NextRequest): Promise<OshiActor> {
-  const sessionUid = await getSessionUID(req);
-  if (sessionUid && isSafeProfileUid(sessionUid)) {
+  const cookieUid = await readSessionUid(req);
+  if (cookieUid) {
+    const sessionUid = await confirmActiveUid(cookieUid);
+    if (!sessionUid || !isSafeProfileUid(sessionUid)) throw new AuthRejectedError();
     const actorSnap = await db.collection('users').doc(sessionUid).get();
     if (readUserSuspended(actorSnap.data())) throw new AccountSuspendedError();
     return { actorKey: `user:${sessionUid}`, uid: sessionUid, issueVisitorId: null };
@@ -147,18 +150,15 @@ export async function resolveOshiActor(req: NextRequest): Promise<OshiActor> {
   return { actorKey: `visitor:${visitorId}`, uid: null, issueVisitorId: visitorId };
 }
 
-export async function readOshiState(targetUid: string, actorKey: string, now = new Date()) {
+export async function readPublicOshiTotal(targetUid: string): Promise<number | null> {
+  const user = await db.collection('users').doc(targetUid).get();
+  return canReceiveOshi(user) ? readNonNegative(user.get('oshiCount')) : null;
+}
+
+export async function readOshiTodayCount(actorKey: string, now = new Date()): Promise<number> {
   const date = getTokyoDateString(now);
-  const [userSnap, dailySnap] = await Promise.all([
-    db.collection('users').doc(targetUid).get(),
-    db.collection(OSHI_DAILY_COLLECTION).doc(dailyDocId(date, actorKey)).get(),
-  ]);
-  if (userSnap.exists && (userSnap.get('deletionPending') === true || readUserSuspended(userSnap.data()))) {
-    return { hidden: true as const };
-  }
-  const oshiCount = readNonNegative(userSnap.exists ? userSnap.data()?.oshiCount : 0);
-  const todayCount = readNonNegative(dailySnap.exists ? dailySnap.data()?.totalCount : 0);
-  return { hidden: false as const, oshiCount, todayCount };
+  const daily = await db.collection(OSHI_DAILY_COLLECTION).doc(dailyDocId(date, actorKey)).get();
+  return readNonNegative(daily.get('totalCount'));
 }
 
 export async function commitOshi(

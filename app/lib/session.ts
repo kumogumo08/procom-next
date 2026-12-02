@@ -73,7 +73,7 @@ async function readIronSession(req: NextRequest): Promise<IronSession<SessionDat
   }
 }
 
-/** Cookie の UID。退会の再試行だけが、Auth 削除後もこれを使う。 */
+/** 未検証の Cookie UID。認証には使わず、検証失敗と Cookie 不在の区別や退会再試行に使う。 */
 export async function readSessionUid(req: NextRequest): Promise<string | null> {
   const session = await readIronSession(req);
   return session?.uid ?? null;

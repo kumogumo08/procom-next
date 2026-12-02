@@ -4,12 +4,13 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { isAccountSuspendedError } from '@/lib/accountSuspension';
-import { authRejectedResponse, authUnavailableResponse } from '@/lib/activeSession';
+import { authRejectedResponse, authUnavailableResponse, isAuthRejected, isAuthUnavailable } from '@/lib/activeSession';
 import { initializeFirebaseAdmin } from '@/lib/firebase';
 import {
   commitOshi,
   isSafeProfileUid,
-  readOshiState,
+  readOshiTodayCount,
+  readPublicOshiTotal,
   resolveOshiActor,
   visitorCookieOptions,
 } from '@/lib/oshiDaily';
@@ -83,26 +84,30 @@ export async function GET(
     return oshiJson({ error: 'Missing UID' }, 400, null);
   }
 
+  let oshiCount: number | null;
+  try {
+    oshiCount = await readPublicOshiTotal(uid);
+  } catch (error) {
+    console.error('GET oshi total error:', error instanceof Error ? error.name : 'error');
+    return oshiJson({ error: 'server_error' }, 500, null);
+  }
+  if (oshiCount === null) return oshiJson({ error: 'not_found' }, 404, null);
+  const total = { oshiCount, totalCount: oshiCount };
+
   let issueVisitorId: string | null = null;
   try {
     const actor = await resolveOshiActor(req);
     issueVisitorId = actor.issueVisitorId;
-    const state = await readOshiState(uid, actor.actorKey);
-    if (state.hidden) return oshiJson({ error: 'not_found' }, 404, issueVisitorId);
-    return oshiJson(
-      { oshiCount: state.oshiCount, todayCount: state.todayCount, totalCount: state.oshiCount },
-      200,
-      issueVisitorId
-    );
+    const todayCount = await readOshiTodayCount(actor.actorKey);
+    return oshiJson({ ...total, todayCount }, 200, issueVisitorId);
   } catch (error) {
-    const unavailable = authUnavailableResponse(error);
-    if (unavailable) return unavailable;
-    const rejected = authRejectedResponse(error);
-    if (rejected) return rejected;
-    if (isAccountSuspendedError(error)) {
-      return oshiJson({ error: 'このアカウントは停止されています' }, 403, issueVisitorId);
+    if (isAuthRejected(error) || isAccountSuspendedError(error)) {
+      return oshiJson({ ...total, todayCount: null, todayError: 403 }, 200, null);
     }
-    console.error('GET oshi error:', error instanceof Error ? error.name : 'error');
-    return oshiJson({ error: 'server_error' }, 500, issueVisitorId);
+    if (isAuthUnavailable(error)) {
+      return oshiJson({ ...total, todayCount: null, todayError: 503 }, 200, null);
+    }
+    console.error('GET oshi today error:', error instanceof Error ? error.name : 'error');
+    return oshiJson({ ...total, todayCount: null, todayError: 500 }, 200, issueVisitorId);
   }
 }

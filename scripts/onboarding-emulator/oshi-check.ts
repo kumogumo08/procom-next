@@ -4,7 +4,9 @@
  * 実行: npx tsx scripts/onboarding-emulator/oshi-check.ts
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { unlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EMULATOR, applyIsolatedEnv } from './isolate';
 
@@ -13,6 +15,7 @@ applyIsolatedEnv();
 const ORIGIN = `http://127.0.0.1:${EMULATOR.nextPort}`;
 const PASSWORD = 'Testpass1';
 const suffix = Date.now().toString(36);
+const faultFile = join(tmpdir(), `procom-oshi-auth-fault-${process.pid}.txt`);
 
 type Status = 'pass' | 'fail';
 const rows: Array<{ item: string; status: Status; note: string }> = [];
@@ -190,7 +193,7 @@ async function main(): Promise<number> {
     const logs: string[] = [];
     next = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', String(EMULATOR.nextPort)], {
       cwd: join(import.meta.dirname, '../..'),
-      env: process.env,
+      env: { ...process.env, PROCOM_AUTH_FAULT_FILE: faultFile },
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -402,28 +405,101 @@ async function main(): Promise<number> {
       `HTTP ${invalid.status}`
     );
 
-    const email = `oshi-${suffix}@demo.local`;
-    const actor = await admin.auth().createUser({ email, password: PASSWORD, displayName: 'Actor' });
-    authUsers.push(actor.uid);
-    const sessionJar: CookieJar = new Map();
-    const idToken = await signIn(email, PASSWORD);
-    const logged = await request('/api/session/login', sessionJar, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    });
-    const sessionOshi = await postOshi(sessionTargetId, sessionJar);
-    const sessionDoc = await db.collection('users').doc(sessionTargetId).get();
-    row(
-      '未ログインとログイン中の通常応答',
-      logged.status === 200 &&
-        sessionOshi.status === 200 &&
-        sessionOshi.json.success === true &&
-        sessionOshi.json.todayCount === 1 &&
-        sessionOshi.json.totalCount === 1 &&
-        sessionDoc.get('oshiCount') === 1,
-      `login=${logged.status} oshi=${sessionOshi.status}`
-    );
+    const sessions: Array<{ uid: string; jar: CookieJar }> = [];
+    for (const accountKind of ['fan', 'creator'] as const) {
+      const email = `oshi-${accountKind}-${suffix}@demo.local`;
+      const actor = await admin.auth().createUser({ email, password: PASSWORD, displayName: 'Actor' });
+      authUsers.push(actor.uid);
+      await putUser(actor.uid, { accountKind });
+      const jar: CookieJar = new Map();
+      const idToken = await signIn(email, PASSWORD);
+      const logged = await request('/api/session/login', jar, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      const before = await request(`/api/oshi/${sessionTargetId}`, jar);
+      const first = await postOshi(sessionTargetId, jar);
+      const second = await postOshi(sessionTargetId, jar);
+      const link = await db.collection('supportLinks').doc(`${actor.uid}_${sessionTargetId}`).get();
+      row(`${accountKind} の累計取得・登録・同じ応援先の集約`, logged.status === 200 &&
+        before.status === 200 && before.json.todayCount === 0 && typeof before.json.oshiCount === 'number' &&
+        first.status === 200 && first.json.todayCount === 1 && second.status === 200 &&
+        second.json.todayCount === 2 && link.get('count') === 2,
+        `login=${logged.status} get=${before.status} post=${first.status}/${second.status}`);
+      sessions.push({ uid: actor.uid, jar });
+    }
+    const [fan, creator] = sessions;
+    writeFileSync(faultFile, 'network', 'utf8');
+    try {
+      const readDuringFault = await request(`/api/oshi/${sessionTargetId}`, fan.jar);
+      const postDuringFault = await postOshi(sessionTargetId, fan.jar);
+      row('認証の一時障害時も累計を返す', readDuringFault.status === 200 && readDuringFault.json.oshiCount === 4 &&
+        readDuringFault.json.todayCount === null && readDuringFault.json.todayError === 503 && postDuringFault.status === 503,
+        `get=${readDuringFault.status} post=${postDuringFault.status}`);
+    } finally {
+      unlinkSync(faultFile);
+    }
+
+    await db.collection('users').doc(fan.uid).delete();
+    await admin.auth().deleteUser(creator.uid);
+    for (const [label, actor] of [['Auth のみ残存', fan], ['退会済みの旧 Cookie', creator]] as const) {
+      const read = await request(`/api/oshi/${sessionTargetId}`, actor.jar);
+      const denied = await postOshi(sessionTargetId, actor.jar);
+      row(label, read.status === 200 && read.json.oshiCount === 4 && read.json.todayCount === null &&
+        read.json.todayError === 403 && denied.status === 403, `get=${read.status} post=${denied.status}`);
+    }
+    const stored = await db.collection('users').doc(sessionTargetId).get();
+    row('拒否された登録で累計を変えない', stored.get('oshiCount') === 4, `count=${stored.get('oshiCount')}`);
+
+    const zeroId = `zero${suffix}`;
+    await putUser(zeroId, { profile: { name: 'Zero', title: 'Title', onboardingStatus: 'complete' } });
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const api = `**/api/oshi/${zeroId}`;
+      const total = page.locator('.oshi-container p').filter({ hasText: '合計推し数' }).locator('span');
+      const button = page.getByRole('button', { name: '推す！' });
+      let release!: () => void;
+      const pause = new Promise<void>((resolve) => { release = resolve; });
+      await page.route(api, async (route) => {
+        await pause;
+        await route.fulfill({ status: 503, json: { error: 'unavailable' } });
+      });
+      try {
+        await page.goto(`${ORIGIN}/user/${zeroId}`);
+        await total.filter({ hasText: /^取得中…$/ }).waitFor();
+      } finally {
+        release();
+      }
+      await total.filter({ hasText: /^取得できません$/ }).waitFor();
+      row('取得失敗は0件表示にせずボタンを無効にする', await button.isDisabled(), 'HTTP 503');
+      await page.unroute(api);
+      await page.reload();
+      await total.filter({ hasText: /^0$/ }).waitFor();
+      row('匿名閲覧時の実際の0件', await button.isEnabled(), 'Firestore Emulatorから取得');
+
+      await page.route(api, (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+      const unavailable = page.waitForEvent('dialog').then(async (dialog) => {
+        const message = dialog.message();
+        await dialog.dismiss();
+        return message;
+      });
+      await button.click();
+      row('POST 503 の案内', (await unavailable).includes('時間をおいて'), '認証の一時障害');
+      await page.unroute(api);
+      await page.route(api, (route) => route.fulfill({ status: 403, json: { error: 'rejected' } }));
+      const rejected = page.waitForEvent('dialog').then(async (dialog) => {
+        const message = dialog.message();
+        await dialog.dismiss();
+        return message;
+      });
+      await button.click();
+      row('POST 403 の案内', (await rejected).includes('ログイン状態') && await button.isDisabled(), 'アカウントの拒否');
+    } finally {
+      await browser.close();
+    }
 
     const failed = rows.filter((item) => item.status === 'fail');
     console.log(`${rows.length - failed.length}/${rows.length} passed`);

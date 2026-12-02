@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FC } from 'react';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
 
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 const PrivacyPolicy: FC = () => {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
 
       <main className="bg-[#f7f7f7] text-[#333] py-10 px-5 min-h-screen">
         <section className="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-md">
@@ -48,7 +48,7 @@ const PrivacyPolicy: FC = () => {
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">1. 収集する情報</h2>
           <p className="mb-2">当サイトでは、以下の情報を収集する場合があります：</p>
           <ul className="list-disc pl-6 space-y-1 mb-6">
-            <li>ユーザー登録時の名前、メールアドレス、パスワード</li>
+            <li>ユーザー登録時の名前、メールアドレス、認証情報（パスワードを含みます）</li>
             <li>SNSアカウントのリンクやプロフィール情報</li>
             <li>アップロードされた画像・イベント情報等の入力内容</li>
             <li>アクセス解析のためのCookie情報</li>
@@ -65,12 +65,15 @@ const PrivacyPolicy: FC = () => {
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">3. 情報の第三者提供</h2>
           <p className="mb-6">
-            本人の同意がある場合または法令に基づく場合を除き、収集した情報を第三者に提供することはありません。
+            外部サービスの利用に伴う情報の取り扱いは次項に記載します。その他の第三者提供は、本人の同意がある場合または法令に基づく場合に行います。
           </p>
 
-          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">4. 契約と決済の委託</h2>
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">4. 認証・データの保管・決済</h2>
           <p className="mb-6">
-            PROの申込みでは、決済に必要な情報の取り扱いをStripeに委託します。この委託は、前項の第三者提供とは別です。カード番号の入力先はStripeの決済画面です。当サイトが保存するのは、契約の状態、料金、期間、Stripeの顧客を識別する情報です。退会後も、これらの契約・請求の記録と、Stripeに残る顧客情報は削除しません。保存期間は、このページでは定めていません。
+            ログインと認証情報の管理にはFirebase Authenticationを使用します。登録情報、プロフィール、契約状態などはCloud Firestoreに、投稿した画像はCloud Storage for Firebaseに保存します。公開プロフィールに掲載したPHOTO BOARDの画像やメモは、一般の訪問者も閲覧できます。
+          </p>
+          <p className="mb-6">
+            PROの決済にはStripeを使用します。決済・契約管理のため、Procomのアカウント識別子と、Firebase Authenticationから取得したメールアドレスがある場合はそのアドレスをStripeへ送信します。カード情報はStripeの決済画面で入力し、Procomのデータベースには保存しません。Procomは契約状態、料金を識別する情報、契約期間、Stripeの顧客・契約の識別子などの契約・請求記録を、退会後も法令上必要な期間保存します。退会手続きでは、Stripeに保存された顧客情報は削除されません。
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">5. セキュリティ</h2>

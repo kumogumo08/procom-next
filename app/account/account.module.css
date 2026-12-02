@@ -1,0 +1,67 @@
+.disclosure {
+  padding: 0;
+  min-width: 0;
+}
+
+.summary {
+  padding: 14px 16px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.content {
+  margin: 0;
+  padding: 0 16px 16px;
+}
+
+.form label {
+  display: block;
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+
+.form input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  font-size: 1rem;
+}
+
+.notice {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  overflow-wrap: anywhere;
+}
+
+.notice ol {
+  list-style: decimal;
+  padding-inline-start: 1.5em;
+}
+
+.passwordField {
+  position: relative;
+}
+
+.passwordField input {
+  padding-inline-end: 48px;
+}
+
+.passwordToggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  min-width: 44px;
+}
+
+.danger .summary {
+  color: #991b1b;
+}
+
+.dangerButton:not(:disabled) {
+  background: #b91c1c;
+}

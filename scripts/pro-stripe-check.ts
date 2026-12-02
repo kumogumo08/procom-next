@@ -16,8 +16,10 @@ import {
   checkoutGate,
   checkoutLockDecision,
   checkoutReturnUrls,
+  checkoutUsesPrice,
   CHECKOUT_TTL_SECONDS,
   expectedProUnitAmount,
+  isPaidProCheckout,
   parseCheckoutEnabled,
   parseCheckoutOffer,
   proBillingPlace,
@@ -259,6 +261,25 @@ assert(
   '終了した契約のあとは新規 Checkout を作れる'
 );
 
+const pastCheckout = (amount: number) => ({
+  status: 'complete',
+  payment_status: 'paid',
+  mode: 'subscription',
+  subscription: 'sub_canceled',
+  client_reference_id: uid,
+  metadata: { firebaseUid: uid },
+  line_items: { has_more: false, data: [{
+    price: { id: 'price_history', currency: 'jpy', unit_amount: amount, recurring: { interval: 'month', interval_count: 1 } },
+  }] },
+});
+for (const amount of [PRO_INTRO_UNIT_AMOUNT, PRO_STANDARD_UNIT_AMOUNT]) {
+  assert(isPaidProCheckout(pastCheckout(amount), uid), '680円・980円の決済成立履歴は再加入扱い');
+}
+assert(!isPaidProCheckout({ ...pastCheckout(980), payment_status: 'unpaid' }, uid), '完了画面に進んだ未払い契約は再加入扱いにしない');
+assert(!isPaidProCheckout({ ...pastCheckout(680), status: 'expired' }, uid), '離脱・期限切れは再加入扱いにしない');
+assert(!isPaidProCheckout(pastCheckout(680), 'different_uid'), '別UIDの決済を数えない');
+assert(!checkoutUsesPrice(pastCheckout(680), 'price_standard'), '旧初期価格のCheckoutを通常価格として再利用しない');
+
 const params = buildCheckoutSessionParams({
   uid,
   customerId: 'cus_test',
@@ -277,8 +298,8 @@ assert(resolveStripeCustomer({ storedCustomerId: null, metadataUid: null, uid, d
 
 assert(portalBodyAllowed(null) === true, '空の Portal 要求は受け付ける');
 assert(portalBodyAllowed({ returnUrl: 'https://evil.example' }) === false, 'リダイレクト先の指定は拒む');
-assert(portalReturnUrl('https://procom.jp', false) === 'https://procom.jp/mypage', '戻り先はマイページ');
-assert(allowsAppOrigin('http://127.0.0.1:3100', true) && portalReturnUrl('http://127.0.0.1:3100', true) === 'http://127.0.0.1:3100/mypage', 'Emulatorの3100は戻り先にできる');
+assert(portalReturnUrl('https://procom.jp', false) === 'https://procom.jp/account', '戻り先はアカウント設定');
+assert(allowsAppOrigin('http://127.0.0.1:3100', true) && portalReturnUrl('http://127.0.0.1:3100', true) === 'http://127.0.0.1:3100/account', 'Emulatorの3100は戻り先にできる');
 assert(checkoutReturnUrls('https://procom.jp', false)?.successUrl === 'https://procom.jp/pro/complete', '決済後は完了画面へ戻る');
 assert(checkoutReturnUrls('https://procom.jp', false)?.cancelUrl === 'https://procom.jp/pro', '決済をやめたらPRO紹介へ戻る');
 assert(checkoutReturnUrls('http://127.0.0.1:3100', true)?.successUrl === 'http://127.0.0.1:3100/pro/complete', 'Emulatorの完了画面も同じ');

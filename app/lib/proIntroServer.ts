@@ -75,6 +75,6 @@ export async function releaseOpenIntroHold(uid: string): Promise<void> {
 }
 
 export async function lookupCheckoutPayment(stripe: Stripe, sessionId: string): Promise<SessionPayment> {
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['subscription'] });
   return paymentFromCheckoutSession(session);
 }

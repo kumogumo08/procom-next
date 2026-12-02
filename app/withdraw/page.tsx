@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FC } from 'react';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
 
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 const WithdrawPage: FC = () => {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
 
       <main className="bg-[#f7f7f7] text-[#333] py-10 px-5 min-h-screen">
         <section className="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-md">
@@ -46,18 +46,18 @@ const WithdrawPage: FC = () => {
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">退会手順</h2>
           <ul className="list-disc pl-6 space-y-1 mb-6">
-            <li>ログインした状態で、画面右上の「⚙ アカウント設定」をクリックします。</li>
-            <li>「退会する」ボタンをクリックしてください。</li>
-            <li>確認ダイアログが表示されますので、「退会する」を再度選択してください。</li>
+            <li>ログインし、ヘッダーの「マイページ」メニューから「アカウント設定」を開きます。</li>
+            <li>「アカウント退会」を開き、注意事項を読んでから「退会する」を選びます。</li>
+            <li>確認ダイアログに同意すると退会処理が始まります。完了画面をご確認ください。</li>
           </ul>
 
           <p className="mb-6">
-            退会後は、登録情報、プロフィール、SNSリンク、写真、予定を削除します。契約と請求の記録、およびStripeに残る顧客情報は削除しません。
+            退会後は、登録情報、プロフィール、SNSリンク、写真、予定を削除します。Procomの契約・請求記録は法令上必要な期間保存します。退会手続きでは、Stripeに保存された顧客情報は削除されません。
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">PROを契約している場合</h2>
           <p className="mb-6">
-            退会すると、継続中のPROの請求は停止します。アカウントを残したまま、期間の終わりに解約する操作は、アカウント設定の「契約を管理する」です。そちらの予約後は、その期間が終わるまで利用できます。
+            退会が完了すると、継続中のPROの請求は停止します。アカウントを残してPROだけ解約する場合は、「PRO契約管理」を開き、「契約を管理する」から期間末に解約を予約してください。予約後も期間末までは利用できます。利用者都合の解約では日割り返金を行いません。法令上必要な返金は法令に従います。
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">注意事項</h2>

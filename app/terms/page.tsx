@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FC } from 'react';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 
 const title = '利用規約 - Procom';
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 const TermsPage: FC = () => {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
 
       <main className="bg-[#f4f4f8] text-[#333] py-10 px-5 min-h-screen">
         <div className="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-lg">
@@ -93,13 +93,13 @@ const TermsPage: FC = () => {
           <h2 className="text-xl font-semibold border-b border-gray-300 mt-8 mb-2">第9条（有料機能）</h2>
           <p>当サービスは、月額の有料機能（以下「PRO」）を提供します。</p>
           <ul className="list-disc list-inside pl-4 mb-4">
-            <li>現在の新規料金は、初期30人まで月額680円（税込）、初期枠の終了後は月額980円（税込）です。申込み時の金額は、PROの販売ページに表示します。</li>
-            <li>申込み時に決済し、その後は毎月、自動で更新されます。継続中の契約は、加入したときの料金を維持します。</li>
-            <li>アカウントを残す解約は、アカウント設定の契約管理から、期間の終わりに行う予約です。予約後も、その期間が終わるまで利用できます。</li>
-            <li>契約が終わったあとに再び申し込む場合は、その時点の新規料金になります。</li>
-            <li>日割りの返金は行いません。この定めは、法令により認められる権利を妨げるものではありません。</li>
-            <li>現在のPROの機能はPHOTO BOARDです。将来の機能は未定であり、提供を保証しません。PHOTO BOARDの一般公開前は、PROを購入しても同機能はまだ開放されません。</li>
-            <li>退会すると、継続中のPROの請求は停止します。退会後も、契約と請求の記録は残ります。退会したアカウントは復元できません。</li>
+            <li>初期価格は初回加入の先着30人限定で月額680円（税込）、通常価格は月額980円（税込）です。適用額はStripeの決済画面でご確認ください。</li>
+            <li>申込み時に決済し、その後は毎月自動更新されます。月額680円の初期価格は、契約を継続する間は維持されます。</li>
+            <li>解約は、アカウント設定の「PRO契約管理」から期間末に予約できます。アカウントは残り、契約期間が終わるまでPROを利用できます。</li>
+            <li>成立したPRO契約が終了した後に再加入する場合は、通常の月額980円（税込）が適用されます。期間末の解約予約を取り消して契約を継続する場合は、契約中の料金が維持されます。</li>
+            <li>利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害については、状況に応じて返金その他の対応を行います。法令上返金が必要な場合は、法令に従います。</li>
+            <li>利用資格のあるPRO会員は、契約の反映後にPHOTO BOARDを利用できます。公開プロフィールに掲載したボードは、一般の訪問者も閲覧できます。PRO契約が終了して利用資格を失うと、プロフィールでの公開と編集を停止します。契約終了だけを理由にボードのデータを削除することはありません。将来の機能は未定であり、提供を保証しません。</li>
+            <li>退会はアカウントの削除です。退会が完了すると継続請求は停止し、削除したアカウントは復元できません。当サービスは退会後も、契約・請求記録を法令上必要な期間保存します。</li>
           </ul>
 
           <h2 className="text-xl font-semibold border-b border-gray-300 mt-8 mb-2">第10条（準拠法および管轄）</h2>

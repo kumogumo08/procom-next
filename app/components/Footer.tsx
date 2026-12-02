@@ -54,6 +54,7 @@ const Footer: React.FC<FooterProps> = ({ tone = 'default' }) => {
         <Link href="/owner"><span className={auth ? styles.link : linkClass}>運営者情報</span></Link> |
         <Link href="/withdraw"><span className={auth ? styles.link : linkClass}>退会方法</span></Link> |
         <Link href="/terms"><span className={auth ? styles.link : linkClass}>利用規約</span></Link> |
+        <Link href="/tokusho" className="inline-block"><span className={auth ? styles.link : linkClass}>特定商取引法に基づく表記</span></Link> |
         <Link href="/help"><span className={auth ? styles.link : linkClass}>ヘルプ</span></Link>
       </p>
 

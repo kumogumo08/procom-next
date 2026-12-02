@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import Footer from '@/components/Footer';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import { ProPurchaseButton } from '@/components/ProBillingActions';
 import { FAN_ACCOUNT_KIND, readAccountKind } from '@/lib/accountKind';
 import { readUserSuspended } from '@/lib/accountSuspension';
@@ -27,14 +27,14 @@ export const metadata: Metadata = {
 };
 
 function OfferCopy({ offer }: { offer: PublicProOffer }) {
-  if (offer.introAmount == null || offer.standardAmount == null) {
+  if (offer.currentAmount == null || offer.standardAmount == null) {
     return <p className={styles.note}>料金を確認できないため、購入を停止しています。</p>;
   }
   return (
     <>
-      <p className={styles.priceLabel}>初期価格</p>
-      <p className={styles.price}>{formatYenMonthly(offer.introAmount)}</p>
-      <p className={styles.standardPrice}>通常価格 {formatYenMonthly(offer.standardAmount)}</p>
+      <p className={styles.priceLabel}>{offer.phase === 'intro' ? '初回加入の初期価格（税込）' : '通常価格（税込）'}</p>
+      <p className={styles.price}>{formatYenMonthly(offer.currentAmount)}</p>
+      {offer.phase === 'intro' && <p className={styles.standardPrice}>通常価格（税込） {formatYenMonthly(offer.standardAmount)}</p>}
       {offer.closed ? <p className={styles.note}>購入の受付はまだ始まっていません。</p> : null}
     </>
   );
@@ -125,7 +125,7 @@ export default async function ProPage() {
 
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
       <main className={styles.page}>
         <section className={styles.card}>
           <p className={styles.kicker}>Procom PRO</p>
@@ -133,11 +133,7 @@ export default async function ProPage() {
           {offer.canPurchase ? <OfferCopy offer={offer} /> : <p className={styles.note}>準備中</p>}
           <p className={styles.note}>申し込み時に、適用される月額（税込）が決済されます。</p>
           <p className={styles.note}>その後は毎月、自動で更新されます。</p>
-          <p className={styles.note}>継続中の契約は、加入したときの料金のままです。</p>
-          <p className={styles.note}>解約して期間が終わったあとに入り直すと、その時点の新規料金になります。</p>
-          <p className={styles.note}>アカウントを残す解約は、アカウント設定の「契約を管理する」から期間の終わりを予約します。</p>
-          <p className={styles.note}>予約後も、その期間が終わるまで利用できます。</p>
-          <p className={styles.note}>日割りの返金はありません。法令により認められる権利は妨げません。</p>
+          <p className={styles.note}>決済後、契約の反映に時間がかかる場合があります。完了画面で確認し、反映されない場合は再購入せず info@procom.jp にご連絡ください。</p>
           {authNote ? (
             <p className={styles.note}>{authNote}</p>
           ) : offer.canPurchase || (contract?.ok && contract.contract.state !== 'none') ? (
@@ -151,7 +147,7 @@ export default async function ProPage() {
             <span className={styles.badge}>PRO</span>
           </h2>
           <p className={styles.note}>
-            PROで最初に提供する機能です。写真を最大10枚、7種類のテーマで並べられます。PROの一般公開までは、購入してもPHOTO BOARDはまだ開放されません。
+            利用資格のあるPRO会員は、PHOTO BOARDに写真を最大10枚、7種類のテーマで並べられます。公開プロフィールに掲載したボードは、ログインしていない訪問者も閲覧できます。契約終了で利用資格を失うとプロフィール上の公開と編集は停止し、ボードのデータは残ります。
           </p>
         </section>
 
@@ -163,11 +159,11 @@ export default async function ProPage() {
         <section className={styles.card}>
           <h2 className={styles.sectionTitle}>更新・解約・返金</h2>
           <ul className={styles.list}>
-            <li>初期価格は先着{offer.introLimit}人に適用されます。その後に新規で申し込む料金は通常価格です。申込み時の金額は、このページに表示します。</li>
+            <li>初期価格は初回加入の先着{offer.introLimit}人限定で、契約を継続する間はその料金を維持します。成立した契約が終了した後の再加入は通常価格です。適用額はStripeの決済画面でご確認ください。</li>
             <li>料金は月額（税込）で、申し込み時に決済されます。その後は毎月、自動で更新されます。適用される月額以外に、申し込みで負担する料金はありません。</li>
-            <li>アカウントを残す解約は、アカウント設定の「契約を管理する」から、期間の終わりに行う予約です。予約したあとも、その期間が終わるまで利用できます。</li>
-            <li>日割りの返金はありません。この定めは、法令により認められる権利を妨げるものではありません。</li>
-            <li>退会すると、継続中の請求は停止します。退会後も、契約と請求の記録は残ります。</li>
+            <li>解約は、アカウント設定で「PRO契約管理」を開き、「契約を管理する」から期間末に予約できます。アカウントは残り、契約期間が終わるまでPROを利用できます。</li>
+            <li>利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害は状況に応じて返金等で対応し、法令上必要な返金は法令に従います。</li>
+            <li>退会はアカウントの削除です。退会が完了すると継続請求が停止し、契約・請求記録は法令上必要な期間保存します。</li>
           </ul>
           <p className={styles.links}>
             <Link href="/terms">利用規約</Link>

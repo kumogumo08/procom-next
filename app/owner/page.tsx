@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FC } from 'react';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
 
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 const OwnerPage: FC = () => {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
 
       <main className="bg-[#f7f7f7] text-[#333] py-10 px-5 leading-relaxed min-h-screen">
         <section className="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-md">

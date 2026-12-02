@@ -22,7 +22,7 @@ export function portalBodyAllowed(body: unknown): boolean {
 
 export function portalReturnUrl(origin: string | null, dev: boolean): string | null {
   if (!allowsAppOrigin(origin, dev)) return null;
-  return `${origin}/mypage`;
+  return `${origin}/account`;
 }
 
 /** 支払い方法の変更と、期間末の解約だけ。プラン変更と一時停止は不可。 */

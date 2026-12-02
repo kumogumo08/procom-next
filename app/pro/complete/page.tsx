@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import Footer from '@/components/Footer';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import { AUTH_UNAVAILABLE_MESSAGE, isAuthUnavailable } from '@/lib/activeSession';
 import { loadProContract } from '@/lib/proOfferServer';
 import { getLoggedInUid } from '@/lib/session';
@@ -25,7 +25,7 @@ export default async function ProCompletePage() {
     if (!isAuthUnavailable(err)) throw err;
     return (
       <>
-        <Header />
+        <UserPageNavHeader />
         <main className={styles.page}>
           <section className={styles.card}>
             <p className={styles.note}>{AUTH_UNAVAILABLE_MESSAGE}</p>
@@ -40,7 +40,7 @@ export default async function ProCompletePage() {
 
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
       <main className={styles.page}>
         <CompleteStatus initial={initial} />
       </main>

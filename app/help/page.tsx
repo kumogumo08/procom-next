@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
 import type { JSX } from 'react';
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 export default function HelpPage(): JSX.Element {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
 
       <main className="bg-[#f7f7f7] text-[#333] py-10 px-5 min-h-screen">
         <section className="max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-md">
@@ -88,11 +88,18 @@ export default function HelpPage(): JSX.Element {
         </ul>
 
 
+          <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">Procom PRO・PHOTO BOARD</h2>
+          <ul className="list-disc pl-6 space-y-2 mb-6">
+            <li>決済後は完了画面またはアカウント設定で契約状態を確認できます。反映されない場合は再購入せず、決済日時と表示されている状況を info@procom.jp にお知らせください。</li>
+            <li>契約が反映されると、利用資格のあるPRO会員はPHOTO BOARDを編集できます。公開プロフィールに掲載したボードは、ログインしていない訪問者も閲覧できます。</li>
+            <li>支払い方法、請求履歴、期間末の解約予約は、アカウント設定の「PRO契約管理」から確認できます。解約予約後も期間末までは利用できます。契約終了で利用資格を失うとPHOTO BOARDは公開・編集できなくなりますが、データは残ります。退会はアカウントを削除する別の手続きです。</li>
+          </ul>
+
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">お問い合わせ</h2>
           <p className="mb-6">
             上記以外のお問い合わせは、以下のメールアドレスまでご連絡ください。<br />
             <strong>info@procom.jp</strong><br />
-            できるだけ具体的な状況（エラー内容・ブラウザ・デバイス）をご記載ください。
+            できるだけ具体的な状況（エラー内容・ブラウザ・デバイス）をご記載ください。カード番号やパスワードは記載しないでください。
           </p>
 
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">関連リンク</h2>

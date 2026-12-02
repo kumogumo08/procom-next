@@ -17,7 +17,9 @@ import {
   proBillingOperationalPlace,
   checkoutLockUntil,
   checkoutReturnUrls,
+  checkoutUsesPrice,
   expectedProUnitAmount,
+  isPaidProCheckout,
   parseCheckoutOffer,
   proCheckoutOpenForViewer,
   planCheckoutSubscriptions,
@@ -177,7 +179,7 @@ export async function startProCheckout(input: {
 
     const [subscriptionList, sessionList] = await Promise.all([
       stripe.subscriptions.list({ customer: resolved.customerId, status: 'all', limit: 100 }),
-      stripe.checkout.sessions.list({ customer: resolved.customerId, status: 'open', limit: 10 }),
+      stripe.checkout.sessions.list({ customer: resolved.customerId, status: 'open', limit: 10, expand: ['data.line_items'] }),
     ]);
     const plan = planCheckoutSubscriptions({
       subscriptions: listedSubscriptions(subscriptionList),
@@ -186,7 +188,29 @@ export async function startProCheckout(input: {
       now: input.now,
     });
     if (plan.action === 'already-subscribed') return { status: 409, error: 'すでに契約があります' };
-    if (plan.action === 'reuse') return { status: 200, url: plan.url };
+
+    let offer = gate.offer;
+    if (offer === 'intro') {
+      const completed = stripe.checkout.sessions.list({
+        customer: resolved.customerId,
+        status: 'complete',
+        limit: 100,
+        expand: ['data.line_items'],
+      });
+      for await (const session of completed) {
+        if (isPaidProCheckout(session, input.uid)) {
+          offer = 'standard';
+          break;
+        }
+      }
+    }
+    if (plan.action === 'reuse') {
+      const session = sessionList.data.find((item) => item.url === plan.url);
+      if (offer === 'standard' && (!session || !checkoutUsesPrice(session, gate.standardPriceId))) {
+        return { status: 409, error: '以前の決済手続きの有効期限が切れてから、もう一度お試しください' };
+      }
+      return { status: 200, url: plan.url };
+    }
     if (plan.action === 'replace-incomplete') {
       for (const subscriptionId of plan.cancelIds) {
         await stripe.subscriptions.cancel(subscriptionId);
@@ -196,7 +220,7 @@ export async function startProCheckout(input: {
     const chosen = await chooseIntroCheckout({
       uid: input.uid,
       now: input.now,
-      offer: gate.offer,
+      offer,
       introPriceId: gate.introPriceId,
       standardPriceId: gate.standardPriceId,
       lookupPayment: (sessionId) => lookupCheckoutPayment(stripe, sessionId),

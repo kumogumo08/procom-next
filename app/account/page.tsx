@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import ProMembershipCard from '@/mypage/ProMembershipCard';
 import { mypageView } from '@/lib/accountKind';
@@ -20,19 +20,10 @@ async function AccountMembership() {
 
     const view = mypageView(snap.get('accountKind'), snap.get('profile'), snap.get('fanName'));
     const [offer, contract] = await Promise.all([loadProOffer(uid), loadProContract(uid)]);
-    return (
-      <div className={styles.page}>
-        <ProMembershipCard viewer={view.role === 'fan' ? 'fan' : 'creator'} offer={offer} contract={contract} />
-      </div>
-    );
+    return <ProMembershipCard viewer={view.role} offer={offer} contract={contract} />;
   } catch {
     return (
-      <div className={styles.page}>
-        <section className={styles.card} aria-labelledby="mypage-pro">
-          <h2 id="mypage-pro" className={styles.sectionTitle}>Procom PRO</h2>
-          <p className={styles.note}>契約情報を確認できません。</p>
-        </section>
-      </div>
+      <ProMembershipCard viewer="creator" offer={null} contract={{ ok: false }} />
     );
   }
 }
@@ -40,9 +31,10 @@ async function AccountMembership() {
 export default function AccountSettingsPage() {
   return (
     <>
-      <Header />
-      <main>
-        <Suspense fallback={null}>
+      <UserPageNavHeader />
+      <main className={styles.page}>
+        <h1 className={styles.sectionTitle}>アカウント設定</h1>
+        <Suspense fallback={<p role="status" className={styles.card}>PROの契約情報を確認しています。</p>}>
           <AccountMembership />
         </Suspense>
         <AccountSettingsForm />

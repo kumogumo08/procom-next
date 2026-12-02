@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import Footer from '@/components/Footer';
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 
 const title = '特定商取引法に基づく表記 - Procom';
 const description = 'Procom PROの販売事業者、販売価格、支払時期、解約と返金の条件です。';
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export default function TokushoPage() {
   return (
     <>
-      <Header />
+      <UserPageNavHeader />
       <main className="bg-[#f7f7f7] text-[#333] py-10 px-5 leading-relaxed min-h-screen">
         <section className="max-w-3xl mx-auto bg-white p-5 sm:p-8 rounded-xl shadow-md">
           <h1 className="text-2xl sm:text-3xl font-bold text-center text-[#1f1f2e] mb-8">特定商取引法に基づく表記</h1>
@@ -47,11 +47,11 @@ export default function TokushoPage() {
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">販売価格</h2>
           <p>
-            初期30人は月額680円（税込）です。初期枠の終了後に新規で申し込む場合は月額980円（税込）です。申込み時点の金額は
+            初期価格は初回加入の先着30人限定で月額680円（税込）です。契約を継続する間はこの料金を維持します。通常価格は月額980円（税込）で、成立した契約が終了した後の再加入にも適用されます。料金の案内は
             <Link href="/pro" className="text-blue-600 underline">
               PROの販売ページ
             </Link>
-            に表示します。継続中の契約は、加入したときの料金を維持します。表示価格以外に、申込者が負担する料金はありません。
+            に掲載しています。実際に適用される金額はStripeの決済画面でご確認ください。表示価格以外に、申込者が負担する料金はありません。
           </p>
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">支払時期と方法</h2>
@@ -59,7 +59,7 @@ export default function TokushoPage() {
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">役務の提供時期</h2>
           <p>
-            決済の確認後に提供します。現在の機能はPHOTO BOARDです。PHOTO BOARDの一般公開前は、購入しても同機能はまだ開放されません。将来の機能は未定で、提供を保証しません。
+            決済が確認され、契約状態に反映されるとPHOTO BOARDを利用できます。反映に時間がかかる場合は完了画面でご確認ください。公開プロフィールに掲載したボードは一般の訪問者も閲覧できます。将来の機能は未定で、提供を保証しません。
           </p>
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">申込みの条件</h2>
@@ -67,10 +67,13 @@ export default function TokushoPage() {
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">解約と返金</h2>
           <p>
-            アカウントを残す解約は、アカウント設定の「契約を管理する」から、次の更新より前に期間の終わりを予約します。予約後も、その期間が終わるまで利用できます。日割りの返金はありません。この定めは、法令により認められる権利を妨げるものではありません。
+            解約は、次回更新前にアカウント設定の「PRO契約管理」を開き、「契約を管理する」から期間末に予約してください。アカウントは残り、予約後も契約期間が終わるまでPROを利用できます。利用資格を失うとPHOTO BOARDのプロフィールでの公開と編集は停止し、契約終了だけを理由にボードのデータを削除することはありません。
+          </p>
+          <p className="mb-6">
+            利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害については、状況に応じて返金その他の対応を行います。法令上返金が必要な場合は、法令に従います。返金については info@procom.jp へお問い合わせください。
           </p>
           <p>
-            退会（アカウントの削除）をすると、継続中の請求は停止します。手順は
+            退会はアカウントの削除です。退会が完了すると継続請求は停止します。手順は
             <Link href="/withdraw" className="text-blue-600 underline">
               退会方法
             </Link>

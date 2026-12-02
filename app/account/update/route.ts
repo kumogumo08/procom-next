@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
-import { readFanName, readUserAccountKind } from '@/lib/accountKind';
-import { db } from '@/lib/firebase';
+import { readFanName, readUserAccountKind, sessionDisplayName } from '@/lib/accountKind';
+import { admin, db } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { nextContentStamp } from '@/lib/profileContent';
 import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
-import { resolveSessionUid, sessionOptions } from '@/lib/session';
-import { getIronSession } from 'iron-session';
-import type { SessionData } from '@/lib/session-types'; 
+import { resolveSessionUid, setSessionCookie } from '@/lib/session';
 
-const saltRounds = 10;
+const RECENT_AUTH_SECONDS = 5 * 60;
 
 export async function POST(req: NextRequest) {
   const uid = await resolveSessionUid(req);
@@ -18,14 +15,55 @@ export async function POST(req: NextRequest) {
   if (!uid) {
     return NextResponse.json({ error: 'ログインしていません' }, { status: 401 });
   }
-  const suspended = await rejectIfSuspended(uid);
-  if (suspended) return suspended;
-
-  const { newUsername, newEmail, newPassword } = await req.json();
-
   try {
+    const suspended = await rejectIfSuspended(uid);
+    if (suspended) return suspended;
+
+    const body: unknown = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: '入力内容を確認してください' }, { status: 400 });
+    }
+    const input = body as Record<string, unknown>;
+    const { action, idToken } = input;
+    const name = typeof input.newUsername === 'string' ? input.newUsername.trim() : '';
+
+    if (action === 'authorizeCredentials') {
+      let token;
+      try {
+        if (typeof idToken === 'string') token = await admin.auth().verifyIdToken(idToken, true);
+      } catch (err: unknown) {
+        const code = (err as { code?: string }).code;
+        if (code === 'auth/internal-error' || code === 'app/network-error') throw err;
+      }
+      const now = Math.floor(Date.now() / 1000);
+      if (!token || token.uid !== uid || token.auth_time < now - RECENT_AUTH_SECONDS) {
+        return NextResponse.json({ error: '再ログインしてから、もう一度お試しください' }, { status: 403 });
+      }
+
+      if (input.newEmail !== undefined) {
+        const email = typeof input.newEmail === 'string' ? input.newEmail.trim().toLowerCase() : '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return NextResponse.json({ error: '正しいメールアドレス形式で入力してください' }, { status: 400 });
+        }
+        try {
+          const existing = await admin.auth().getUserByEmail(email);
+          return existing.uid === uid
+            ? NextResponse.json({ error: '現在と異なるメールアドレスを入力してください' }, { status: 400 })
+            : NextResponse.json({ error: 'このメールアドレスは既に使用されています' }, { status: 409 });
+        } catch (err: unknown) {
+          if ((err as { code?: string }).code !== 'auth/user-not-found') throw err;
+        }
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if ((action !== 'displayName' && action !== 'sync') || (action === 'displayName' && !name) ||
+        input.newEmail !== undefined || input.newPassword !== undefined) {
+      return NextResponse.json({ error: '入力内容を確認してください' }, { status: 400 });
+    }
+
     const userDocRef = db.collection('users').doc(uid);
-    const userDoc = await userDocRef.get();
+    const [userDoc, authUser] = await Promise.all([userDocRef.get(), admin.auth().getUser(uid)]);
 
     if (!userDoc.exists) {
       return NextResponse.json({ error: 'ユーザーが見つかりませんでした' }, { status: 404 });
@@ -34,78 +72,33 @@ export async function POST(req: NextRequest) {
     const currentData = userDoc.data();
     const currentProfile = currentData?.profile;
     const isFan = readUserAccountKind(currentData) === 'fan';
-    const updates: Record<string, any> = {};
-    if (newUsername && isFan) {
-      const fanName = readFanName(newUsername);
-      if (!fanName.ok) {
-        return NextResponse.json({ error: fanName.error }, { status: 400 });
-      }
-      updates.fanName = fanName.value;
-    } else if (newUsername) {
-      updates['profile.name'] = newUsername;
+    if (authUser.disabled || currentData?.deletionPending === true) {
+      return NextResponse.json({ error: 'このアカウントでは操作できません' }, { status: 403 });
     }
-    const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-
-    if (newEmail) {
-      // 🔍 形式チェック
-      if (!isValidEmail(newEmail)) {
-        return NextResponse.json({ error: '正しいメールアドレス形式で入力してください' }, { status: 400 });
-      }
-
-      // ✅ Firestore上にすでに同じメールアドレスが存在するか確認
-      const emailQuery = await db.collection('users')
-        .where('email', '==', newEmail)
-        .get();
-
-      // 他のユーザーが使っている場合はエラー（自分自身は除く）
-      const emailUsedByOtherUser = emailQuery.docs.some(doc => doc.id !== uid);
-      if (emailUsedByOtherUser) {
-        return NextResponse.json({ error: 'このメールアドレスは既に使用されています' }, { status: 409 });
-      }
-
-      updates.email = newEmail;
-    }
-    if (newPassword) {
-      const hashed = await bcrypt.hash(newPassword, saltRounds);
-      updates.password = hashed;
-    }
-
-    if (Object.keys(updates).length > 0) {
-      const currentName =
-        currentProfile && typeof currentProfile === 'object' && typeof currentProfile.name === 'string'
-          ? currentProfile.name
-          : '';
-      if (!isFan && typeof newUsername === 'string' && newUsername.trim() && newUsername !== currentName) {
-        const stamp = nextContentStamp(currentProfile, {
-          ...(currentProfile && typeof currentProfile === 'object' ? currentProfile : {}),
-          name: newUsername,
-        });
+    const updates: Record<string, string | number> = {};
+    if (authUser.email && authUser.email !== currentData?.email) updates.email = authUser.email;
+    let username = sessionDisplayName(currentProfile, currentData?.fanName);
+    if (action === 'displayName') {
+      if (isFan) {
+        const fanName = readFanName(name);
+        if (!fanName.ok) return NextResponse.json({ error: fanName.error }, { status: 400 });
+        updates.fanName = fanName.value;
+        username = fanName.value;
+      } else {
+        const stamp = nextContentStamp(currentProfile, { ...currentProfile, name });
         if (stamp != null) updates['profile.contentUpdatedAtMs'] = stamp;
+        updates['profile.name'] = name;
+        username = name;
       }
-      await userDocRef.update(updates);
-      if (newUsername && !isFan) await noteUserListing(uid);
     }
 
-    // 🔽 セッションを更新して保存
-    const res = new NextResponse(); // レスポンスオブジェクトを用意
-    const session = await getIronSession<SessionData>(req, res, sessionOptions);
-    session.user = session.user || {};
-    if (newEmail) session.user.email = newEmail;
-    if (newUsername) session.user.name = typeof updates.fanName === 'string' ? updates.fanName : newUsername;
-    await session.save();
-
-    return new NextResponse(
-      JSON.stringify({ username: newUsername || userDoc.data()?.username }),
-      {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          ...res.headers, // ここで Set-Cookie を含むヘッダーを維持
-        },
-      }
-    );
-  } catch (err) {
-    console.error('アカウント更新エラー:', err);
-    return NextResponse.json({ error: 'アカウント情報の更新に失敗しました' }, { status: 500 });
+    const res = NextResponse.json({ ok: true, username });
+    await setSessionCookie(req, res, { uid, username, user: { name: username, email: authUser.email } });
+    if (Object.keys(updates).length > 0) await userDocRef.update(updates);
+    if (action === 'displayName' && !isFan) await noteUserListing(uid);
+    return res;
+  } catch {
+    console.error('アカウント設定: 更新または同期に失敗');
+    return NextResponse.json({ error: 'アカウント情報を同期できませんでした。時間をおいて再ログインしてください。' }, { status: 503 });
   }
 }

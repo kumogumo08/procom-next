@@ -74,6 +74,16 @@ export async function POST(req: NextRequest) {
       }
     }
     const saved = await userRef.get();
+    // 確認メールのリンクは Auth 側で処理されるため、再ログイン時に Firestore を同期する。
+    const authEmail = userRecord.email;
+    if (saved.exists && authEmail && saved.get('email') !== authEmail) {
+      try {
+        await userRef.update({ email: authEmail });
+      } catch {
+        console.error('SESSION LOGIN EMAIL SYNC ERROR');
+        return NextResponse.json({ ok: false, error: 'メールアドレスを同期できませんでした。時間をおいて再ログインしてください。' }, { status: 503 });
+      }
+    }
     const claimUpdate = claimsToPersist(userRecord.customClaims, saved.exists);
     if (claimUpdate.changed) {
       await admin.auth().setCustomUserClaims(uid, claimUpdate.next);
@@ -92,7 +102,7 @@ export async function POST(req: NextRequest) {
       username,
       user: {
         name: username,
-        email: decoded.email,
+        email: authEmail,
       },
     });
 

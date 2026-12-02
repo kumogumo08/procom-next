@@ -209,6 +209,46 @@ export function checkoutLockUntil(now: number): number {
 
 export type ListedSubscription = { id: string; status: string };
 
+type CheckoutLineItems = {
+  line_items?: {
+    data: readonly {
+      price: {
+        id: string;
+        currency: string;
+        unit_amount: number | null;
+        recurring: { interval: string; interval_count: number } | null;
+      } | null;
+    }[];
+    has_more: boolean;
+  };
+};
+
+export function checkoutUsesPrice(session: CheckoutLineItems, priceId: string): boolean {
+  const lines = session.line_items;
+  return !!lines && !lines.has_more && lines.data.length === 1 && lines.data[0].price?.id === priceId;
+}
+
+export function isPaidProCheckout(session: CheckoutLineItems & {
+  status: string | null;
+  mode: string;
+  payment_status: string;
+  subscription: unknown;
+  client_reference_id: string | null;
+  metadata: Record<string, string> | null;
+}, uid: string): boolean {
+  if (
+    session.status !== 'complete' || session.mode !== 'subscription' || session.payment_status !== 'paid' ||
+    !session.subscription || session.client_reference_id !== uid || session.metadata?.firebaseUid !== uid
+  ) return false;
+
+  const lines = session.line_items;
+  if (!lines || lines.has_more || lines.data.length !== 1) return false;
+  const price = lines.data[0].price;
+  return !!price && price.currency === 'jpy' && price.recurring?.interval === 'month' &&
+    price.recurring.interval_count === 1 &&
+    (price.unit_amount === PRO_INTRO_UNIT_AMOUNT || price.unit_amount === PRO_STANDARD_UNIT_AMOUNT);
+}
+
 export type OpenCheckout = {
   url: string | null;
   expiresAt: number | null;
@@ -268,7 +308,7 @@ export function checkoutReturnUrls(
 
 /** 購入ボタンの横。金額の内訳は Price が出し、ここは更新と解約だけを足す。 */
 export const CHECKOUT_SUBMIT_MESSAGE =
-  '表示中の金額が毎月の税込総額です。申し込み時に決済され、その後は毎月自動で更新されます。解約はアカウント設定の契約管理から、次の更新より前に期間の終わりを予約できます。日割りの返金はありません。法令により認められる権利は妨げません。';
+  '表示中の金額が毎月の税込総額です。申し込み時に決済され、その後は毎月自動で更新されます。解約はアカウント設定の「PRO契約管理」から、次の更新前に期間末での解約を予約できます。利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害は状況に応じて返金等で対応し、法令上必要な返金は法令に従います。';
 
 export function buildCheckoutSessionParams(input: {
   uid: string;

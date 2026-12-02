@@ -62,10 +62,17 @@ export function introBookData(book: IntroBook): { confirmed: Record<string, true
   return { confirmed: book.confirmed, holds: book.holds };
 }
 
-export function paymentFromCheckoutSession(session: { status?: unknown; payment_status?: unknown } | null): SessionPayment {
+export function paymentFromCheckoutSession(session: {
+  status?: unknown;
+  payment_status?: unknown;
+  subscription?: { status?: unknown } | string | null;
+} | null): SessionPayment {
   if (!session) return 'unknown';
-  if (session.payment_status === 'paid' || session.status === 'complete') return 'paid';
+  if (session.payment_status === 'paid') return 'paid';
   if (session.status === 'expired') return 'unpaid';
+  const subscription = session.subscription;
+  if (session.payment_status === 'unpaid' && subscription && typeof subscription === 'object' &&
+      (subscription.status === 'canceled' || subscription.status === 'incomplete_expired')) return 'unpaid';
   return 'unknown';
 }
 

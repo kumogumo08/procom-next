@@ -148,6 +148,26 @@ async function sessionLogin(idToken: string, jar: CookieJar): Promise<{ status: 
   });
 }
 
+async function reauthenticate(email: string, password: string): Promise<string> {
+  const { EmailAuthProvider, getAuth, reauthenticateWithCredential } = await import('firebase/auth');
+  const { firebaseApp } = await import('../../app/lib/firebaseClient');
+  const user = getAuth(firebaseApp).currentUser;
+  if (user?.email !== email) throw new Error('再認証のテストユーザーが一致しません');
+  const result = await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, password));
+  return result.user.getIdToken(true);
+}
+
+function expiredAuthTime(idToken: string): string {
+  // Auth Emulator が発行した alg=none のトークンだけで、発行時刻を保ったまま認証時刻を変更する。
+  const [header, payload, signature] = idToken.split('.');
+  if (signature !== '' || JSON.parse(Buffer.from(header, 'base64url').toString()).alg !== 'none') {
+    throw new Error('Auth Emulator のトークンが必要です');
+  }
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  claims.auth_time = Math.floor(Date.now() / 1000) - 301;
+  return `${header}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.`;
+}
+
 function profileOf(data: Record<string, unknown> | undefined): Record<string, unknown> {
   const profile = data?.profile;
   return profile && typeof profile === 'object' ? (profile as Record<string, unknown>) : {};
@@ -464,9 +484,25 @@ async function main(): Promise<number> {
       } finally {
         await billingRef.delete();
       }
-      const retried = await sweep(undefined, true);
-      row('署名済み記録から Cookie なしで再試行', operationRetry.failed.status === 500 && retried.status === 200 &&
-        JSON.parse(retried.text).authRemaining === 0 && (await gone(operationRetry.user.uid)), `HTTP ${retried.status}`);
+      const accountLock = db.collection('accountDeletionMeta').doc(`uid-${operationRetry.user.uid}`);
+      await accountLock.set({ owner: 'other-request', untilMs: Date.now() + 60_000 });
+      try {
+        const busySweep = await sweep(undefined, true);
+        const busyDelete = await request('/api/account/delete', operationRetry.jar, { method: 'DELETE' });
+        row('同じUIDの処理中は再開と本人の再送を見送る', busySweep.status === 200 &&
+          JSON.parse(busySweep.text).skipped === 1 && busyDelete.status === 503 &&
+          (await admin.auth().getUser(operationRetry.user.uid)).uid === operationRetry.user.uid,
+        `sweep=${busySweep.status} delete=${busyDelete.status}`);
+      } finally {
+        await accountLock.delete();
+      }
+      const retries = await Promise.all([sweep(undefined, true), sweep(undefined, true)]);
+      const completedRetries = retries.reduce((count, res) =>
+        count + (res.status === 200 ? JSON.parse(res.text).completed : 0), 0);
+      row('署名済み記録から Cookie なしで一度だけ再試行', operationRetry.failed.status === 500 &&
+        retries.every((res) => res.status === 200) && completedRetries === 1 &&
+        (await gone(operationRetry.user.uid)) && (await admin.auth().getUser(keeper.uid)).uid === keeper.uid,
+      `完了数 ${completedRetries}`);
 
       const storeFail = await faulted('storefail', 'deleteStorage');
       let storeAuthGone = false;
@@ -494,7 +530,7 @@ async function main(): Promise<number> {
       const bothRemoved = await request('/api/account/delete', bothJar, {
         method: 'DELETE',
         body: JSON.stringify({ uid: keeper.uid, path: `banners/${keeper.uid}/card.jpg` }),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${await reauthenticate(both.email, PASSWORD)}` },
       });
       const [bothPhotos] = await bucket.getFiles({ prefix: `photos/${both.uid}/` });
       const [bothBanners] = await bucket.getFiles({ prefix: `banners/${both.uid}/` });
@@ -513,7 +549,10 @@ async function main(): Promise<number> {
       await saveBanner(bannerOnly.uid);
       const bannerJar: CookieJar = new Map();
       await sessionLogin(await signIn(bannerOnly.email, PASSWORD), bannerJar);
-      const bannerRemoved = await request('/api/account/delete', bannerJar, { method: 'DELETE' });
+      const bannerRemoved = await request('/api/account/delete', bannerJar, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${await reauthenticate(bannerOnly.email, PASSWORD)}` },
+      });
       const [bannerLeft] = await bucket.getFiles({ prefix: `banners/${bannerOnly.uid}/` });
       row(
         'バナーだけでも退会できる',
@@ -524,7 +563,10 @@ async function main(): Promise<number> {
       const noBanner = await seed('nobanner');
       const noBannerJar: CookieJar = new Map();
       await sessionLogin(await signIn(noBanner.email, PASSWORD), noBannerJar);
-      const noBannerRemoved = await request('/api/account/delete', noBannerJar, { method: 'DELETE' });
+      const noBannerRemoved = await request('/api/account/delete', noBannerJar, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${await reauthenticate(noBanner.email, PASSWORD)}` },
+      });
       row('バナーがなくても退会できる', noBannerRemoved.status === 200 && (await gone(noBanner.uid)), `HTTP ${noBannerRemoved.status}`);
 
       const neighbor = await seed('neighbor');
@@ -536,7 +578,7 @@ async function main(): Promise<number> {
       await sessionLogin(await signIn(victim.email, PASSWORD), victimJar);
       const victimRemoved = await request('/api/account/delete', victimJar, {
         method: 'DELETE',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${await reauthenticate(victim.email, PASSWORD)}` },
         body: JSON.stringify({ uid: neighbor.uid, path: neighborBanner }),
       });
       row(
@@ -840,10 +882,45 @@ async function main(): Promise<number> {
         `draft=${drafted.status} photo=${uploaded.status}`
       );
 
+      const keeperToken = await signIn(keeper.email, PASSWORD);
+      const loginToken = await signIn(email, PASSWORD);
+      // 新規テストユーザーの失効境界を戻し、期限切れの auth_time だけを検証する。
+      const adjusted = await fetch(`http://${EMULATOR.authHost}/identitytoolkit.googleapis.com/v1/projects/${EMULATOR.projectId}/accounts:update`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer owner', 'content-type': 'application/json' },
+        body: JSON.stringify({ localId: first.uid, validSince: String(Math.floor(Date.now() / 1000) - 600) }),
+      });
+      if (!adjusted.ok) throw new Error(`Auth Emulator の失効境界を設定できませんでした: HTTP ${adjusted.status}`);
+      const staleToken = expiredAuthTime(loginToken);
+      const decodedStale = await admin.auth().verifyIdToken(staleToken, true);
+      const recentTokenRequired = await request('/api/account/delete', jar, { method: 'DELETE' });
+      const oldAuth = await request('/api/account/delete', jar, {
+        method: 'DELETE', headers: { authorization: `Bearer ${staleToken}` },
+      });
+      const otherAuth = await request('/api/account/delete', jar, {
+        method: 'DELETE', headers: { authorization: `Bearer ${keeperToken}` },
+      });
+      let passwordRejected = false;
+      try {
+        await reauthenticate(email, 'incorrect-password');
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        passwordRejected = code === 'auth/wrong-password' || code === 'auth/invalid-credential';
+      }
+      row('再認証なし・期限切れ・別UIDの直接呼び出しを拒否', decodedStale.uid === first.uid &&
+        [recentTokenRequired, oldAuth, otherAuth].every((res) =>
+          res.status === 403 && JSON.parse(res.text).code === 'reauth_required'),
+      `HTTP ${[recentTokenRequired, oldAuth, otherAuth].map((res) => res.status).join('/')}`);
+      row('誤ったパスワードでは退会を開始しない', passwordRejected &&
+        !(await db.collection('accountDeletions').doc(first.uid).get()).exists &&
+        (await db.collection('users').doc(first.uid).get()).get('deletionPending') !== true &&
+        (await db.collection('publicProfiles').doc(first.uid).get()).exists &&
+        (await admin.auth().getUser(first.uid)).uid === first.uid, '受付記録なし・公開とAuthを維持');
+
       const stale = new Map(jar);
       const removed = await request('/api/account/delete', jar, {
         method: 'DELETE',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${await reauthenticate(email, PASSWORD)}` },
         body: JSON.stringify({ uid: keeper.uid }),
       });
       const keeperDoc = await db.collection('users').doc(keeper.uid).get();

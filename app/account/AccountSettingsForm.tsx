@@ -7,6 +7,7 @@ import { EmailAuthProvider, getAuth, reauthenticateWithCredential, updatePasswor
 import { firebaseApp } from '@/lib/firebaseClient';
 import cardStyles from '@/mypage/mypage.module.css';
 import styles from './account.module.css';
+import WithdrawForm from './WithdrawForm';
 
 async function accountUpdate(body: Record<string, string>) {
   const response = await fetch('/account/update', {
@@ -29,7 +30,6 @@ export default function AccountSettingsForm() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,30 +101,6 @@ export default function AccountSettingsForm() {
       setCurrentPassword('');
       setSaving(false);
     }
-  };
-
-  const handleWithdraw = async () => {
-    if (withdrawing) return;
-    const confirmed = confirm('本当にアカウントを削除しますか？この操作は元に戻せません。PROの継続請求は停止します。契約と請求の記録は残ります。');
-    if (!confirmed) return;
-
-    setWithdrawing(true);
-    try {
-      const res = await fetch('/api/account/delete', { method: 'DELETE' });
-      if (res.ok) {
-        await fetch('/api/logout').catch(() => undefined);
-        alert('退会処理が完了しました。ご利用ありがとうございました。');
-        router.push('/deleted');
-        return;
-      } else {
-        const msg = await res.text();
-        alert('退会に失敗しました：' + msg);
-      }
-    } catch (err) {
-      alert('退会処理中にエラーが発生しました。');
-      console.error(err);
-    }
-    setWithdrawing(false);
   };
 
   return (
@@ -209,14 +185,12 @@ export default function AccountSettingsForm() {
           <p>
             PROを契約中の場合、退会すると継続請求は停止します。アカウントを残して期間末に解約する場合は、「PRO契約管理」を開いてください。退会後も、契約と請求の記録は残ります。
           </p>
-          <button
-            type="button"
-            className={`${cardStyles.proButton} ${styles.dangerButton}`}
-            onClick={handleWithdraw}
-            disabled={withdrawing}
-          >
-            {withdrawing ? '退会処理中...' : '退会する'}
-          </button>
+          <WithdrawForm
+            buttonClassName={`${cardStyles.proButton} ${styles.dangerButton}`}
+            buttonLabel="退会する"
+            confirmation="本当にアカウントを削除しますか？この操作は元に戻せません。PROの継続請求は停止します。契約と請求の記録は残ります。"
+            successMessage="退会処理が完了しました。ご利用ありがとうございました。"
+          />
         </div>
       </details>
     </>

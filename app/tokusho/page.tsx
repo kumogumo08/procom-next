@@ -23,7 +23,7 @@ export default function TokushoPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-center text-[#1f1f2e] mb-8">特定商取引法に基づく表記</h1>
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">販売事業者</h2>
-          <p>エビサワ タカシ</p>
+          <p>海老澤 享史</p>
           <p>運営責任者は販売事業者と同一です。</p>
 
           <h2 className="text-xl text-[#38385a] mt-8 mb-2 font-semibold">所在地</h2>

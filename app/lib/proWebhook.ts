@@ -5,10 +5,12 @@
 import {
   PRO_SUBSCRIPTION_STATUSES,
   readProBilling,
+  readProEntitlement,
   readStripeId,
   readStripeSubscriptionPeriod,
   readUnixSeconds,
   type ProBillingRecord,
+  type ProEntitlement,
   type ProSubscriptionStatus,
 } from '@/lib/proBilling';
 
@@ -216,7 +218,9 @@ export function decideSubscriptionSync(input: {
   storedSubscriptionId: string | null;
   storedPriceId: string | null;
 }): SyncDecision {
-  if (input.lastEventCreated != null && input.eventCreated < input.lastEventCreated) return { action: 'ignore' };
+  const incomingId = readStripeId((input.subscription as { id?: unknown } | null)?.id);
+  if ((!input.storedSubscriptionId || input.storedSubscriptionId === incomingId) &&
+      input.lastEventCreated != null && input.eventCreated < input.lastEventCreated) return { action: 'ignore' };
   const uid = agreeUid([input.metadataUid, input.retrievedUid, input.referenceUid, input.indexUid]);
   if (uid === 'conflict' || uid == null) return { action: 'unlink' };
   if (!input.subscription || typeof input.subscription !== 'object' || Array.isArray(input.subscription)) {
@@ -225,7 +229,6 @@ export function decideSubscriptionSync(input: {
   const customerId = readCustomerId((input.subscription as { customer?: unknown }).customer);
   if (!customerId) return { action: 'retry' };
   if (input.storedCustomerId && input.storedCustomerId !== customerId) return { action: 'unlink' };
-  const incomingId = readStripeId((input.subscription as { id?: unknown }).id);
   const normalized = normalizeStripeSubscription(input.subscription);
   const status = (input.subscription as { status?: unknown }).status;
   if (!normalized) {
@@ -264,6 +267,24 @@ export function priceForSubscriptionWrite(input: {
   return input.nextPriceId;
 }
 
+export async function resolveProEntitlement(input: {
+  record: ProBillingRecord;
+  currentPriceId: string;
+  approvedPriceIds: ReadonlySet<string>;
+  previousProof?: ProEntitlement;
+  findInitialPaidInvoice(subscriptionId: string, customerId: string): Promise<string | null>;
+}): Promise<ProEntitlement | undefined> {
+  const { record, currentPriceId } = input;
+  if (!input.approvedPriceIds.has(currentPriceId)) return;
+  const previous = readProEntitlement(input.previousProof, record.subscriptionId);
+  if (previous) return { ...previous, priceId: currentPriceId };
+  if (!GRANTING.has(record.status)) return;
+  const invoiceId = await input.findInitialPaidInvoice(record.subscriptionId, record.stripeCustomerId);
+  return readProEntitlement({
+    subscriptionId: record.subscriptionId, priceId: currentPriceId, initialPaidInvoiceId: invoiceId,
+  }, record.subscriptionId);
+}
+
 export type WebhookStore = {
   begin(eventId: string, now: number): Promise<WebhookLock>;
   readIndex(customerId: string): Promise<string | null>;
@@ -272,24 +293,31 @@ export type WebhookStore = {
     storedCustomerId: string | null;
     storedSubscriptionId: string | null;
     storedPriceId: string | null;
+    storedEntitlement?: ProEntitlement;
+    lastSubscriptionId?: string | null;
+    subscriptionCreated?: number | null;
   } | null>;
   commit(input: {
     eventId: string;
     eventCreated: number;
+    subscriptionId: string;
+    subscriptionCreated: number;
+    legacySubscription?: { id: string; created: number };
     mode: 'write' | 'clear';
     uid: string;
     customerId: string;
     record: ProBillingRecord | null;
     stripePriceId?: string | null;
     introPriceId?: string | null;
-  }): Promise<'applied' | 'stale' | 'conflict'>;
-  markDone(eventId: string): Promise<void>;
+  }): Promise<'applied' | 'stale' | 'conflict' | 'retry'>;
+  markDone(eventId: string, uid?: string | null): Promise<boolean>;
   release(eventId: string): Promise<void>;
 };
 
 export type WebhookStripe = {
   constructEvent(rawBody: string, signature: string, secret: string): unknown;
   retrieveSubscription(subscriptionId: string): Promise<unknown>;
+  findInitialPaidInvoice(subscriptionId: string, customerId: string): Promise<string | null>;
 };
 
 export async function handleProWebhook(input: {
@@ -298,14 +326,16 @@ export async function handleProWebhook(input: {
   webhookSecret: string | null;
   now: number;
   introPriceId?: string | null;
+  approvedPriceIds: ReadonlySet<string>;
   stripe: WebhookStripe | null;
   store: WebhookStore;
 }): Promise<{ status: 200 | 400 | 500 | 503 }> {
-  if (!input.webhookSecret || !input.stripe) return { status: 503 };
+  const { stripe } = input;
+  if (!input.webhookSecret || !stripe) return { status: 503 };
   if (!input.signature) return { status: 400 };
   let constructed: unknown;
   try {
-    constructed = input.stripe.constructEvent(input.rawBody, input.signature, input.webhookSecret);
+    constructed = stripe.constructEvent(input.rawBody, input.signature, input.webhookSecret);
   } catch {
     return { status: 400 };
   }
@@ -324,14 +354,19 @@ export async function handleProWebhook(input: {
   try {
     const ref = subscriptionRefFromEvent(event);
     if (ref && 'ignore' in ref) {
-      await input.store.markDone(event.id);
-      return { status: 200 };
+      return { status: (await input.store.markDone(event.id)) ? 200 : 500 };
     }
     if (!ref) {
       await input.store.release(event.id);
       return { status: 500 };
     }
-    const subscription = await input.stripe.retrieveSubscription(ref.subscriptionId);
+    const subscription = await stripe.retrieveSubscription(ref.subscriptionId);
+    const stripeSubscription = subscription as { id?: unknown; created?: unknown } | null;
+    const subscriptionCreated = readUnixSeconds(stripeSubscription?.created);
+    if (stripeSubscription?.id !== ref.subscriptionId || subscriptionCreated == null) {
+      await input.store.release(event.id);
+      return { status: 500 };
+    }
     const retrievedUid =
       subscription && typeof subscription === 'object'
         ? readMetadataUid((subscription as { metadata?: unknown }).metadata)
@@ -356,12 +391,13 @@ export async function handleProWebhook(input: {
       referenceUid: ref.referenceUid,
       indexUid,
       storedCustomerId: billing?.storedCustomerId ?? null,
-      storedSubscriptionId: billing?.storedSubscriptionId ?? null,
+      storedSubscriptionId: billing?.storedSubscriptionId ?? billing?.lastSubscriptionId ?? null,
       storedPriceId: billing?.storedPriceId ?? null,
     });
     if (decision.action === 'ignore') {
-      await input.store.markDone(event.id);
-      return { status: 200 };
+      if (await input.store.markDone(event.id, agreed === 'conflict' ? null : agreed)) return { status: 200 };
+      await input.store.release(event.id);
+      return { status: 500 };
     }
     if (decision.action === 'retry') {
       await input.store.release(event.id);
@@ -371,19 +407,46 @@ export async function handleProWebhook(input: {
       await input.store.release(event.id);
       return { status: 400 };
     }
+    let legacySubscription: { id: string; created: number } | undefined;
+    const previousId = billing?.storedSubscriptionId ?? billing?.lastSubscriptionId;
+    if (decision.action === 'write' && previousId && previousId !== ref.subscriptionId &&
+        billing?.subscriptionCreated == null) {
+      // 旧文書に作成時刻が無いときだけ、切替前の契約をStripeで確認する。
+      const previous = await stripe.retrieveSubscription(previousId) as { id?: unknown; created?: unknown; customer?: unknown } | null;
+      const created = readUnixSeconds(previous?.created);
+      if (previous?.id !== previousId || readCustomerId(previous?.customer) !== customerId || created == null) {
+        await input.store.release(event.id);
+        return { status: 500 };
+      }
+      legacySubscription = { id: previousId, created };
+    }
+    const entitlement = decision.action === 'write' ? await resolveProEntitlement({
+      record: decision.record,
+      currentPriceId: decision.stripePriceId,
+      approvedPriceIds: input.approvedPriceIds,
+      previousProof: billing?.storedEntitlement,
+      findInitialPaidInvoice: (subscriptionId, customerId) => stripe.findInitialPaidInvoice(subscriptionId, customerId),
+    }) : undefined;
     const outcome = await input.store.commit({
       eventId: event.id,
       eventCreated: event.created,
+      subscriptionId: ref.subscriptionId,
+      subscriptionCreated,
+      legacySubscription,
       mode: decision.action === 'write' ? 'write' : 'clear',
       uid: decision.uid,
       customerId: decision.action === 'write' ? decision.record.stripeCustomerId : decision.customerId,
-      record: decision.action === 'write' ? decision.record : null,
+      record: decision.action === 'write' ? { ...decision.record, entitlement } : null,
       stripePriceId: decision.action === 'write' ? decision.stripePriceId : null,
       introPriceId: input.introPriceId ?? null,
     });
     if (outcome === 'conflict') {
       await input.store.release(event.id);
       return { status: 400 };
+    }
+    if (outcome === 'retry') {
+      await input.store.release(event.id);
+      return { status: 500 };
     }
     return { status: 200 };
   } catch {

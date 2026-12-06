@@ -11,6 +11,7 @@ import { coercePhotoBoard } from '@/lib/photoBoard';
 import { hidePhotoBoard, photoBoardAccess, photoBoardBilling, photoBoardUsesContract, photoBoardViewerAccess, type PhotoBoardAccessInput } from '@/lib/photoBoardAccess';
 import { readPastDueGraceSeconds, type PaidBlockAccess } from '@/lib/proAccess';
 import { readProBillingRecord } from '@/lib/proBillingServer';
+import { proEntitlementPriceIds } from '@/lib/proBilling';
 import { proBillingEnvFrom, proReleaseAllowed } from '@/lib/proCheckout';
 
 function memberPhotoBoardEnabled(): boolean {
@@ -36,6 +37,7 @@ async function readOwnerAccess(uid: string | null | undefined, useContract: bool
   const input: PhotoBoardAccessInput = {
     uid,
     billing: photoBoardBilling(billing, useContract),
+    approvedPriceIds: proEntitlementPriceIds(process.env),
     now,
     suspended: readUserSuspended(data),
     deletionPending: !!data && (data as { deletionPending?: unknown }).deletionPending === true,

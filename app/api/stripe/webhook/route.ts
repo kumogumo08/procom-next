@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { proBillingEnvFrom, proBillingTargetAllowed, readConfiguredPriceId } from '@/lib/proCheckout';
 import { handleProWebhook } from '@/lib/proWebhook';
 import { createProWebhookStore } from '@/lib/proWebhookServer';
+import { proEntitlementPriceIds } from '@/lib/proBilling';
+import { findInitialPaidInvoice } from '@/lib/proPaymentProof';
 import { getStripe, readWebhookSecret } from '@/lib/stripeClient';
 
 export const runtime = 'nodejs';
@@ -20,10 +22,12 @@ export async function POST(req: NextRequest) {
     webhookSecret: readWebhookSecret(),
     now: Date.now(),
     introPriceId: readConfiguredPriceId(process.env.STRIPE_PRICE_PRO_INTRO),
+    approvedPriceIds: proEntitlementPriceIds(process.env),
     stripe: stripe
       ? {
           constructEvent: (body, signature, secret) => stripe.webhooks.constructEvent(body, signature, secret),
           retrieveSubscription: (subscriptionId) => stripe.subscriptions.retrieve(subscriptionId),
+          findInitialPaidInvoice: (subscriptionId, customerId) => findInitialPaidInvoice(stripe, subscriptionId, customerId),
         }
       : null,
     store: createProWebhookStore(),

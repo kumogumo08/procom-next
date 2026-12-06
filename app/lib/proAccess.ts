@@ -4,7 +4,7 @@
  */
 import { FAN_ACCOUNT_KIND, readAccountKind } from '@/lib/accountKind';
 import { isAdmin } from '@/lib/isAdmin';
-import type { ProBillingRecord } from '@/lib/proBilling';
+import { readProEntitlement, type ProBillingRecord } from '@/lib/proBilling';
 
 export type PaidBlockAccess = {
   /** 追加・編集・画像の保存。 */
@@ -16,6 +16,7 @@ export type PaidBlockAccess = {
 export type PaidBlockAccessInput = {
   uid: string | null | undefined;
   billing: ProBillingRecord | null;
+  approvedPriceIds?: ReadonlySet<string>;
   /** Unix 秒。 */
   now: number;
   suspended: boolean;
@@ -62,6 +63,8 @@ export function paidBlockAccess(input: PaidBlockAccessInput): PaidBlockAccess {
   if (typeof input.now !== 'number' || !Number.isFinite(input.now)) return denied;
   const billing = input.billing;
   if (!billing) return denied;
+  const proof = readProEntitlement(billing.entitlement, billing.subscriptionId);
+  if (!proof || !input.approvedPriceIds?.has(proof.priceId)) return denied;
   if (billing.status === 'past_due') {
     if (input.now >= billing.currentPeriodEnd + pastDueGrace(input.pastDueGraceSeconds)) return denied;
     return allowed;

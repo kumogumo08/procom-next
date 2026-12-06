@@ -46,6 +46,7 @@ import {
   type WebhookStore,
 } from '@/lib/proWebhook';
 import { stopWithdrawalBilling, WithdrawalBillingError, type WithdrawalStripe } from '@/lib/proWithdrawal';
+import { findInitialPaidInvoice, type StripePaymentEvidence } from '@/lib/proPaymentProof';
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -58,10 +59,13 @@ const start = 1_767_225_600;
 const end = 1_769_904_000;
 const mid = start + 86_400;
 const uid = 'user_1';
+const approvedPriceIds = new Set(['price_intro', 'price_standard']);
+const paidProof = { subscriptionId: 'sub_test', priceId: 'price_intro', initialPaidInvoiceId: 'in_first_paid' };
 
 function subscription(overrides: Record<string, unknown> = {}) {
   return {
     id: 'sub_test',
+    created: start,
     customer: 'cus_test',
     status: 'active',
     cancel_at_period_end: false,
@@ -437,7 +441,8 @@ assert(failedPay.action === 'write' && failedPay.record.status === 'past_due', '
 assert(
   paidBlockAccess({
     uid,
-    billing: failedPay.action === 'write' ? failedPay.record : null,
+    billing: failedPay.action === 'write' ? { ...failedPay.record, entitlement: paidProof } : null,
+    approvedPriceIds,
     now: end + 15 * 86_400,
     suspended: false,
     deletionPending: false,
@@ -454,7 +459,11 @@ const recovered = decideSubscriptionSync({
 });
 assert(recovered.action === 'write' && recovered.record.status === 'active', '支払い復旧で active に戻す');
 assert(
-  paidBlockAccess({ uid, billing: recovered.action === 'write' ? recovered.record : null, now: mid, suspended: false, deletionPending: false }).edit,
+  paidBlockAccess({
+    uid,
+    billing: recovered.action === 'write' ? { ...recovered.record, entitlement: paidProof } : null,
+    approvedPriceIds, now: mid, suspended: false, deletionPending: false,
+  }).edit,
   '復旧後の期間内は利用できる'
 );
 assert(
@@ -487,8 +496,13 @@ type MemoryBilling = {
   storedCustomerId: string;
   storedSubscriptionId: string | null;
   storedPriceId: string | null;
+  subscriptionCreated: number;
   record: ProBillingRecord | null;
 };
+
+function testWebhook(input: Omit<Parameters<typeof handleProWebhook>[0], 'approvedPriceIds'>) {
+  return handleProWebhook({ ...input, approvedPriceIds });
+}
 
 function memoryStore() {
   const events = new Map<string, MemoryEvent>();
@@ -518,6 +532,8 @@ function memoryStore() {
         storedCustomerId: saved.storedCustomerId,
         storedSubscriptionId: saved.storedSubscriptionId,
         storedPriceId: saved.storedPriceId,
+        storedEntitlement: saved.record?.entitlement,
+        subscriptionCreated: saved.subscriptionCreated,
       };
     },
     async commit(input) {
@@ -536,6 +552,7 @@ function memoryStore() {
         storedCustomerId: input.customerId,
         storedSubscriptionId: input.record?.subscriptionId ?? null,
         storedPriceId: input.record?.priceId ?? null,
+        subscriptionCreated: input.subscriptionCreated,
         record: input.mode === 'write' ? input.record : null,
       });
       events.set(input.eventId, { status: 'done', startedAt: events.get(input.eventId)?.startedAt ?? 0 });
@@ -543,6 +560,7 @@ function memoryStore() {
     },
     async markDone(eventId) {
       events.set(eventId, { status: 'done', startedAt: events.get(eventId)?.startedAt ?? 0 });
+      return true;
     },
     async release(eventId) {
       const current = events.get(eventId);
@@ -567,7 +585,7 @@ function signed(event: Record<string, unknown>, hookSecret = secret): { payload:
   return { payload, header: stripe.webhooks.generateTestHeaderString({ payload, secret: hookSecret }) };
 }
 
-function paidEvent(id: string, created: number) {
+function paidEvent(id: string, created: number, subscriptionId = 'sub_test') {
   return {
     id,
     object: 'event',
@@ -576,7 +594,7 @@ function paidEvent(id: string, created: number) {
     data: {
       object: {
         object: 'invoice',
-        parent: { subscription_details: { subscription: 'sub_test', metadata: { firebaseUid: uid } } },
+        parent: { subscription_details: { subscription: subscriptionId, metadata: { firebaseUid: uid } } },
       },
     },
   };
@@ -590,9 +608,10 @@ const stripePort = {
     retrieves += 1;
     return subscription();
   },
+  findInitialPaidInvoice: async () => 'in_first_paid',
 };
 
-const missing = await handleProWebhook({
+const missing = await testWebhook({
   rawBody: '{}',
   signature: 't=1,v1=bad',
   webhookSecret: null,
@@ -604,7 +623,7 @@ assert(missing.status === 503, 'Webhook 秘密が無いときは処理しない'
 assert(retrieves === 0, '設定が無いときは Stripe を呼ばない');
 
 const badPayload = signed(paidEvent('evt_bad', mid));
-const bad = await handleProWebhook({
+const bad = await testWebhook({
   rawBody: badPayload.payload,
   signature: 't=1,v1=bad',
   webhookSecret: secret,
@@ -617,7 +636,7 @@ assert(memory.writes() === 0 && retrieves === 0, '不正な署名では保存し
 
 const firstPayload = signed(paidEvent('evt_one', mid));
 memory.fail(true);
-const failedWrite = await handleProWebhook({
+const failedWrite = await testWebhook({
   rawBody: firstPayload.payload,
   signature: firstPayload.header,
   webhookSecret: secret,
@@ -629,7 +648,7 @@ assert(failedWrite.status === 500, '保存失敗は成功応答にしない');
 assert(memory.writes() === 0, '失敗した保存は契約を残さない');
 
 memory.fail(false);
-const saved = await handleProWebhook({
+const saved = await testWebhook({
   rawBody: firstPayload.payload,
   signature: firstPayload.header,
   webhookSecret: secret,
@@ -639,8 +658,9 @@ const saved = await handleProWebhook({
 });
 assert(saved.status === 200 && memory.writes() === 1, '再試行で契約を保存する');
 assert(memory.record()?.status === 'active', '保存した契約は active');
+assert(memory.record()?.entitlement?.initialPaidInvoiceId === 'in_first_paid', '決済確認を契約と同時に記録する');
 
-const duplicate = await handleProWebhook({
+const duplicate = await testWebhook({
   rawBody: firstPayload.payload,
   signature: firstPayload.header,
   webhookSecret: secret,
@@ -655,7 +675,7 @@ const stripeOlder = {
   ...stripePort,
   retrieveSubscription: async () => subscription({ status: 'canceled' }),
 };
-const olderResult = await handleProWebhook({
+const olderResult = await testWebhook({
   rawBody: older.payload,
   signature: older.header,
   webhookSecret: secret,
@@ -664,6 +684,68 @@ const olderResult = await handleProWebhook({
   store: memory.store,
 });
 assert(olderResult.status === 200 && memory.record()?.status === 'active', '後から届いた古いイベントでは active を消さない');
+
+const newContract = signed(paidEvent('evt_new_contract', mid + 80, 'sub_new'));
+const switched = await testWebhook({
+  rawBody: newContract.payload, signature: newContract.header, webhookSecret: secret, now: Date.now(),
+  store: memory.store,
+  stripe: {
+    ...stripePort,
+    retrieveSubscription: async () => subscription({ id: 'sub_new', created: mid }),
+    findInitialPaidInvoice: async (id) => {
+      assert(id === 'sub_new', '新しい契約の決済だけを調べる');
+      return null;
+    },
+  },
+});
+assert(switched.status === 200 && memory.record()?.subscriptionId === 'sub_new' &&
+  !memory.record()?.entitlement, '契約切替で旧契約の決済実績を消す');
+
+const unapproved = signed(paidEvent('evt_unapproved', mid + 90, 'sub_new'));
+const outside = await testWebhook({
+  rawBody: unapproved.payload, signature: unapproved.header, webhookSecret: secret, now: Date.now(),
+  store: memory.store,
+  stripe: {
+    ...stripePort,
+    retrieveSubscription: async () => subscription({
+      id: 'sub_new',
+      created: mid,
+      items: { data: [{ current_period_start: mid, current_period_end: end, price: { id: 'price_other' } }] },
+    }),
+    findInitialPaidInvoice: async () => { throw new Error('対象外価格では決済を照会しない'); },
+  },
+});
+assert(outside.status === 200 && !memory.record()?.entitlement, '対象外の現在価格は付与しない');
+
+type StreamItem<T> = T extends AsyncIterable<infer Item> ? Item : never;
+type MockInvoice = StreamItem<ReturnType<StripePaymentEvidence['invoices']['list']>>;
+type MockPayment = StreamItem<ReturnType<StripePaymentEvidence['invoicePayments']['list']>>;
+const invoice: MockInvoice = {
+  id: 'in_initial', status: 'paid', billing_reason: 'subscription_create', amount_paid: 980, customer: 'cus_test',
+  parent: { type: 'subscription_details', quote_details: null, subscription_details: { subscription: 'sub_test', metadata: null } },
+};
+const payment: MockPayment = {
+  status: 'paid', amount_paid: 980, invoice: 'in_initial',
+  payment: { type: 'payment_intent', payment_intent: 'pi_initial' },
+};
+const lookupPayment = (candidate: MockInvoice, result: MockPayment) => findInitialPaidInvoice({
+  invoices: { async *list(params) {
+    assert(params.subscription === 'sub_test' && params.status === 'paid', 'Stripeの照会を契約に限定');
+    yield candidate;
+  } },
+  invoicePayments: { async *list(params) {
+    assert(params.invoice === candidate.id && params.status === 'paid', '決済を初回請求書に限定');
+    yield result;
+  } },
+}, 'sub_test', 'cus_test');
+assert(await lookupPayment(invoice, payment) === invoice.id, '正規の初回決済を確認');
+assert(await lookupPayment({ ...invoice, billing_reason: 'subscription_cycle' }, payment) === null, '継続請求だけでは初回実績にしない');
+assert(await lookupPayment({ ...invoice, status: 'open' }, payment) === null, '初回請求が未決済なら付与しない');
+assert(await lookupPayment({ ...invoice, customer: 'cus_other' }, payment) === null, '別顧客の決済を使わない');
+assert(await lookupPayment(invoice, { ...payment, status: 'open' }) === null, '支払い失敗は初回実績にしない');
+assert(await lookupPayment(invoice, { ...payment, invoice: 'in_other' }) === null, '別請求書の決済を使わない');
+assert(await lookupPayment(invoice, { ...payment, amount_paid: 1 }) === null, 'Stripeで確認できた金額が一部だけなら付与しない');
+assert(await lookupPayment(invoice, { ...payment, payment: { type: 'payment_record', payment_record: 'pr_manual' } }) === null, '外部で入金扱いにした記録は対象外');
 
 const clientSource = read('app/lib/stripeClient.ts');
 const webhookRoute = read('app/api/stripe/webhook/route.ts');

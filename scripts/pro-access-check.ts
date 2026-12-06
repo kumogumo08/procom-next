@@ -27,6 +27,7 @@ function assert(condition: boolean, message: string): void {
 const start = 1_767_225_600;
 const end = 1_769_904_000;
 const mid = start + 86_400;
+const approvedPriceIds = new Set(['price_test']);
 
 function billing(overrides: Partial<ProBillingRecord> = {}): ProBillingRecord {
   return {
@@ -37,6 +38,7 @@ function billing(overrides: Partial<ProBillingRecord> = {}): ProBillingRecord {
     cancelAtPeriodEnd: false,
     currentPeriodStart: start,
     currentPeriodEnd: end,
+    entitlement: { subscriptionId: 'sub_test', priceId: 'price_test', initialPaidInvoiceId: 'in_paid' },
     ...overrides,
   };
 }
@@ -45,6 +47,7 @@ function access(overrides: Partial<PaidBlockAccessInput> = {}) {
   return paidBlockAccess({
     uid: 'user-1',
     billing: billing(),
+    approvedPriceIds,
     now: mid,
     suspended: false,
     deletionPending: false,
@@ -123,7 +126,12 @@ assert(!access({ billing: billing({ status: 'past_due' }), deletionPending: true
 for (const status of ['canceled', 'unpaid', 'incomplete', 'incomplete_expired', 'trialing', 'paused'] as const) {
   assert(!access({ billing: billing({ status }) }).edit, `${status} は利用不可`);
 }
-assert(access({ billing: billing({ priceId: 'price_intro' }) }).edit, '利用可否は Price ID で分けない');
+assert(access({ billing: billing({ priceId: 'price_intro' }) }).edit, '表示用の加入価格ではなく確認済みの現在価格を見る');
+assert(!access({ approvedPriceIds: new Set(['price_other']) }).edit, '対象外価格は拒否する');
+assert(!access({ billing: readProBilling(raw) }).edit, '旧文書は決済確認情報の移行前には付与しない');
+assert(access({ billing: readProBilling({ ...raw, entitlement: billing().entitlement }) }).edit, '旧文書は確認情報の追記で復旧する');
+assert(!access({ billing: billing({ status: 'past_due', entitlement: undefined }) }).edit, '初回未決済の past_due に猶予を与えない');
+assert(!access({ billing: billing({ subscriptionId: 'sub_new' }) }).edit, '旧契約の決済実績を引き継がない');
 
 assert(!canPurchasePro('fan'), 'ファンは購入不可');
 assert(canPurchasePro('creator'), 'クリエイターは購入可');
@@ -139,6 +147,7 @@ try {
     photoBoardAccess({
       uid: 'pro-check-user',
       billing: billing(),
+      approvedPriceIds,
       now: mid,
       suspended: false,
       deletionPending: false,

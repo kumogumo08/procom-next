@@ -36,6 +36,13 @@ export type ProBillingRecord = {
   cancelAtPeriodEnd: boolean;
   currentPeriodStart: number;
   currentPeriodEnd: number;
+  entitlement?: ProEntitlement;
+};
+
+export type ProEntitlement = {
+  subscriptionId: string;
+  priceId: string;
+  initialPaidInvoiceId: string;
 };
 
 const STATUS_SET = new Set<string>(PRO_SUBSCRIPTION_STATUSES);
@@ -46,6 +53,26 @@ export function readStripeId(value: unknown): string | null {
   if (!trimmed || trimmed.length > 255) return null;
   if (!/^[A-Za-z0-9_]+$/.test(trimmed)) return null;
   return trimmed;
+}
+
+export function readProEntitlement(value: unknown, subscriptionId: string): ProEntitlement | undefined {
+  if (!value || typeof value !== 'object') return;
+  const proof = value as Partial<ProEntitlement>;
+  const priceId = readStripeId(proof.priceId);
+  const initialPaidInvoiceId = readStripeId(proof.initialPaidInvoiceId);
+  if (proof.subscriptionId !== subscriptionId || !priceId?.startsWith('price_') ||
+      !initialPaidInvoiceId?.startsWith('in_')) return;
+  return { subscriptionId, priceId, initialPaidInvoiceId };
+}
+
+/** Checkoutの現行価格と、管理者が指定した既存契約用の価格だけを許可する。 */
+export function proEntitlementPriceIds(env: NodeJS.ProcessEnv): ReadonlySet<string> {
+  const prices = [
+    env.STRIPE_PRICE_PRO_STANDARD,
+    env.STRIPE_PRICE_PRO_INTRO,
+    ...(env.STRIPE_PRICE_PRO_LEGACY_IDS ?? '').split(','),
+  ];
+  return new Set(prices.map(readStripeId).filter((id): id is string => !!id?.startsWith('price_')));
 }
 
 function readStatus(value: unknown): ProSubscriptionStatus | null {
@@ -114,6 +141,7 @@ export function readProBilling(data: unknown): ProBillingRecord | null {
   const currentPeriodEnd = readUnixSeconds(record.currentPeriodEnd);
   if (currentPeriodStart == null || currentPeriodEnd == null) return null;
   if (currentPeriodEnd < currentPeriodStart) return null;
+  const entitlement = readProEntitlement(record.entitlement, subscriptionId);
   return {
     stripeCustomerId,
     subscriptionId,
@@ -122,5 +150,6 @@ export function readProBilling(data: unknown): ProBillingRecord | null {
     cancelAtPeriodEnd: record.cancelAtPeriodEnd,
     currentPeriodStart,
     currentPeriodEnd,
+    ...(entitlement ? { entitlement } : {}),
   };
 }

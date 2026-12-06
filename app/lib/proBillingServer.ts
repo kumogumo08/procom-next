@@ -7,7 +7,7 @@ import 'server-only';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { db } from '@/lib/firebase-admin';
 import { paidBlockAccess, readPastDueGraceSeconds, type PaidBlockAccess } from '@/lib/proAccess';
-import { BILLING_COLLECTION, readProBilling, type ProBillingRecord } from '@/lib/proBilling';
+import { BILLING_COLLECTION, proEntitlementPriceIds, readProBilling, type ProBillingRecord } from '@/lib/proBilling';
 
 export async function readProBillingRecord(uid: string): Promise<ProBillingRecord | null> {
   if (!uid) return null;
@@ -29,6 +29,7 @@ export async function readPaidBlockAccess(uid: string, now = Math.floor(Date.now
   return paidBlockAccess({
     uid,
     billing,
+    approvedPriceIds: proEntitlementPriceIds(process.env),
     now,
     suspended: readUserSuspended(data),
     deletionPending: !!data && (data as { deletionPending?: unknown }).deletionPending === true,

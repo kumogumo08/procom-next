@@ -6,6 +6,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import net from 'node:net';
 import { join } from 'node:path';
+import { sealData, unsealData } from 'iron-session';
 import { EMULATOR, applyIsolatedEnv } from './isolate';
 
 applyIsolatedEnv();
@@ -356,6 +357,48 @@ async function main(): Promise<number> {
       );
 
       const keeper = await seed('keeper');
+
+      const revoked = await seed('revoked-session');
+      const token = await signIn(revoked.email, PASSWORD);
+      const decoded = await admin.auth().verifyIdToken(token, true);
+      const signedJar: CookieJar = new Map();
+      const validLogin = await sessionLogin(token, signedJar);
+      const cookiePassword = process.env.SESSION_PASSWORD!;
+      const cookie = signedJar.get('procom_session') ?? '';
+      const signed = await unsealData<{ authTime?: number }>(cookie, { password: cookiePassword });
+      const validSession = await request('/api/session', signedJar);
+      row('CookieにFirebaseの認証時刻を保存', validLogin.status === 200 &&
+        signed.authTime === decoded.auth_time && validSession.text.includes('"loggedIn":true'), `HTTP ${validSession.status}`);
+
+      const oldCookie = await sealData({ uid: revoked.uid, username: 'old' }, { password: cookiePassword });
+      const oldJar: CookieJar = new Map([['procom_session', oldCookie]]);
+      const oldSession = await request('/api/session', oldJar);
+      const writeOptions = {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'displayName', newUsername: 'Unauthorized' }),
+      };
+      const oldWrite = await request('/account/update', oldJar, writeOptions);
+      row('旧形式Cookieは再ログインが必要', oldSession.status === 403 && oldWrite.status === 403,
+        `session=${oldSession.status} write=${oldWrite.status}`);
+
+      // Firebaseの失効判定は秒単位。同じ秒の認証は有効として扱う。
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, (decoded.auth_time + 1) * 1000 - Date.now()) + 100));
+      await admin.auth().revokeRefreshTokens(revoked.uid);
+      const rejectedJar: CookieJar = new Map();
+      const revokedLogin = await sessionLogin(token, rejectedJar);
+      const revokedSession = await request('/api/session', signedJar);
+      const revokedWrite = await request('/account/update', signedJar, writeOptions);
+      const publicOshi = await request(`/api/oshi/${keeper.uid}`, signedJar);
+      const oshi = JSON.parse(publicOshi.text);
+      row('失効したIDトークンとCookieで認証必須操作を拒否',
+        revokedLogin.status === 401 && rejectedJar.size === 0 && revokedSession.status === 403 && revokedWrite.status === 403,
+        `login=${revokedLogin.status} session=${revokedSession.status} write=${revokedWrite.status}`);
+      row('失効したCookieでも公開の推し累計を返す', publicOshi.status === 200 &&
+        typeof oshi.totalCount === 'number' && oshi.todayCount === null && oshi.todayError === 403, `HTTP ${publicOshi.status}`);
+      const renewedLogin = await sessionLogin(await signIn(revoked.email, PASSWORD), signedJar);
+      row('再ログインで復旧', renewedLogin.status === 200 &&
+        (await request('/api/session', signedJar)).text.includes('"loggedIn":true'), `HTTP ${renewedLogin.status}`);
 
       const authOnly = await seed('auth-only');
       const authOnlyJar: CookieJar = new Map();
@@ -846,10 +889,13 @@ async function main(): Promise<number> {
       const firstProfile = profileOf(firstDoc.data());
       row(
         '1. 新規登録',
-        registered.status === 200 && firstDoc.exists && firstProfile.onboardingStatus === 'required' && registeredJson.redirectTo === '/profile/setup',
+        registered.status === 200 && !jar.has('procom_session') && firstDoc.exists &&
+          firstProfile.onboardingStatus === 'required' && registeredJson.redirectTo === '/profile/setup',
         `HTTP ${registered.status}`
       );
-      row('2. 通常ログイン', (await request('/api/session', jar)).text.includes('"loggedIn":true'), '登録時のセッション');
+      const registrationLogin = await sessionLogin(await signIn(email, PASSWORD), jar);
+      row('2. 通常ログイン', registrationLogin.status === 200 &&
+        (await request('/api/session', jar)).text.includes('"loggedIn":true'), '登録後にFirebaseで認証');
 
       const drafted = await request('/api/profile/setup', jar, {
         method: 'POST',

@@ -1,6 +1,6 @@
 // src/app/api/favorites/[target]/route.ts
-import { db, admin } from '@/lib/firebase';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
+import { admin } from '@/lib/firebase';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { resolveSessionUid } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -13,15 +13,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ target: 
   if (!sessionUser || sessionUser === targetUser) {
     return NextResponse.json({ error: '不正な操作' }, { status: 400 });
   }
-  const suspended = await rejectIfSuspended(sessionUser);
-  if (suspended) return suspended;
-
-  await db.collection('users').doc(sessionUser).set(
-    {
+  const result = await updateActiveUser(sessionUser, (tx, user) => {
+    tx.update(user.ref, {
       favorites: admin.firestore.FieldValue.arrayUnion(targetUser),
-    },
-    { merge: true }
-  );
+    });
+  });
+  if (result instanceof NextResponse) return result;
 
   return NextResponse.json({ success: true });
 }

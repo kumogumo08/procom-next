@@ -17,7 +17,6 @@ import {
   newUserRecord,
   repeatRegistrationAction,
 } from '@/lib/registration';
-import { setSessionCookie } from '@/lib/session';
 
 function isValidPassword(password: string): boolean {
   const lengthOK = password.length >= 8 && password.length <= 32;
@@ -101,13 +100,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const finish = async (uid: string) => {
     await noteUserListing(uid);
     const redirectTo = accountKind === 'fan' ? '/mypage' : '/profile/setup';
-    const res = NextResponse.json({ success: true, redirectTo });
-    await setSessionCookie(req, res, {
-      uid,
-      username: displayName,
-      user: { name: displayName },
-    });
-    return res;
+    return NextResponse.json({ success: true, redirectTo });
   };
 
   let existingUser: UserRecord | null = null;

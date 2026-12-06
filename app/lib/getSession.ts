@@ -16,7 +16,7 @@ export async function getSession(req: Request): Promise<SessionData | null> {
     const res = new Response(); // ← 追加：iron-sessionのために必要
     const session = await getIronSession<SessionData>(req, res, sessionOptions);
 
-    const live = await confirmActiveUid(session?.uid ?? null);
+    const live = await confirmActiveUid(session?.uid ?? null, session.authTime);
     return live ? session : null;
   } catch (err) {
     if (isAuthUnavailable(err)) throw err;

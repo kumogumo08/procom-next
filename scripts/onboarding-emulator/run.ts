@@ -245,12 +245,12 @@ async function main(): Promise<number> {
     const probeJar: CookieJar = new Map();
     const probeLogin = await sessionLogin(probeToken, probeJar);
     const probeDoc = await db.collection('users').doc(probe.uid).get();
-    if (probeLogin.status !== 200 || probeDoc.exists) {
-      row('サーバー接続先', 'fail', 'ログイン検証がローカル Emulator で完結しませんでした');
+    if (probeLogin.status !== 403 || probeJar.size !== 0 || probeDoc.exists) {
+      row('サーバー接続先', 'fail', `Authだけのアカウントを拒否できませんでした: HTTP ${probeLogin.status}`);
       return 1;
     }
     await admin.auth().deleteUser(probe.uid);
-    row('サーバー接続先', 'pass', 'サーバーは Emulator の ID トークンだけを検証した');
+    row('サーバー接続先', 'pass', 'EmulatorのトークンでAuthのみのアカウントを拒否した');
 
     const mainEmail = `main-${suffix}@demo.local`;
     const mainName = `EmuMain${suffix}`;
@@ -262,6 +262,7 @@ async function main(): Promise<number> {
       body: JSON.stringify({ username: mainName, email: mainEmail, password: PASSWORD, accountKind: 'creator' }),
     });
     const registeredJson = registered.status === 200 ? (JSON.parse(registered.text) as { redirectTo?: string }) : {};
+    if (registered.status === 200) await sessionLogin(await signIn(mainEmail, PASSWORD), mainJar);
     const mainUser = await admin.auth().getUserByEmail(mainEmail);
     const mainSnap = await db.collection('users').doc(mainUser.uid).get();
     const mainProfile = profileOf(mainSnap.data());
@@ -563,7 +564,7 @@ async function main(): Promise<number> {
     const staleJar: CookieJar = new Map();
     const staleLogin = await sessionLogin(staleToken, staleJar);
     const staleDoc = await db.collection('users').doc(staleAuth.uid).get();
-    const staleKept = staleLogin.status === 200 && !staleDoc.exists;
+    const staleKept = staleLogin.status === 403 && staleJar.size === 0 && !staleDoc.exists;
     await admin.auth().setCustomUserClaims(staleAuth.uid, { procomRegistration: 'pending', role: 'keep-role' });
     const freshLogin = await sessionLogin(await signIn(staleEmail, PASSWORD), new Map());
     const created = await db.collection('users').doc(staleAuth.uid).get();
@@ -662,6 +663,7 @@ async function main(): Promise<number> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ username: `EmuOther${suffix}`, email: otherEmail, password: PASSWORD, accountKind: 'creator' }),
     });
+    await sessionLogin(await signIn(otherEmail, PASSWORD), otherJar);
     const beforeCross = profileOf((await db.collection('users').doc(mainUser.uid).get()).data());
     const crossSetup = await request('/api/profile/setup', otherJar, {
       method: 'POST',

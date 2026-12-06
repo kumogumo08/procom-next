@@ -107,11 +107,27 @@ export async function requireActiveAccount(
   return { document, canResumeRegistration };
 }
 
+/** Firebaseの認証時刻を検証する。旧形式Cookieには信頼できる認証時刻がない。 */
+export function assertSessionAuthTime(
+  authTime: unknown,
+  user: { tokensValidAfterTime?: string }
+): asserts authTime is number {
+  if (typeof authTime !== 'number' || !Number.isSafeInteger(authTime) || authTime <= 0) {
+    throw new AuthRejectedError();
+  }
+  if (user.tokensValidAfterTime !== undefined) {
+    const validAfterMs = Date.parse(user.tokensValidAfterTime);
+    if (!Number.isFinite(validAfterMs) || authTime * 1000 < validAfterMs) throw new AuthRejectedError();
+  }
+}
+
 /** 有効な Auth ユーザーのときだけ UID を返す。無効化は拒否、一時障害は例外。Cookie は消さない。 */
-export async function confirmActiveUid(uid: string | null | undefined): Promise<string | null> {
+export async function confirmActiveUid(uid: string | null | undefined, authTime: unknown): Promise<string | null> {
   if (!uid) return null;
+  assertSessionAuthTime(authTime, {});
   try {
     const user = await loadAuthUser(uid);
+    assertSessionAuthTime(authTime, user);
     await requireActiveAccount(user);
     return uid;
   } catch (err: unknown) {

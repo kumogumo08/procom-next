@@ -80,10 +80,14 @@ export default function AccountSettingsForm() {
       await updatePassword(user, newPassword);
       passwordUpdated = true;
       setNewPassword('');
-      const syncError = await accountUpdate({ action: 'sync' });
-      setMessage(syncError
-        ? 'パスワードは変更済みですが、アカウント情報を同期できませんでした。新しいパスワードで再ログインしてください。'
-        : 'パスワードを更新しました。');
+      const confirmed = await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, newPassword));
+      const session = await fetch('/api/session/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: await confirmed.user.getIdToken() }),
+      });
+      if (!session.ok) throw new Error('session-login-failed');
+      setMessage('パスワードを更新しました。');
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
       if (passwordUpdated) {

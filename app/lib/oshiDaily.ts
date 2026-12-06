@@ -4,7 +4,7 @@ import { admin, db } from '@/lib/firebase';
 import { AccountSuspendedError, readUserSuspended } from '@/lib/accountSuspension';
 import { AuthRejectedError, confirmActiveUid } from '@/lib/activeSession';
 import { isProfilePublicWithOnboarding } from '@/lib/onboarding';
-import { readSessionUid } from '@/lib/session';
+import { readSessionIdentity } from '@/lib/session';
 
 export const MAX_OSHI_PER_DAY = 5;
 export const OSHI_DAILY_COLLECTION = 'oshiDaily';
@@ -132,9 +132,9 @@ function readTargets(value: unknown): Record<string, number> {
  * 未ログイン時だけ httpOnly の匿名 ID を使う。ID 自体はドキュメントへ保存しない。
  */
 export async function resolveOshiActor(req: NextRequest): Promise<OshiActor> {
-  const cookieUid = await readSessionUid(req);
-  if (cookieUid) {
-    const sessionUid = await confirmActiveUid(cookieUid);
+  const session = await readSessionIdentity(req);
+  if (session) {
+    const sessionUid = await confirmActiveUid(session.uid, session.authTime);
     if (!sessionUid || !isSafeProfileUid(sessionUid)) throw new AuthRejectedError();
     const actorSnap = await db.collection('users').doc(sessionUid).get();
     if (readUserSuspended(actorSnap.data())) throw new AccountSuspendedError();

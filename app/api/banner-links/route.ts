@@ -3,13 +3,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import { resolveVerifiedSession } from '@/lib/session';
+import { readSessionUid, resolveVerifiedSession } from '@/lib/session';
 import { initializeFirebaseAdmin } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { readUserSuspended } from '@/lib/accountSuspension';
-import { suspendedWriteResponse } from '@/lib/accountSuspensionGuard';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { nextContentStamp } from '@/lib/profileContent';
+import { canReadBannerLinks } from '@/lib/bannerVisibility';
 
 export const runtime = 'nodejs'; // ✅ Edge Runtime対策
 
@@ -34,17 +35,26 @@ export async function GET(req: NextRequest) {
   if (data?.deletionPending === true || readUserSuspended(data)) {
     return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
   }
-  if (isOnboardingBlocked(data?.profile)) {
+  const settings = data?.profile?.settings ?? {};
+  const blocked = isOnboardingBlocked(data?.profile);
+  let isOwner = false;
+  // Cookie の UID は照会を省くための絞り込みにだけ使い、本人判定は検証後に行う。
+  if (blocked || (!canReadBannerLinks(settings) && (await readSessionUid(req)) === uid)) {
     const session = await resolveVerifiedSession(req);
-    if (session instanceof NextResponse) return session;
-    if (session?.uid !== uid) {
+    if (blocked && session instanceof NextResponse) return session;
+    isOwner = !(session instanceof NextResponse) && session?.uid === uid;
+    if (blocked && !isOwner) {
       return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
     }
   }
-  const banners = data?.profile?.bannerLinks ?? [];
-  const settings = data?.profile?.settings ?? {}; // ✅ 追加！
 
-  return NextResponse.json({ bannerLinks: banners, settings }); // ✅ settingsも返す
+  return NextResponse.json(
+    {
+      settings,
+      ...(canReadBannerLinks(settings, isOwner) ? { bannerLinks: data?.profile?.bannerLinks ?? [] } : {}),
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -61,27 +71,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '不正なリクエスト' }, { status: 400 });
   }
 
-  const profileRef = db.collection('users').doc(session.uid);
-  const doc = await profileRef.get();
-  const existing = doc.data() || {};
-  if (readUserSuspended(existing)) return suspendedWriteResponse();
-  const existingProfile = existing.profile || {};
-  const existingSettings = existingProfile.settings || {};
-
-  const nextProfile = {
-    ...existingProfile,
-    bannerLinks,
-    settings: {
-      ...existingSettings,
-      showBanners: showBanners ?? true,
-    },
-  };
-  const stamp = nextContentStamp(existingProfile, nextProfile);
-  if (stamp != null) {
-    (nextProfile as { contentUpdatedAtMs?: number }).contentUpdatedAtMs = stamp;
-  }
-
-  await profileRef.set({ profile: nextProfile }, { merge: true });
+  const stamp = await updateActiveUser(session.uid, (tx, user) => {
+    const existingProfile = user.get('profile') || {};
+    const visible = showBanners ?? true;
+    const nextProfile = {
+      ...existingProfile,
+      bannerLinks,
+      settings: { ...existingProfile.settings, showBanners: visible },
+    };
+    const stamp = nextContentStamp(existingProfile, nextProfile);
+    tx.update(user.ref, {
+      'profile.bannerLinks': bannerLinks,
+      'profile.settings.showBanners': visible,
+      ...(stamp != null ? { 'profile.contentUpdatedAtMs': stamp } : {}),
+    });
+    return stamp;
+  });
+  if (stamp instanceof NextResponse) return stamp;
   if (stamp != null) await noteUserListing(session.uid);
 
   return NextResponse.json({ success: true });

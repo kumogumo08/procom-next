@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const session = await getIronSession<SessionData>(req, res, sessionOptions);
 
     const rawUid = typeof session?.uid === 'string' ? session.uid : null;
-    const uid = await confirmActiveUid(rawUid);
+    const uid = await confirmActiveUid(rawUid, session.authTime);
     let suspended = false;
     let accountKind: ReturnType<typeof readAccountKind> = null;
     if (uid) {

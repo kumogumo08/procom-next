@@ -3,6 +3,7 @@ export const runtime = 'nodejs';
 import React from 'react';
 import { ACCOUNT_SUSPENDED_PATH } from '@/lib/accountSuspension';
 import { getAccountKindFromFirestore, getProfileFromFirestore, isPublicFanActivityPage, isSuspendedProfile, isWithdrawingProfile } from '@/lib/getProfile';
+import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { isAuthUnavailable } from '@/lib/activeSession';
 import { getLoggedInUid } from '@/lib/session';
 import Header from '@/components/Headerlogin';
@@ -196,6 +197,9 @@ export default async function UserPage({
   const visitorActivityHref =
     !isEditable && (await isPublicFanActivityPage(uid)) ? `/user/${uid}/activity` : undefined;
   const { profile: clientProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
+  const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
+    ? clientProfile
+    : { ...clientProfile, bannerLinks: [] };
   const photoBoardVisible = boardAccess.show;
   const photoBoardEnabled = boardAccess.edit;
 
@@ -215,7 +219,7 @@ export default async function UserPage({
         isEditable={isEditable}
         photoBoardEnabled={photoBoardEnabled}
         photoBoardVisible={photoBoardVisible}
-        initialProfile={clientProfile}
+        initialProfile={initialProfile}
         initialSectionOrder={photoBoardVisible ? sectionOrder : withoutPhotoBoardPlacement(sectionOrder)}
         initialApps={appProjectsInitial}
         verifiedBaseProducts={verifiedBaseProducts}

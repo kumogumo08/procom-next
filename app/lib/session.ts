@@ -21,7 +21,7 @@ export async function getLoggedInUid(): Promise<string | null> {
     const session = await getSessionServer();
     const uid = session?.uid ?? null;
     if (typeof uid !== 'string' || uid.length === 0) return null;
-    return await confirmActiveUid(uid);
+    return await confirmActiveUid(uid, session.authTime);
   } catch (err: unknown) {
     if (isAuthUnavailable(err)) throw err;
     return null;
@@ -75,8 +75,12 @@ async function readIronSession(req: NextRequest): Promise<IronSession<SessionDat
 
 /** 未検証の Cookie UID。認証には使わず、検証失敗と Cookie 不在の区別や退会再試行に使う。 */
 export async function readSessionUid(req: NextRequest): Promise<string | null> {
+  return (await readSessionIdentity(req))?.uid ?? null;
+}
+
+export async function readSessionIdentity(req: NextRequest): Promise<Pick<SessionData, 'uid' | 'authTime'> | null> {
   const session = await readIronSession(req);
-  return session?.uid ?? null;
+  return session ? { uid: session.uid, authTime: session.authTime } : null;
 }
 
 export async function verifySessionFromRequest(
@@ -84,7 +88,7 @@ export async function verifySessionFromRequest(
 ): Promise<IronSession<SessionData> | null> {
   const session = await readIronSession(req);
   if (!session?.uid) return null;
-  const live = await confirmActiveUid(session.uid);
+  const live = await confirmActiveUid(session.uid, session.authTime);
   return live ? session : null;
 }
 
@@ -127,10 +131,11 @@ export async function resolveVerifiedSession(
 export async function setSessionCookie(
   req: NextRequest,
   res: NextResponse,
-  data: SessionData
+  data: SessionData & { authTime: number }
 ): Promise<NextResponse> {
   const session = await getIronSession<SessionData>(req, res, sessionOptions);
   session.uid = data.uid;
+  session.authTime = data.authTime;
   session.username = data.username;
   
   // ✅ ユーザー名をセッションに保存する！

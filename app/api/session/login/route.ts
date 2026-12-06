@@ -11,7 +11,7 @@ import {
 } from "@/lib/registration";
 import { setSessionCookie } from "@/lib/session";
 import {
-  authRejectedResponse, authUnavailableResponse, AUTH_REJECTED_MESSAGE,
+  assertSessionAuthTime, authRejectedResponse, authUnavailableResponse, AUTH_REJECTED_MESSAGE,
   AUTH_UNAVAILABLE_MESSAGE, classifyGetUserError, loadAuthUser, requireActiveAccount,
 } from "@/lib/activeSession";
 
@@ -19,12 +19,12 @@ export async function POST(req: NextRequest) {
   try {
     const { idToken } = await req.json();
 
-    if (!idToken) {
+    if (typeof idToken !== 'string' || !idToken) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
 
     // 🔐 Firebase Admin で検証
-    const decoded = await admin.auth().verifyIdToken(idToken);
+    const decoded = await admin.auth().verifyIdToken(idToken, true);
     const uid = decoded.uid;
     let userRecord;
     try {
@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ ok: false, error: AUTH_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
+    assertSessionAuthTime(decoded.auth_time, userRecord);
     const db = admin.firestore();
     const account = await requireActiveAccount(userRecord);
     const userRef = account.document.ref;
@@ -91,6 +92,7 @@ export async function POST(req: NextRequest) {
     // ✅ 旧仕様と同じ形式で保存
     await setSessionCookie(req, res, {
       uid,
+      authTime: decoded.auth_time,
       username,
       user: {
         name: username,
@@ -105,6 +107,12 @@ export async function POST(req: NextRequest) {
     if (accountFailure) return accountFailure;
     const code = (e as { code?: string }).code;
     console.error('SESSION LOGIN ERROR', code ?? (e instanceof Error ? e.name : 'error'));
+    if (code === 'auth/user-disabled') {
+      return NextResponse.json({ ok: false, error: AUTH_REJECTED_MESSAGE }, { status: 403 });
+    }
+    if (code === 'auth/internal-error' || code === 'app/network-error' || code === 'app/network-timeout') {
+      return NextResponse.json({ ok: false, error: AUTH_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 }

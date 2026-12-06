@@ -90,9 +90,20 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
         credentials: 'include',
       });
       if (res.ok) {
-        const result = await res.json();
-        alert('登録成功！マイページに移動します');
-        router.push(result.redirectTo);
+        try {
+          const credential = await signInWithEmailAndPassword(getAuth(firebaseApp), email, password);
+          const session = await fetch('/api/session/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: await credential.user.getIdToken() }),
+          });
+          if (!session.ok) throw new Error('session-login-failed');
+          const result = await session.json();
+          router.push(result.redirectTo);
+        } catch {
+          setMode('login');
+          setLoginError({ title: '登録が完了しました', detail: 'ログインして続きを行ってください。' });
+        }
       } else {
         const msg = await res.text();
         if (res.status === 409 && msg.includes('ログイン')) {

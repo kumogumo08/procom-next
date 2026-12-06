@@ -2,7 +2,8 @@
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getFirestore } from 'firebase-admin/firestore';
+import { isDeepStrictEqual } from 'node:util';
+import { FieldPath, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { initializeFirebaseAdmin } from '@/lib/firebase';
@@ -60,12 +61,13 @@ import {
   type StoresProductsSettings,
 } from '@/lib/storesProducts';
 import { readUserSuspended } from '@/lib/accountSuspension';
-import { suspendedWriteResponse } from '@/lib/accountSuspensionGuard';
+import { suspendedWriteResponse, updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
 import { rejectContactEmail } from '@/lib/contactEmail';
+import { canReadBannerLinks } from '@/lib/bannerVisibility';
 
 initializeFirebaseAdmin();
 const db = getFirestore();
@@ -75,6 +77,30 @@ const bucket = getStorage().bucket();
 
 function hasOwn(obj: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/** set(merge) と同じ粒度で更新し、送信されなかった既存フィールドを残す。 */
+function profileUpdateFields(
+  profile: Record<string, unknown>,
+  prefix = ['profile'],
+): [FieldPath, unknown][] {
+  return Object.entries(profile).flatMap(([key, value]): [FieldPath, unknown][] => {
+    const path = [...prefix, key];
+    if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype &&
+        Object.keys(value).length > 0) {
+      return profileUpdateFields(value as Record<string, unknown>, path);
+    }
+    return [[new FieldPath(...path), value]];
+  });
+}
+
+function updateProfileFields(
+  tx: FirebaseFirestore.Transaction,
+  ref: FirebaseFirestore.DocumentReference,
+  profile: Record<string, unknown>,
+) {
+  const [first, ...rest] = profileUpdateFields(profile);
+  if (first) tx.update(ref, first[0], first[1], ...rest.flat());
 }
 
 function settingsForPhotoBoardSave(existing: unknown, incoming: unknown, canEdit: boolean): Record<string, unknown> {
@@ -193,7 +219,9 @@ export async function GET(
       facebookUrl: rawProfile.facebookUrl ?? '',
       facebookUsername: rawProfile.facebookUsername ?? '',
       settings: rawProfile.settings ?? {},
-      bannerLinks: rawProfile.bannerLinks ?? [],
+      ...(canReadBannerLinks(rawProfile.settings, sessionUid === uid)
+        ? { bannerLinks: rawProfile.bannerLinks ?? [] }
+        : {}),
       emailForContact: rawProfile.emailForContact ?? '',
       apps: coerceAppsFromFirestore(rawProfile.apps),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'productGallery')
@@ -659,7 +687,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       return NextResponse.json({ error: missingPhoto }, { status: 400 });
     }
 
-    await userRef.set({ profile: cleanedProfile }, { merge: true });
+    const result = await updateActiveUser(uid, (tx, current) => {
+      // 外部確認・画像処理をやり直さず、古いプロフィールを基にした結果は保存しない。
+      if (!isDeepStrictEqual(current.get('profile'), userDoc.get('profile'))) {
+        return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてお試しください。' }, { status: 409 });
+      }
+      updateProfileFields(tx, current.ref, cleanedProfile);
+    });
+    if (result instanceof NextResponse) return result;
     if (galleryForSave) {
       const removedImages = removedProductImagePaths(
         existingProfile.productGallery,
@@ -772,23 +807,19 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: '更新項目がありません' }, { status: 400 });
     }
 
-    const userRef = db.collection('users').doc(uid);
-    const existingSnap = await userRef.get();
-    if (!existingSnap.exists || existingSnap.get('deletionPending') === true) {
-      return NextResponse.json({ error: 'ユーザーが存在しません' }, { status: 404 });
-    }
-    if (readUserSuspended(existingSnap.data())) return suspendedWriteResponse();
-    const existingProfile =
-      existingSnap.exists && existingSnap.data()?.profile && typeof existingSnap.data()?.profile === 'object'
-        ? (existingSnap.data()?.profile as Record<string, unknown>)
-        : {};
-    if (isOnboardingBlocked(existingProfile)) {
-      return NextResponse.json({ error: '初期設定の完了前はプロフィールを保存できません' }, { status: 403 });
-    }
-    const afterProfile: Record<string, unknown> = { ...existingProfile, ...updates.profile };
-    const stamp = nextContentStamp(existingProfile, afterProfile);
-    if (stamp != null) updates.profile.contentUpdatedAtMs = stamp;
-    await userRef.set(updates, { merge: true });
+    const result = await updateActiveUser(uid, (tx, user) => {
+      const stored = user.get('profile');
+      const existingProfile = stored && typeof stored === 'object' ? stored : {};
+      if (isOnboardingBlocked(existingProfile)) {
+        return NextResponse.json({ error: '初期設定の完了前はプロフィールを保存できません' }, { status: 403 });
+      }
+      const stamp = nextContentStamp(existingProfile, { ...existingProfile, ...updates.profile });
+      updateProfileFields(tx, user.ref, {
+        ...updates.profile,
+        ...(stamp != null ? { contentUpdatedAtMs: stamp } : {}),
+      });
+    });
+    if (result instanceof NextResponse) return result;
     await noteUserListing(uid);
 
     return NextResponse.json({ message: 'プロフィールの一部を更新しました' });

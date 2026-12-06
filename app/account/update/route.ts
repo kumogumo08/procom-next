@@ -4,17 +4,18 @@ import { admin, db } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { nextContentStamp } from '@/lib/profileContent';
 import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
-import { resolveSessionUid, setSessionCookie } from '@/lib/session';
+import { resolveVerifiedSession, setSessionCookie } from '@/lib/session';
 
 const RECENT_AUTH_SECONDS = 5 * 60;
 
 export async function POST(req: NextRequest) {
-  const uid = await resolveSessionUid(req);
-  if (uid instanceof NextResponse) return uid;
+  const session = await resolveVerifiedSession(req);
+  if (session instanceof NextResponse) return session;
 
-  if (!uid) {
+  if (!session?.uid || session.authTime === undefined) {
     return NextResponse.json({ error: 'ログインしていません' }, { status: 401 });
   }
+  const { uid, authTime } = session;
   try {
     const suspended = await rejectIfSuspended(uid);
     if (suspended) return suspended;
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
 
     const res = NextResponse.json({ ok: true, username });
-    await setSessionCookie(req, res, { uid, username, user: { name: username, email: authUser.email } });
+    await setSessionCookie(req, res, { uid, authTime, username, user: { name: username, email: authUser.email } });
     if (Object.keys(updates).length > 0) await userDocRef.update(updates);
     if (action === 'displayName' && !isFan) await noteUserListing(uid);
     return res;

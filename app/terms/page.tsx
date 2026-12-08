@@ -107,6 +107,15 @@ const TermsPage: FC = () => {
             本規約の解釈にあたっては日本法を準拠法とし、当サービスとユーザーの間で紛争が生じた場合には、運営者所在地を管轄する裁判所を第一審の専属的合意管轄裁判所とします。
           </p>
 
+          <h2 className="text-xl font-semibold border-b border-gray-300 mt-8 mb-2">第11条（ツイキャス予定連携）</h2>
+          <p>
+            当サービスのLIVE CALENDARは、公開配信予定を取得するためにモイ株式会社のツイキャスAPIを利用します。
+            ユーザーは掲載の権限を有するアカウントを登録し、配信予定の公開範囲を確認したうえで利用してください。
+            ツイキャス上のサービスの利用には、
+            <a href="https://twitcasting.tv/indexlicense.php?hl=ja" className="text-blue-600 underline hover:text-blue-800">ツイキャス利用規約</a>
+            が適用されます。配信日時や掲載内容は配信者によって変更される場合があります。
+          </p>
+
           <p className="text-right text-sm text-gray-500 mt-12">
             最終更新日：2026年11月28日
           </p>

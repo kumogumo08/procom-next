@@ -6,6 +6,7 @@ import { enqueueUserListing, listingOutboxPending, runListingWorker } from '@/li
 import { deleteSupportHistory } from '@/lib/oshiDaily';
 import { invalidateListingAfterUnpublish, invalidateListingPages } from '@/lib/listing/listingCache';
 import { stopProBillingForWithdrawal } from '@/lib/proWithdrawalServer';
+import { deleteCalendarTwitcastingData } from '@/lib/calendarProTwitcastingStore';
 
 const MARKER = ACCOUNT_DELETIONS_COLLECTION;
 const SWEEP_LIMIT = 20;
@@ -457,6 +458,7 @@ export function firebaseDeletionPorts(): AccountDeletionPorts {
       await deleteOwnedStoragePrefix(uid, 'photo-board');
     },
     async deleteUserDoc(uid) {
+      await deleteCalendarTwitcastingData(uid);
       await deleteSupportHistory(uid);
       await db.collection('users').doc(uid).delete();
     },

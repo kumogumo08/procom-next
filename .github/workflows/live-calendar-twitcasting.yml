@@ -1,0 +1,54 @@
+name: LIVE CALENDAR TwitCasting sync
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-calendar-twitcasting-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      REFRESH_SECRET: ${{ secrets.CALENDAR_PRO_TWITCASTING_REFRESH_SECRET }}
+    steps:
+      - name: Process due accounts and cleanup
+        run: |
+          set -euo pipefail
+          test -n "$REFRESH_SECRET"
+          deadline=$((SECONDS + 720))
+          failed=0
+          for ((page=1; page<=32; page++)); do
+            remaining=$((deadline - SECONDS))
+            if ((remaining <= 0)); then break; fi
+            if ((remaining > 120)); then remaining=120; fi
+            result=$(curl --silent --show-error --fail-with-body --max-time "$remaining" \
+              --request POST \
+              --header "Authorization: Bearer $REFRESH_SECRET" \
+              https://procom.jp/api/internal/calendar-pro-twitcasting-refresh)
+            jq -ce 'if type != "object" or (.failed | type) != "number"
+              or (.busy | type) != "boolean" or (.more | type) != "boolean"
+              or (.retryAt != null and (.retryAt | type) != "number")
+              then error("Invalid sync response")
+              else {busy, refreshed, failed, purged, more, retryAt} end' <<< "$result"
+            if [[ $(jq -r '.busy' <<< "$result") == true ]]; then
+              echo 'TwitCasting sync already running; the next scheduled run will recheck.'
+              exit "$failed"
+            fi
+            retry_at=$(jq -r '.retryAt // 0' <<< "$result")
+            if ((retry_at > 0)); then
+              delay=$(((retry_at + 999) / 1000 - $(date +%s)))
+              if ((delay < 1)); then delay=1; fi
+              if ((SECONDS + delay >= deadline)); then break; fi
+              sleep "$delay"
+              continue
+            fi
+            if (( $(jq -r '.failed' <<< "$result") > 0 )); then failed=1; fi
+            if [[ $(jq -r '.more' <<< "$result") == false ]]; then exit "$failed"; fi
+          done
+          echo 'TwitCasting sync did not finish within this run; remaining work stays queued.'
+          exit 1

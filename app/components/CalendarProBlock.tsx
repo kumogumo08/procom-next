@@ -8,6 +8,8 @@ import {
 } from '@/lib/calendarPro';
 import { cardTitle } from '@/components/ui/cardStyles';
 import SnsVisibilityToggle from '@/components/SnsVisibilityToggle';
+import CalendarProTwitcastingSettings from '@/components/CalendarProTwitcastingSettings';
+import { twitcastingIsFresh, type CalendarTwitcastingEvent, type CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import styles from './CalendarProBlock.module.css';
 
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
@@ -20,7 +22,9 @@ function formTime(value: string, allDay: boolean): string {
   return allDay ? value : tokyoDateTime(new Date(value));
 }
 
-function eventTime(event: CalendarProEvent): string {
+type DisplayEvent = CalendarProEvent | CalendarTwitcastingEvent;
+
+function eventTime(event: DisplayEvent): string {
   const start = formTime(event.start, event.allDay);
   const end = event.end && formTime(event.end, event.allDay);
   if (event.allDay) {
@@ -35,7 +39,7 @@ function eventTime(event: CalendarProEvent): string {
 }
 
 function EventList({ events, empty, onEdit }: {
-  events: readonly CalendarProEvent[];
+  events: readonly DisplayEvent[];
   empty: string;
   onEdit?: (event: CalendarProEvent) => void;
 }) {
@@ -47,17 +51,18 @@ function EventList({ events, empty, onEdit }: {
           <div className={styles.eventMeta}>
             <span className={styles.category}>{CALENDAR_PRO_CATEGORIES[event.category]}</span>
             <span className={styles.time}>{eventTime(event)}</span>
+            {event.source === 'twitcasting' && <span className={styles.providerSource}>ツイキャス</span>}
           </div>
           <strong className={styles.eventTitle}>{event.title}</strong>
           {event.description && <p className={styles.description}>{event.description}</p>}
-          {(event.url || onEdit) && <div className={styles.actions}>
+          {(event.url || (onEdit && event.source === 'manual')) && <div className={styles.actions}>
             {event.url && (
               <a className={styles.eventLink} href={event.url} target="_blank" rel="noopener noreferrer">
-                配信・イベントページ <span aria-hidden="true">↗</span>
+                {event.source === 'twitcasting' ? 'ツイキャスで見る' : '配信・イベントページ'} <span aria-hidden="true">↗</span>
                 <span className={styles.srOnly}>（{event.title}、新しいタブ）</span>
               </a>
             )}
-            {onEdit && (
+            {onEdit && event.source === 'manual' && (
               <button type="button" onClick={() => onEdit(event)} aria-label={`${event.title}を編集`}>編集</button>
             )}
           </div>}
@@ -164,7 +169,7 @@ function EventForm({ event, date, disabled, onApply, onDelete, onCancel }: {
 }
 
 export default function CalendarProBlock({
-  events, onChange, published, onPublishedChange, isSaving, initialNow,
+  events, onChange, published, onPublishedChange, isSaving, initialNow, twitcasting, twitcastingEnabled, onTwitcastingChange,
 }: {
   events: readonly CalendarProEvent[];
   onChange?: (events: CalendarProEvent[]) => void;
@@ -172,6 +177,9 @@ export default function CalendarProBlock({
   onPublishedChange?: (published: boolean) => void;
   isSaving: boolean;
   initialNow: number;
+  twitcasting: CalendarTwitcastingView | null;
+  twitcastingEnabled: boolean;
+  onTwitcastingChange?: (view: CalendarTwitcastingView | null) => void;
 }) {
   const [now, setNow] = useState(initialNow);
   const today = tokyoDateTime(new Date(now)).slice(0, 10);
@@ -184,9 +192,12 @@ export default function CalendarProBlock({
     return () => window.clearInterval(timer);
   }, []);
 
-  const sorted = useMemo(() => events.map((event) => ({
+  const sorted = useMemo(() => [
+    ...events,
+    ...(twitcastingEnabled && twitcasting && twitcastingIsFresh(twitcasting.checkedAt, now) ? twitcasting.events : []),
+  ].map((event) => ({
     event, key: calendarProStartKey(event), range: calendarProDateRange(event),
-  })).sort((a, b) => a.key.localeCompare(b.key)), [events]);
+  })).sort((a, b) => a.key.localeCompare(b.key)), [events, twitcasting, twitcastingEnabled, now]);
   const eventsOn = (day: string) => sorted.filter(({ range: [start, end] }) => start <= day && day <= end)
     .map(({ event }) => event);
   const todayEvents = eventsOn(today);
@@ -267,6 +278,8 @@ export default function CalendarProBlock({
       </div>
       {onPublishedChange && <SnsVisibilityToggle label="LIVE CALENDARを公開する" checked={published}
         disabled={isSaving} onChange={onPublishedChange} />}
+      {onTwitcastingChange && (twitcastingEnabled || twitcasting) &&
+        <CalendarProTwitcastingSettings account={twitcasting} enabled={twitcastingEnabled} onChange={onTwitcastingChange} />}
       <p className={styles.empty}>日本時間（Asia/Tokyo）</p>
     </section>
   );

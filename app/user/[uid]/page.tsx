@@ -42,6 +42,7 @@ import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/b
 import { withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
+import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -199,6 +200,11 @@ export default async function UserPage({
     !isEditable && (await isPublicFanActivityPage(uid)) ? `/user/${uid}/activity` : undefined;
   const userDoc = await readUserDoc(uid);
   const calendarAccess = calendarProAccess(profile, uid, loggedInUid, userDoc.data());
+  const calendarNow = Date.now();
+  const twitcastingEnabled = calendarTwitcastingEnabled();
+  const twitcasting = calendarAccess.show && (twitcastingEnabled || calendarAccess.edit)
+    ? await readCalendarTwitcasting(userDoc.get(CALENDAR_TWITCASTING_FIELD), calendarNow, calendarAccess.edit).catch(() => null)
+    : null;
   const { profile: boardProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
   const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
   const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
@@ -226,7 +232,9 @@ export default async function UserPage({
         photoBoardVisible={photoBoardVisible}
         calendarProEnabled={calendarAccess.edit}
         calendarProVisible={calendarAccess.show}
-        calendarProInitialNow={Date.now()}
+        calendarProInitialNow={calendarNow}
+        calendarProTwitcastingEnabled={twitcastingEnabled}
+        initialCalendarProTwitcasting={twitcasting}
         initialProfile={initialProfile}
         initialSectionOrder={calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder)}
         initialApps={appProjectsInitial}

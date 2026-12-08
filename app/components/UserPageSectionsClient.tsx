@@ -49,6 +49,7 @@ import PhotoBoardBlock from '@/components/PhotoBoardBlock';
 import CalendarBlock from '@/components/CalendarBlock';
 import CalendarProBlock from '@/components/CalendarProBlock';
 import { EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
+import type { CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import UnsavedChangesLeaveGuard from '@/components/UnsavedChangesLeaveGuard';
 import {
   BlockAddControl,
@@ -629,6 +630,8 @@ export default function UserPageSectionsClient({
   calendarProEnabled,
   calendarProVisible,
   calendarProInitialNow,
+  calendarProTwitcastingEnabled,
+  initialCalendarProTwitcasting,
 }: {
   uid: string;
   isEditable: boolean;
@@ -637,12 +640,15 @@ export default function UserPageSectionsClient({
   calendarProEnabled: boolean;
   calendarProVisible: boolean;
   calendarProInitialNow: number;
+  calendarProTwitcastingEnabled: boolean;
+  initialCalendarProTwitcasting: CalendarTwitcastingView | null;
   initialProfile: Profile;
   initialSectionOrder: string[];
   initialApps: AppProject[];
   verifiedBaseProducts?: readonly VerifiedBaseEmbed[];
   verifiedBaseShopUrl?: string | null;
 }) {
+  const [calendarProTwitcasting, setCalendarProTwitcasting] = useState(initialCalendarProTwitcasting);
   /** 最後に保存成功した状態（savedProfile） */
   const [profile, setProfile] = useState<Profile>(() =>
     withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid))), uid)
@@ -1228,6 +1234,9 @@ export default function UserPageSectionsClient({
             ? (showLiveCalendar) => updateDraftSettings({ showLiveCalendar }) : undefined}
           isSaving={isSaving}
           initialNow={calendarProInitialNow}
+          twitcasting={calendarProTwitcasting}
+          twitcastingEnabled={calendarProTwitcastingEnabled}
+          onTwitcastingChange={isEditable && calendarProEnabled ? setCalendarProTwitcasting : undefined}
         />
       ) : null,
       ProductGallery: (
@@ -1289,6 +1298,8 @@ export default function UserPageSectionsClient({
       calendarProEnabled,
       calendarProVisible,
       calendarProInitialNow,
+      calendarProTwitcasting,
+      calendarProTwitcastingEnabled,
       photoBoardEnabled,
       photoBoardVisible,
       verifiedBaseProducts,

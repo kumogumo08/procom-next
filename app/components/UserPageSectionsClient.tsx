@@ -47,6 +47,8 @@ import BaseProductsBlock from '@/components/BaseProductsBlock';
 import StoresProductsBlock from '@/components/StoresProductsBlock';
 import PhotoBoardBlock from '@/components/PhotoBoardBlock';
 import CalendarBlock from '@/components/CalendarBlock';
+import CalendarProBlock from '@/components/CalendarProBlock';
+import { EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
 import UnsavedChangesLeaveGuard from '@/components/UnsavedChangesLeaveGuard';
 import {
   BlockAddControl,
@@ -132,6 +134,7 @@ type Profile = {
   storesProducts?: StoresProduct[];
   storesProductsSettings?: StoresProductsSettings;
   photoBoard?: PhotoBoard;
+  calendarPro?: CalendarProEvent[];
   bannerLinks?: BannerLink[];
   customLinks?: CustomLink[];
   settings?: {
@@ -142,6 +145,7 @@ type Profile = {
     showTikTok?: boolean;
     showFacebook?: boolean;
     showBanners?: boolean;
+    showLiveCalendar?: boolean;
     sectionOrder?: string[];
     blockLayoutVersion?: number;
     calendarLayout?: 'section';
@@ -207,7 +211,8 @@ function withPhotoBoard(profile: Profile, uid: string): Profile {
 function buildDraftSavePayload(
   draft: Profile,
   fallbacks: { apps: AppProject[]; sectionOrder: string[] },
-  includePhotoBoard: boolean
+  includePhotoBoard: boolean,
+  includeCalendarPro: boolean
 ) {
   const settings = draft.settings ?? {};
   const payload: Record<string, unknown> = {
@@ -233,6 +238,8 @@ function buildDraftSavePayload(
       showTikTok: settings.showTikTok,
       showApps: settings.showApps,
       showBanners: settings.showBanners,
+      ...(includeCalendarPro && typeof settings.showLiveCalendar === 'boolean'
+        ? { showLiveCalendar: settings.showLiveCalendar } : {}),
       ...layoutFieldsForSave(settings, fallbacks.sectionOrder),
       ...(settings.calendarLayout === 'section' ? { calendarLayout: 'section' as const } : {}),
       ...(settings.bioDismissed === true || settings.bioDismissed === false
@@ -264,6 +271,9 @@ function buildDraftSavePayload(
   }
   if (includePhotoBoard && Object.prototype.hasOwnProperty.call(draft, 'photoBoard')) {
     payload.photoBoard = draft.photoBoard ?? { items: [] };
+  }
+  if (includeCalendarPro && draft.calendarPro !== undefined) {
+    payload.calendarPro = draft.calendarPro;
   }
 
   return payload;
@@ -565,6 +575,7 @@ function normalizePayloadForCompare(payload: Record<string, unknown>) {
       showTikTok: settings.showTikTok ?? SHOW_FLAG_DEFAULT,
       showApps: settings.showApps ?? SHOW_FLAG_DEFAULT,
       showBanners: settings.showBanners ?? SHOW_FLAG_DEFAULT,
+      showLiveCalendar: settings.showLiveCalendar === true,
       ...comparableLayoutFields(settings),
     },
   };
@@ -574,7 +585,8 @@ function isDraftDirty(
   saved: Profile,
   draft: Profile,
   fallbacks: { apps: AppProject[]; sectionOrder: string[] },
-  includePhotoBoard: boolean
+  includePhotoBoard: boolean,
+  includeCalendarPro: boolean
 ) {
   const savedPayload = normalizePayloadForCompare(
     buildDraftSavePayload(
@@ -586,7 +598,8 @@ function isDraftDirty(
           saved.settings?.blockLayoutVersion
         ),
       },
-      includePhotoBoard
+      includePhotoBoard,
+      includeCalendarPro
     )
   );
   const draftPayload = normalizePayloadForCompare(
@@ -596,7 +609,8 @@ function isDraftDirty(
         apps: fallbacks.apps,
         sectionOrder: fallbacks.sectionOrder,
       },
-      includePhotoBoard
+      includePhotoBoard,
+      includeCalendarPro
     )
   );
   return JSON.stringify(savedPayload) !== JSON.stringify(draftPayload);
@@ -612,11 +626,17 @@ export default function UserPageSectionsClient({
   verifiedBaseShopUrl = null,
   photoBoardEnabled,
   photoBoardVisible,
+  calendarProEnabled,
+  calendarProVisible,
+  calendarProInitialNow,
 }: {
   uid: string;
   isEditable: boolean;
   photoBoardEnabled: boolean;
   photoBoardVisible: boolean;
+  calendarProEnabled: boolean;
+  calendarProVisible: boolean;
+  calendarProInitialNow: number;
   initialProfile: Profile;
   initialSectionOrder: string[];
   initialApps: AppProject[];
@@ -678,6 +698,7 @@ export default function UserPageSectionsClient({
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {
       if (!photoBoardEnabled && edit.op === 'add' && edit.block === 'PhotoBoard') return false;
+      if (!calendarProEnabled && edit.op === 'add' && edit.block === 'CalendarPro') return false;
       const current = draftProfileRef.current.settings;
       const version = current?.blockLayoutVersion;
       const savedOrder = resolveSectionOrder(current?.sectionOrder, version);
@@ -701,7 +722,7 @@ export default function UserPageSectionsClient({
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
       return true;
     },
-    [photoBoardEnabled, updateDraftSettings]
+    [calendarProEnabled, photoBoardEnabled, updateDraftSettings]
   );
 
   useEffect(() => {
@@ -911,6 +932,10 @@ export default function UserPageSectionsClient({
     });
   }, []);
 
+  const onCalendarProDraftChange = useCallback((events: CalendarProEvent[]) => {
+    setDraftProfile((prev) => ({ ...prev, calendarPro: events }));
+  }, []);
+
   const onBaseProductsDraftChange = useCallback((baseProducts: string[]) => {
     setDraftProfile((prev) => {
       const prevUrls = Array.isArray(prev.baseProducts) ? prev.baseProducts : [];
@@ -949,7 +974,7 @@ export default function UserPageSectionsClient({
     setSaveMessage(null);
     try {
       const draft = draftProfileRef.current;
-      const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled);
+      const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
       const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
       const normalizedEmail = normalizeContactEmail(rawEmail);
       if (normalizedEmail == null) {
@@ -978,6 +1003,7 @@ export default function UserPageSectionsClient({
         storesProducts?: StoresProduct[];
         storesProductsSettings?: StoresProductsSettings;
         photoBoard?: PhotoBoard;
+        calendarPro?: CalendarProEvent[];
       };
       if (!res.ok) {
         throw new Error(typeof data.error === 'string' ? data.error : '保存に失敗しました');
@@ -1044,6 +1070,7 @@ export default function UserPageSectionsClient({
         savedProfile.photoBoard =
           returned && Array.isArray(returned.items) ? returned : (profilePayload.photoBoard as PhotoBoard);
       }
+      if (data.calendarPro) savedProfile.calendarPro = data.calendarPro;
 
       setProfile(savedProfile);
       setDraftProfile(savedProfile);
@@ -1067,7 +1094,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [apps, photoBoardEnabled, profile, sectionOrder, uid]);
+  }, [apps, calendarProEnabled, photoBoardEnabled, profile, sectionOrder, uid]);
 
   const payloadFallbacks = useMemo(
     () => ({ apps, sectionOrder }),
@@ -1075,8 +1102,8 @@ export default function UserPageSectionsClient({
   );
 
   const isDirty = useMemo(
-    () => (isEditable ? isDraftDirty(profile, draftProfile, payloadFallbacks, photoBoardEnabled) : false),
-    [draftProfile, isEditable, payloadFallbacks, photoBoardEnabled, profile]
+    () => (isEditable ? isDraftDirty(profile, draftProfile, payloadFallbacks, photoBoardEnabled, calendarProEnabled) : false),
+    [calendarProEnabled, draftProfile, isEditable, payloadFallbacks, photoBoardEnabled, profile]
   );
 
   useEffect(() => {
@@ -1192,6 +1219,17 @@ export default function UserPageSectionsClient({
         />
       ),
       Calendar: <CalendarBlock isEditable={isEditable} uid={uid} />,
+      CalendarPro: calendarProVisible ? (
+        <CalendarProBlock
+          events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
+          onChange={isEditable && calendarProEnabled ? onCalendarProDraftChange : undefined}
+          published={draftProfile.settings?.showLiveCalendar === true}
+          onPublishedChange={isEditable && calendarProEnabled
+            ? (showLiveCalendar) => updateDraftSettings({ showLiveCalendar }) : undefined}
+          isSaving={isSaving}
+          initialNow={calendarProInitialNow}
+        />
+      ) : null,
       ProductGallery: (
         <ProductGalleryBlock
           isEditable={isEditable}
@@ -1247,6 +1285,10 @@ export default function UserPageSectionsClient({
       onStoresProductsDraftChange,
       onStoresProductsSettingsChange,
       onPhotoBoardDraftChange,
+      onCalendarProDraftChange,
+      calendarProEnabled,
+      calendarProVisible,
+      calendarProInitialNow,
       photoBoardEnabled,
       photoBoardVisible,
       verifiedBaseProducts,
@@ -1254,6 +1296,7 @@ export default function UserPageSectionsClient({
       onTikTokDraftChange,
       onXDraftChange,
       onYouTubeDraftChange,
+      updateDraftSettings,
       draftProfile,
       isSaving,
       profile.bio,
@@ -1393,6 +1436,10 @@ export default function UserPageSectionsClient({
   );
 
   const visibleSectionIds = visibleOrder.filter((key) => Boolean(sectionMap[key]));
+  const unplacedBlocks = availableBlocks(visibleOrder).filter((block) => block !== 'Calendar');
+  const lockedBlocks = unplacedBlocks.filter((block) =>
+    (block === 'PhotoBoard' && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
+  );
 
   const renderedSections = useMemo(() => {
     return visibleOrder.map((key) => {
@@ -1500,16 +1547,8 @@ export default function UserPageSectionsClient({
               {draggingBlockId ? <BlockDragPreview id={draggingBlockId} /> : null}
             </DragOverlay>
             <BlockAddControl
-              available={
-                photoBoardEnabled
-                  ? availableBlocks(visibleOrder)
-                  : availableBlocks(visibleOrder).filter((block) => block !== 'PhotoBoard')
-              }
-              locked={
-                photoBoardEnabled || !availableBlocks(visibleOrder).includes('PhotoBoard')
-                  ? []
-                  : ['PhotoBoard']
-              }
+              available={unplacedBlocks.filter((block) => !lockedBlocks.includes(block))}
+              locked={lockedBlocks}
               closeTick={addPanelCloseTick}
               dragActive={paletteDrag}
               onAdd={(block) => applyBlockEdit({ op: 'add', block })}

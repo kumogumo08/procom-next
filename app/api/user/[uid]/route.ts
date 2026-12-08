@@ -66,6 +66,8 @@ import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
+import { calendarProAccess, calendarProProfileForViewer, keepCalendarProPlacement } from '@/lib/calendarProAccess';
+import { validateCalendarProEvents, type CalendarProEvent } from '@/lib/calendarPro';
 import { rejectContactEmail } from '@/lib/contactEmail';
 import { canReadBannerLinks } from '@/lib/bannerVisibility';
 
@@ -182,9 +184,10 @@ export async function GET(
         return NextResponse.json({ error: 'ユーザーが存在しません' }, { status: 404 });
       }
     }
-    const { profile: rawProfile } = await photoBoardProfileForViewer(
-      storedProfile, uid, typeof sessionUid === 'string' ? sessionUid : null,
-    );
+    const viewer = typeof sessionUid === 'string' ? sessionUid : null;
+    const { profile: boardProfile } = await photoBoardProfileForViewer(storedProfile, uid, viewer);
+    const calendarAccess = calendarProAccess(storedProfile, uid, viewer, data);
+    const rawProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
 
     const photos = Array.isArray(rawProfile.photos)
       ? rawProfile.photos
@@ -255,6 +258,7 @@ export async function GET(
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
         ? { photoBoard: rawProfile.photoBoard }
         : {}),
+      ...(rawProfile.calendarPro !== undefined ? { calendarPro: rawProfile.calendarPro } : {}),
     };
 
     return NextResponse.json({
@@ -605,6 +609,29 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
     }
 
     const boardAccess = await readPhotoBoardAccess(sessionUid);
+    const calendarAccess = calendarProAccess(existingProfile, uid, sessionUid, existing);
+    const mergedSettings = settingsForPhotoBoardSave(existingProfile.settings, profile.settings, boardAccess.edit);
+    let calendarProForSave: CalendarProEvent[] | undefined;
+    if (hasOwn(profile, 'calendarPro') || hasOwn(profile.settings ?? {}, 'showLiveCalendar')) {
+      if (!calendarAccess.edit) {
+        return NextResponse.json({ error: 'LIVE CALENDARの編集権限がありません。' }, { status: 403 });
+      }
+    }
+    if (hasOwn(profile.settings ?? {}, 'showLiveCalendar') && typeof profile.settings.showLiveCalendar !== 'boolean') {
+      return NextResponse.json({ error: 'LIVE CALENDARの公開設定が正しくありません。' }, { status: 400 });
+    }
+    if (hasOwn(profile, 'calendarPro')) {
+      const result = validateCalendarProEvents(profile.calendarPro);
+      if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
+      calendarProForSave = result.events;
+    }
+    if (!calendarAccess.edit) {
+      const incomingOrder = profile.settings?.sectionOrder;
+      if (Array.isArray(incomingOrder) && incomingOrder.includes('CalendarPro')) {
+        return NextResponse.json({ error: 'LIVE CALENDARの編集権限がありません。' }, { status: 403 });
+      }
+      keepCalendarProPlacement(existingProfile.settings, mergedSettings);
+    }
     const photoBoardTouched =
       hasOwn(incomingProfileForGallery, 'photoBoard') || hasOwn(existingProfile, 'photoBoard');
     let photoBoardForSave: unknown;
@@ -662,7 +689,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       bannerLinks: pickArray(incomingProfile, 'bannerLinks', existingProfile.bannerLinks),
       customLinks: pickArray(incomingProfile, 'customLinks', existingProfile.customLinks),
       emailForContact: pickString(incomingProfile, 'emailForContact', existingProfile.emailForContact),
-      settings: settingsForPhotoBoardSave(existingProfile.settings, profile.settings, boardAccess.edit),
+      settings: mergedSettings,
       productGallery: galleryForSave,
       productGallerySettings: settingsForSave,
       baseProducts: baseProductsForSave,
@@ -670,6 +697,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       storesProducts: storesProductsForSave,
       storesProductsSettings: storesProductsSettingsForSave,
       photoBoard: photoBoardForSave,
+      calendarPro: calendarProForSave,
     });
 
     cleanedProfile.apps = appsForSave;
@@ -756,6 +784,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       ...(storesProductsForSave ? { storesProducts: storesProductsForSave } : {}),
       ...(storesProductsSettingsForSave ? { storesProductsSettings: storesProductsSettingsForSave } : {}),
       ...(prunePhotoBoardImages ? { photoBoard: photoBoardForSave } : {}),
+      ...(calendarProForSave ? { calendarPro: calendarProForSave } : {}),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

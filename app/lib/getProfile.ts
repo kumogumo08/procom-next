@@ -4,7 +4,7 @@ import { readUserSuspended } from '@/lib/accountSuspension';
 import { canShowPublicFanActivity } from '@/lib/fanActivityVisibility';
 import { db } from './firebase-admin';
 
-const readUserDoc = cache(async function readUserDoc(uid: string) {
+export const readUserDoc = cache(async function readUserDoc(uid: string) {
   return db.collection('users').doc(uid).get();
 });
 

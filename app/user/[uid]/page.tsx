@@ -2,7 +2,7 @@ export const runtime = 'nodejs';
 
 import React from 'react';
 import { ACCOUNT_SUSPENDED_PATH } from '@/lib/accountSuspension';
-import { getAccountKindFromFirestore, getProfileFromFirestore, isPublicFanActivityPage, isSuspendedProfile, isWithdrawingProfile } from '@/lib/getProfile';
+import { getAccountKindFromFirestore, getProfileFromFirestore, isPublicFanActivityPage, isSuspendedProfile, isWithdrawingProfile, readUserDoc } from '@/lib/getProfile';
 import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { isAuthUnavailable } from '@/lib/activeSession';
 import { getLoggedInUid } from '@/lib/session';
@@ -41,6 +41,7 @@ import {
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
 import { withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
+import { calendarProAccess, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,12 +197,16 @@ export default async function UserPage({
     isEditable && (await getAccountKindFromFirestore(uid)) !== FAN_ACCOUNT_KIND;
   const visitorActivityHref =
     !isEditable && (await isPublicFanActivityPage(uid)) ? `/user/${uid}/activity` : undefined;
-  const { profile: clientProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
+  const userDoc = await readUserDoc(uid);
+  const calendarAccess = calendarProAccess(profile, uid, loggedInUid, userDoc.data());
+  const { profile: boardProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
+  const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
   const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
     ? clientProfile
     : { ...clientProfile, bannerLinks: [] };
   const photoBoardVisible = boardAccess.show;
   const photoBoardEnabled = boardAccess.edit;
+  const boardOrder = photoBoardVisible ? sectionOrder : withoutPhotoBoardPlacement(sectionOrder);
 
   return (
     <>
@@ -219,8 +224,11 @@ export default async function UserPage({
         isEditable={isEditable}
         photoBoardEnabled={photoBoardEnabled}
         photoBoardVisible={photoBoardVisible}
+        calendarProEnabled={calendarAccess.edit}
+        calendarProVisible={calendarAccess.show}
+        calendarProInitialNow={Date.now()}
         initialProfile={initialProfile}
-        initialSectionOrder={photoBoardVisible ? sectionOrder : withoutPhotoBoardPlacement(sectionOrder)}
+        initialSectionOrder={calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder)}
         initialApps={appProjectsInitial}
         verifiedBaseProducts={verifiedBaseProducts}
         verifiedBaseShopUrl={verifiedBaseShopUrl}

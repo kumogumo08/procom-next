@@ -226,6 +226,7 @@ export default function UnsavedChangesLeaveGuard({
       if (!isDirtyRef.current) return;
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
+      if (form.hasAttribute('data-profile-draft-form')) return;
       if (form.target === '_blank') return;
 
       const href = resolveFormUrl(form);

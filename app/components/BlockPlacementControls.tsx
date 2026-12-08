@@ -484,6 +484,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   AppProjects: 'App',
   SNSButtons: 'SNS',
   Calendar: '📅',
+  CalendarPro: '📅',
   ProductGallery: '品',
   BaseProducts: 'B',
   StoresProducts: 'S',

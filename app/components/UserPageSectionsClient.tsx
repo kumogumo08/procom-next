@@ -48,7 +48,7 @@ import StoresProductsBlock from '@/components/StoresProductsBlock';
 import PhotoBoardBlock from '@/components/PhotoBoardBlock';
 import CalendarBlock from '@/components/CalendarBlock';
 import CalendarProBlock from '@/components/CalendarProBlock';
-import { EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
+import { CALENDAR_PRO_PLACEMENT_VERSION, EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
 import type { CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import UnsavedChangesLeaveGuard from '@/components/UnsavedChangesLeaveGuard';
 import {
@@ -146,7 +146,6 @@ type Profile = {
     showTikTok?: boolean;
     showFacebook?: boolean;
     showBanners?: boolean;
-    showLiveCalendar?: boolean;
     sectionOrder?: string[];
     blockLayoutVersion?: number;
     calendarLayout?: 'section';
@@ -239,8 +238,7 @@ function buildDraftSavePayload(
       showTikTok: settings.showTikTok,
       showApps: settings.showApps,
       showBanners: settings.showBanners,
-      ...(includeCalendarPro && typeof settings.showLiveCalendar === 'boolean'
-        ? { showLiveCalendar: settings.showLiveCalendar } : {}),
+      ...(includeCalendarPro ? { liveCalendarPlacementVersion: CALENDAR_PRO_PLACEMENT_VERSION } : {}),
       ...layoutFieldsForSave(settings, fallbacks.sectionOrder),
       ...(settings.calendarLayout === 'section' ? { calendarLayout: 'section' as const } : {}),
       ...(settings.bioDismissed === true || settings.bioDismissed === false
@@ -576,7 +574,6 @@ function normalizePayloadForCompare(payload: Record<string, unknown>) {
       showTikTok: settings.showTikTok ?? SHOW_FLAG_DEFAULT,
       showApps: settings.showApps ?? SHOW_FLAG_DEFAULT,
       showBanners: settings.showBanners ?? SHOW_FLAG_DEFAULT,
-      showLiveCalendar: settings.showLiveCalendar === true,
       ...comparableLayoutFields(settings),
     },
   };
@@ -718,21 +715,17 @@ export default function UserPageSectionsClient({
       const sameBio =
         next.bioDismissed === undefined || next.bioDismissed === (current?.bioDismissed === true);
       if (sameOrder && sameVersion && sameBio) return false;
-      const isNewCalendar = edit.op === 'add' && edit.block === 'CalendarPro' &&
-        current?.showLiveCalendar === undefined && draftProfileRef.current.calendarPro === undefined &&
-        !profile.settings?.sectionOrder?.includes('CalendarPro');
       setSectionOrder(next.sectionOrder);
       updateDraftSettings({
         sectionOrder: next.sectionOrder,
         blockLayoutVersion: next.blockLayoutVersion,
         ...(edit.block === 'Calendar' ? { calendarLayout: 'section' as const } : {}),
-        ...(isNewCalendar ? { showLiveCalendar: true } : {}),
         ...(next.bioDismissed !== undefined ? { bioDismissed: next.bioDismissed } : {}),
       });
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
       return true;
     },
-    [calendarProEnabled, photoBoardEnabled, profile.settings?.sectionOrder, updateDraftSettings]
+    [calendarProEnabled, photoBoardEnabled, updateDraftSettings]
   );
 
   useEffect(() => {
@@ -1233,8 +1226,6 @@ export default function UserPageSectionsClient({
         <CalendarProBlock
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
           onChange={isEditable && calendarProEnabled ? onCalendarProDraftChange : undefined}
-          onPublish={isEditable && calendarProEnabled && draftProfile.settings?.showLiveCalendar !== true
-            ? () => updateDraftSettings({ showLiveCalendar: true }) : undefined}
           isSaving={isSaving}
           initialNow={calendarProInitialNow}
           twitcasting={calendarProTwitcasting}
@@ -1310,7 +1301,6 @@ export default function UserPageSectionsClient({
       onTikTokDraftChange,
       onXDraftChange,
       onYouTubeDraftChange,
-      updateDraftSettings,
       draftProfile,
       isSaving,
       profile.bio,

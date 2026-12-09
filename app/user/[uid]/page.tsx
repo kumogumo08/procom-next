@@ -41,7 +41,7 @@ import {
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
 import { withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
-import { calendarProAccess, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
+import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
 import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
 
 export const dynamic = 'force-dynamic';
@@ -185,7 +185,7 @@ export default async function UserPage({
     .filter(Boolean) as { url: string; position: number }[];
 
   const sectionOrder = resolveSectionOrder(
-    profile?.settings?.sectionOrder,
+    calendarProPlacementSettings(profile?.settings).sectionOrder,
     profile?.settings?.blockLayoutVersion
   );
 

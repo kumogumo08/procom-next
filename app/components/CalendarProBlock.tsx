@@ -170,11 +170,10 @@ function EventForm({ event, date, disabled, onApply, onDelete, onCancel }: {
 }
 
 export default function CalendarProBlock({
-  events, onChange, onPublish, isSaving, initialNow, twitcasting, twitcastingEnabled, onTwitcastingChange,
+  events, onChange, isSaving, initialNow, twitcasting, twitcastingEnabled, onTwitcastingChange,
 }: {
   events: readonly CalendarProEvent[];
   onChange?: (events: CalendarProEvent[]) => void;
-  onPublish?: () => void;
   isSaving: boolean;
   initialNow: number;
   twitcasting: CalendarTwitcastingView | null;
@@ -243,12 +242,6 @@ export default function CalendarProBlock({
             </details>
           </div>
         </section>
-      )}
-      {onPublish && (
-        <div className={styles.actions}>
-          <p className={styles.empty}>現在は非公開です。公開を選んで「変更を保存」を押すと公開されます。</p>
-          <button type="button" disabled={isSaving} onClick={onPublish}>LIVE CALENDARを公開する</button>
-        </div>
       )}
       <section className={styles.today}>
         <header className={styles.todayHeader}>
@@ -325,7 +318,7 @@ export default function CalendarProBlock({
               }}
             />
           )}
-          {onChange && <p className={styles.empty}>予定と公開設定は「変更を保存」で反映されます。</p>}
+          {onChange && <p className={styles.empty}>予定の変更は「変更を保存」で反映されます。</p>}
         </div>
       </section>
       <p className={styles.empty}>日本時間（Asia/Tokyo）</p>

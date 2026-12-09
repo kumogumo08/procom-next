@@ -1,4 +1,5 @@
 export const CALENDAR_PRO_LIMIT = 100;
+export const CALENDAR_PRO_PLACEMENT_VERSION = 1;
 export const CALENDAR_PRO_TIME_ZONE = 'Asia/Tokyo';
 export const CALENDAR_PRO_CATEGORIES = {
   live: 'ライブ配信',

@@ -3,12 +3,26 @@ import 'server-only';
 import { FAN_ACCOUNT_KIND, readUserAccountKind } from '@/lib/accountKind';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { isOnboardingBlocked, isProfilePublicWithOnboarding } from '@/lib/onboarding';
-import { validateCalendarProEvents } from '@/lib/calendarPro';
+import { CALENDAR_PRO_PLACEMENT_VERSION, validateCalendarProEvents } from '@/lib/calendarPro';
 
 const BLOCK = 'CalendarPro';
 
 export function withoutCalendarPro(order: string[]): string[] {
   return order.filter((block) => block !== BLOCK);
+}
+
+/** 旧方式で非公開だったカレンダーを、予定を保持した未配置状態に変換する。 */
+export function calendarProPlacementSettings(value: unknown): Record<string, unknown> {
+  const { showLiveCalendar: legacy, ...settings } =
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const order = settings.sectionOrder;
+  const placed = Array.isArray(order) && order.includes(BLOCK);
+  if (placed && (legacy === false ||
+    (settings.liveCalendarPlacementVersion !== CALENDAR_PRO_PLACEMENT_VERSION && legacy !== true))) {
+    settings.sectionOrder = withoutCalendarPro(order);
+  }
+  if (placed || legacy !== undefined) settings.liveCalendarPlacementVersion = CALENDAR_PRO_PLACEMENT_VERSION;
+  return settings;
 }
 
 export function keepCalendarProPlacement(existing: unknown, settings: Record<string, unknown>) {
@@ -24,7 +38,7 @@ export function keepCalendarProPlacement(existing: unknown, settings: Record<str
 }
 
 export function calendarProAccess(
-  profile: { settings?: { sectionOrder?: unknown; showLiveCalendar?: unknown } },
+  profile: { settings?: unknown },
   uid: string,
   viewer: string | null,
   user: { deletionPending?: unknown; accountKind?: unknown; moderation?: unknown } | undefined,
@@ -34,10 +48,8 @@ export function calendarProAccess(
     return { edit: false, show: false };
   }
   const owner = uid === viewer;
-  const order = profile.settings?.sectionOrder;
-  // 旧データには公開意思が記録されていないため、無料化だけでは公開しない。
-  const published = profile.settings?.showLiveCalendar === true && Array.isArray(order) &&
-    order.includes(BLOCK) && isProfilePublicWithOnboarding(profile);
+  const order = calendarProPlacementSettings(profile.settings).sectionOrder;
+  const published = Array.isArray(order) && order.includes(BLOCK) && isProfilePublicWithOnboarding(profile);
   return { edit: owner, show: owner || published };
 }
 
@@ -46,13 +58,14 @@ export function calendarProProfileForViewer<T extends { calendarPro?: unknown; s
   show: boolean,
 ): T {
   const safe = { ...profile };
+  const settings = calendarProPlacementSettings(profile.settings);
+  if (profile.settings || Object.keys(settings).length) safe.settings = settings;
   if (show && profile.calendarPro !== undefined) {
     const result = validateCalendarProEvents(profile.calendarPro);
     if ('events' in result) return { ...safe, calendarPro: result.events };
   }
   delete safe.calendarPro;
-  const settings = profile.settings as { sectionOrder?: unknown } | null | undefined;
-  if (!show && Array.isArray(settings?.sectionOrder)) {
+  if (!show && Array.isArray(settings.sectionOrder)) {
     safe.settings = { ...settings, sectionOrder: withoutCalendarPro(settings.sectionOrder) };
   }
   return safe;

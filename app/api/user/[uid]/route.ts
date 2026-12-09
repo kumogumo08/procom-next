@@ -3,7 +3,7 @@ export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { isDeepStrictEqual } from 'node:util';
-import { FieldPath, getFirestore } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { initializeFirebaseAdmin } from '@/lib/firebase';
@@ -66,8 +66,8 @@ import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
-import { calendarProAccess, calendarProProfileForViewer, keepCalendarProPlacement } from '@/lib/calendarProAccess';
-import { validateCalendarProEvents, type CalendarProEvent } from '@/lib/calendarPro';
+import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, keepCalendarProPlacement, withoutCalendarPro } from '@/lib/calendarProAccess';
+import { CALENDAR_PRO_PLACEMENT_VERSION, validateCalendarProEvents, type CalendarProEvent } from '@/lib/calendarPro';
 import { rejectContactEmail } from '@/lib/contactEmail';
 import { canReadBannerLinks } from '@/lib/bannerVisibility';
 
@@ -610,17 +610,22 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
 
     const boardAccess = await readPhotoBoardAccess(sessionUid);
     const calendarAccess = calendarProAccess(existingProfile, uid, sessionUid, existing);
-    const mergedSettings = settingsForPhotoBoardSave(existingProfile.settings, profile.settings, boardAccess.edit);
+    const existingPlacement = calendarProPlacementSettings(existingProfile.settings);
+    const mergedSettings = settingsForPhotoBoardSave(existingPlacement, profile.settings, boardAccess.edit);
+    delete mergedSettings.showLiveCalendar;
+    delete mergedSettings.liveCalendarPlacementVersion;
+    const placementMigrated = existingPlacement.liveCalendarPlacementVersion === CALENDAR_PRO_PLACEMENT_VERSION;
+    const alreadyPlaced = Array.isArray(existingPlacement.sectionOrder) && existingPlacement.sectionOrder.includes('CalendarPro');
+    // 移行前のタブが古い配置全体を送り返しても、未配置の予定を公開しない。
+    if (placementMigrated && !alreadyPlaced && Array.isArray(mergedSettings.sectionOrder) &&
+      profile.settings?.liveCalendarPlacementVersion !== CALENDAR_PRO_PLACEMENT_VERSION) {
+      mergedSettings.sectionOrder = withoutCalendarPro(mergedSettings.sectionOrder);
+    }
     let calendarProForSave: CalendarProEvent[] | undefined;
-    if (hasOwn(profile, 'calendarPro') || hasOwn(profile.settings ?? {}, 'showLiveCalendar')) {
+    if (hasOwn(profile, 'calendarPro')) {
       if (!calendarAccess.edit) {
         return NextResponse.json({ error: 'LIVE CALENDARの編集権限がありません。' }, { status: 403 });
       }
-    }
-    if (hasOwn(profile.settings ?? {}, 'showLiveCalendar') && typeof profile.settings.showLiveCalendar !== 'boolean') {
-      return NextResponse.json({ error: 'LIVE CALENDARの公開設定が正しくありません。' }, { status: 400 });
-    }
-    if (hasOwn(profile, 'calendarPro')) {
       const result = validateCalendarProEvents(profile.calendarPro);
       if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
       calendarProForSave = result.events;
@@ -630,7 +635,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       if (Array.isArray(incomingOrder) && incomingOrder.includes('CalendarPro')) {
         return NextResponse.json({ error: 'LIVE CALENDARの編集権限がありません。' }, { status: 403 });
       }
-      keepCalendarProPlacement(existingProfile.settings, mergedSettings);
+      keepCalendarProPlacement(existingPlacement, mergedSettings);
+    }
+    if (placementMigrated || (Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('CalendarPro'))) {
+      mergedSettings.liveCalendarPlacementVersion = CALENDAR_PRO_PLACEMENT_VERSION;
     }
     const photoBoardTouched =
       hasOwn(incomingProfileForGallery, 'photoBoard') || hasOwn(existingProfile, 'photoBoard');
@@ -721,6 +729,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
         return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてお試しください。' }, { status: 409 });
       }
       updateProfileFields(tx, current.ref, cleanedProfile);
+      if (hasOwn(existingProfile.settings ?? {}, 'showLiveCalendar')) {
+        tx.update(current.ref, 'profile.settings.showLiveCalendar', FieldValue.delete());
+      }
     });
     if (result instanceof NextResponse) return result;
     if (galleryForSave) {

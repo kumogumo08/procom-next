@@ -35,8 +35,7 @@ export default function CalendarProTwitcastingSettings({ account, enabled, onCha
   }
 
   return (
-    <details className={styles.providerSettings}>
-      <summary>ツイキャス予定連携</summary>
+    <section className={styles.providerPanel} aria-label="ツイキャス">
       {account ? (
         <div className={styles.actions}>
           <a href={twitcastingPageUrl(account.screenId)} target="_blank" rel="noopener noreferrer">{account.screenId} ↗</a>
@@ -58,6 +57,6 @@ export default function CalendarProTwitcastingSettings({ account, enabled, onCha
       <p className={styles.empty}>{enabled
         ? '連携・解除はすぐに保存され、公開予定は約6時間ごとに更新されます。'
         : '自動更新は停止中です。連携の解除はできます。'}</p>
-    </details>
+    </section>
   );
 }

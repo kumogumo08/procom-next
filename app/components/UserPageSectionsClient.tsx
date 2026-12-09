@@ -718,17 +718,21 @@ export default function UserPageSectionsClient({
       const sameBio =
         next.bioDismissed === undefined || next.bioDismissed === (current?.bioDismissed === true);
       if (sameOrder && sameVersion && sameBio) return false;
+      const isNewCalendar = edit.op === 'add' && edit.block === 'CalendarPro' &&
+        current?.showLiveCalendar === undefined && draftProfileRef.current.calendarPro === undefined &&
+        !profile.settings?.sectionOrder?.includes('CalendarPro');
       setSectionOrder(next.sectionOrder);
       updateDraftSettings({
         sectionOrder: next.sectionOrder,
         blockLayoutVersion: next.blockLayoutVersion,
         ...(edit.block === 'Calendar' ? { calendarLayout: 'section' as const } : {}),
+        ...(isNewCalendar ? { showLiveCalendar: true } : {}),
         ...(next.bioDismissed !== undefined ? { bioDismissed: next.bioDismissed } : {}),
       });
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
       return true;
     },
-    [calendarProEnabled, photoBoardEnabled, updateDraftSettings]
+    [calendarProEnabled, photoBoardEnabled, profile.settings?.sectionOrder, updateDraftSettings]
   );
 
   useEffect(() => {
@@ -1229,9 +1233,8 @@ export default function UserPageSectionsClient({
         <CalendarProBlock
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
           onChange={isEditable && calendarProEnabled ? onCalendarProDraftChange : undefined}
-          published={draftProfile.settings?.showLiveCalendar === true}
-          onPublishedChange={isEditable && calendarProEnabled
-            ? (showLiveCalendar) => updateDraftSettings({ showLiveCalendar }) : undefined}
+          onPublish={isEditable && calendarProEnabled && draftProfile.settings?.showLiveCalendar !== true
+            ? () => updateDraftSettings({ showLiveCalendar: true }) : undefined}
           isSaving={isSaving}
           initialNow={calendarProInitialNow}
           twitcasting={calendarProTwitcasting}

@@ -21,14 +21,16 @@ export function parseCheckoutEnabled(raw: string | undefined): boolean {
 }
 
 const PRODUCTION_PROJECT = 'procom-fea80';
+const DEVELOPMENT_PROJECT = /^procom-dev(?:-[a-z0-9][a-z0-9-]*)?$/;
 
 export const PRO_INTRO_UNIT_AMOUNT = 680;
 export const PRO_STANDARD_UNIT_AMOUNT = 980;
 
-export type ProBillingPlace = 'emulator' | 'production' | 'closed';
+export type ProBillingPlace = 'emulator' | 'development' | 'production' | 'closed';
 
 export type ProBillingEnv = {
   emulator?: string;
+  development?: string;
   projectId?: string;
   secret?: string | null;
   productionBillingEnabled?: string;
@@ -57,6 +59,9 @@ export function proBillingPlace(env: ProBillingEnv): ProBillingPlace {
     if (!demo || mode !== 'test') return 'closed';
     return 'emulator';
   }
+  if (env.development === '1') {
+    return !hosts && DEVELOPMENT_PROJECT.test(projectId) && mode === 'test' ? 'development' : 'closed';
+  }
   if (hosts || projectId !== PRODUCTION_PROJECT || mode !== 'live') return 'closed';
   return 'production';
 }
@@ -64,6 +69,7 @@ export function proBillingPlace(env: ProBillingEnv): ProBillingPlace {
 export function proBillingEnvFrom(env: NodeJS.ProcessEnv): ProBillingEnv {
   return {
     emulator: env.PROCOM_EMULATOR,
+    development: env.NODE_ENV === 'development' ? env.PROCOM_DEVELOPMENT : undefined,
     projectId: env.FIREBASE_PROJECT_ID,
     secret: env.STRIPE_SECRET_KEY,
     productionBillingEnabled: env.STRIPE_PRO_BILLING_ENABLED,
@@ -104,6 +110,7 @@ export function proCheckoutOpenForViewer(uid: string | null, env: NodeJS.Process
 
 /** PHOTO BOARD の会員フラグを適用できる環境か。課金基盤・新規受付の切り替えとは独立。 */
 export function proReleaseAllowed(env: ProBillingEnv): boolean {
+  if (env.development === '1' && DEVELOPMENT_PROJECT.test(env.projectId ?? '')) return true;
   return proBillingPlace(env) !== 'closed';
 }
 

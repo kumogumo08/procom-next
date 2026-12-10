@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { readStripeSecret, stripeSecretMode } from '../../app/lib/stripeConfig';
 import { EMULATOR, applyIsolatedEnv } from './isolate';
 
 function portOpen(port: number): Promise<boolean> {
@@ -30,6 +31,8 @@ if (await portOpen(EMULATOR.nextPort)) {
 }
 
 applyIsolatedEnv();
+const stripeSecret = readStripeSecret(process.env.STRIPE_SECRET_KEY);
+if (stripeSecret && stripeSecretMode(stripeSecret) !== 'test') process.env.STRIPE_SECRET_KEY = '';
 const child = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', String(EMULATOR.nextPort)], {
   stdio: 'inherit',
   shell: true,

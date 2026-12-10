@@ -1,8 +1,7 @@
 // lib/firebaseClient.ts
 // 二重初期化は getApps().length で防止。auth は各所で getAuth(firebaseApp)。
 //
-// 本番: NEXT_PUBLIC_* のみ（リポジトリに埋め込みフォールバックは使わない）
-// 開発: env 未設定時のみ embeddedFallback を使用可能
+// Firebase Emulator以外では現在の環境の NEXT_PUBLIC_* を必須にする。
 //
 // lib/firebaseClient.ts
 import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
@@ -10,18 +9,6 @@ import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import { assertClientEmulator, splitLoopbackHost } from '@/lib/firebaseEmulator';
-
-const embeddedFallback = {
-  apiKey: 'AIzaSyCMbC5f6vAFufLN-_F72iXvVhEugalzDfo',
-  authDomain: 'procom-fea80.firebaseapp.com',
-  projectId: 'procom-fea80',
-  storageBucket: 'procom-fea80.firebasestorage.app',
-  messagingSenderId: '615102362600',
-  appId: '1:615102362600:web:f3bd9a2b0dd687053c2a5d',
-  measurementId: 'G-8J2XCMF9D1',
-} as const;
-
-const isDev = process.env.NODE_ENV === 'development';
 
 // 直接参照で固定
 const envApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
@@ -35,7 +22,7 @@ const envMeasurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
 function required(value: string | undefined, name: string): string {
   if (!value || value.trim() === '') {
     throw new Error(
-      `[firebaseClient] ${name} is required in production. Set NEXT_PUBLIC_* in the deployment environment.`
+      `[firebaseClient] ${name} is required for the active Firebase project.`
     );
   }
   return value;
@@ -50,18 +37,6 @@ function buildFirebaseConfig(): FirebaseOptions {
       projectId: isolated.projectId,
       storageBucket: isolated.storageBucket,
       appId: 'demo-local',
-    };
-  }
-
-  if (isDev) {
-    return {
-      apiKey: envApiKey ?? embeddedFallback.apiKey,
-      authDomain: envAuthDomain ?? embeddedFallback.authDomain,
-      projectId: envProjectId ?? embeddedFallback.projectId,
-      storageBucket: envStorageBucket ?? embeddedFallback.storageBucket,
-      messagingSenderId: envMessagingSenderId ?? embeddedFallback.messagingSenderId,
-      appId: envAppId ?? embeddedFallback.appId,
-      measurementId: envMeasurementId ?? embeddedFallback.measurementId,
     };
   }
 

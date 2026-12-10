@@ -24,15 +24,19 @@ export async function POST(req: NextRequest) {
 
     const filename = `photos/${session.uid}/${uuidv4()}.${extension}`;
     const file = bucket.file(filename);
+    const token = process.env.PROCOM_DEVELOPMENT === '1' ? uuidv4() : null;
 
     await file.save(buffer, {
       metadata: {
         contentType: `image/${extension}`,
+        ...(token ? { metadata: { firebaseStorageDownloadTokens: token } } : {}),
       },
-      public: true, // ✅ 公開URL有効化（必要に応じて）
+      ...(token ? {} : { public: true }),
     });
 
-    const publicUrl = `https://storage.googleapis.com/${bucket.name}/${filename}`;
+    const publicUrl = token
+      ? `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(filename)}?alt=media&token=${token}`
+      : `https://storage.googleapis.com/${bucket.name}/${filename}`;
     return NextResponse.json({ url: publicUrl });
   } catch (err: any) {
     console.error('🔥 アップロード失敗:', err?.message || err);

@@ -76,6 +76,19 @@ const PrivacyPolicy: FC = () => {
             PROの決済にはStripeを使用します。決済・契約管理のため、Procomのアカウント識別子と、Firebase Authenticationから取得したメールアドレスがある場合はそのアドレスをStripeへ送信します。カード情報はStripeの決済画面で入力し、Procomのデータベースには保存しません。Procomは契約状態、料金を識別する情報、契約期間、Stripeの顧客・契約の識別子などの契約・請求記録を、退会後も法令上必要な期間保存します。退会手続きでは、Stripeに保存された顧客情報は削除されません。
           </p>
 
+          <p className="mb-6">
+            LIVE CALENDARのYouTube連携では、YouTube API ServicesへチャンネルID・動画IDを送信し、公開配信予定のタイトル、開始予定時刻、公開状態を取得します。
+            連携設定と公開予定はFirestoreに保存します。公開プロフィールのカレンダーには確認から24時間以内の予定を表示し、期限切れの予定は定期処理で削除します。
+            連携設定はカレンダーの編集画面から解除できます。掲載・削除に関するお問い合わせはヘルプページで受け付けます。
+            YouTubeによる情報の取り扱いは、<a href="https://policies.google.com/privacy?hl=ja" className="text-blue-600 underline">Googleプライバシーポリシー</a>をご確認ください。
+          </p>
+
+          <p className="mb-6">
+            LIVE CALENDARのTwitch連携を提供する場合は、掲載権限者の同意に基づき、Twitch APIへユーザー名または配信者IDを送信し、公開予定のタイトル、日時、キャンセルや休暇の情報を取得します。
+            連携情報と短期の予定キャッシュはFirestoreに保存し、公開プロフィールに配信元へのリンクとともに表示します。予定は取得から23時間で表示期限を迎え、定期処理でキャッシュから削除します。
+            カレンダーの編集画面で連携を解除して同意を撤回できます。掲載停止や削除のご依頼はヘルプページで受け付けます。
+          </p>
+
           <h2 className="text-xl font-semibold mt-8 mb-2 text-[#38385a]">5. セキュリティ</h2>
           <p className="mb-6">
             当サイトは、ユーザーの情報を安全に管理するため、適切なセキュリティ対策を講じています。

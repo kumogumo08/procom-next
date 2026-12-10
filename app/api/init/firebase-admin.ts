@@ -9,7 +9,7 @@ serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
 if (!getApps().length) {
   initializeApp({
     credential: cert(serviceAccount),
-    storageBucket: 'procom-fea80.firebasestorage.app',
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || 'procom-fea80.firebasestorage.app',
   });
 }
 

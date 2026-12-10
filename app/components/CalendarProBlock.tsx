@@ -8,6 +8,10 @@ import {
 } from '@/lib/calendarPro';
 import { cardTitle } from '@/components/ui/cardStyles';
 import CalendarProTwitcastingSettings from '@/components/CalendarProTwitcastingSettings';
+import CalendarProYouTubeSettings from '@/components/CalendarProYouTubeSettings';
+import CalendarProTwitchSettings from '@/components/CalendarProTwitchSettings';
+import { twitchIsFresh, type CalendarTwitchEvent, type CalendarTwitchView } from '@/lib/calendarProTwitch';
+import { calendarYouTubeIsFresh, calendarYouTubeVideoId, type CalendarYouTubeEvent, type CalendarYouTubeView } from '@/lib/calendarProYouTube';
 import { twitcastingIsFresh, type CalendarTwitcastingEvent, type CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import styles from './CalendarProBlock.module.css';
 
@@ -21,7 +25,7 @@ function formTime(value: string, allDay: boolean): string {
   return allDay ? value : tokyoDateTime(new Date(value));
 }
 
-type DisplayEvent = CalendarProEvent | CalendarTwitcastingEvent;
+type DisplayEvent = CalendarProEvent | CalendarTwitcastingEvent | CalendarYouTubeEvent | CalendarTwitchEvent;
 
 function eventTime(event: DisplayEvent): string {
   const start = formTime(event.start, event.allDay);
@@ -51,6 +55,8 @@ function EventList({ events, empty, onEdit }: {
             <span className={styles.category}>{CALENDAR_PRO_CATEGORIES[event.category]}</span>
             <span className={styles.time}>{eventTime(event)}</span>
             {event.source === 'twitcasting' && <span className={styles.providerSource}>ツイキャス</span>}
+            {event.source === 'youtube' && <span className={styles.providerSource}><i className="fa-brands fa-youtube" aria-hidden="true" /> YouTube</span>}
+            {event.source === 'twitch' && <span className={styles.providerSource}><i className="fa-brands fa-twitch" aria-hidden="true" /> Twitch</span>}
           </div>
           <div className={styles.eventContent}>
             <strong className={styles.eventTitle}>{event.title}</strong>
@@ -59,7 +65,8 @@ function EventList({ events, empty, onEdit }: {
           {(event.url || (onEdit && event.source === 'manual')) && <div className={styles.eventActions}>
             {event.url && (
               <a className={styles.eventLink} href={event.url} target="_blank" rel="noopener noreferrer">
-                {event.source === 'twitcasting' ? 'ツイキャスで見る' : '配信・イベントページ'} <span aria-hidden="true">↗</span>
+                {event.source === 'twitcasting' ? 'ツイキャスで見る' : event.source === 'youtube' ? 'YouTubeで見る' :
+                  event.source === 'twitch' ? 'Twitchで見る' : '配信・イベントページ'} <span aria-hidden="true">↗</span>
                 <span className={styles.srOnly}>（{event.title}、新しいタブ）</span>
               </a>
             )}
@@ -171,6 +178,8 @@ function EventForm({ event, date, disabled, onApply, onDelete, onCancel }: {
 
 export default function CalendarProBlock({
   events, onChange, isSaving, initialNow, twitcasting, twitcastingEnabled, onTwitcastingChange,
+  youtube, youtubeEnabled, onYouTubeChange,
+  twitch, twitchEnabled, onTwitchChange,
 }: {
   events: readonly CalendarProEvent[];
   onChange?: (events: CalendarProEvent[]) => void;
@@ -179,6 +188,12 @@ export default function CalendarProBlock({
   twitcasting: CalendarTwitcastingView | null;
   twitcastingEnabled: boolean;
   onTwitcastingChange?: (view: CalendarTwitcastingView | null) => void;
+  youtube: CalendarYouTubeView | null;
+  youtubeEnabled: boolean;
+  onYouTubeChange?: (view: CalendarYouTubeView | null) => void;
+  twitch: CalendarTwitchView | null;
+  twitchEnabled: boolean;
+  onTwitchChange?: (view: CalendarTwitchView | null) => void;
 }) {
   const [now, setNow] = useState(initialNow);
   const today = tokyoDateTime(new Date(now)).slice(0, 10);
@@ -191,12 +206,38 @@ export default function CalendarProBlock({
     return () => window.clearInterval(timer);
   }, []);
 
-  const sorted = useMemo(() => [
-    ...events,
-    ...(twitcastingEnabled && twitcasting && twitcastingIsFresh(twitcasting.checkedAt, now) ? twitcasting.events : []),
-  ].map((event) => ({
-    event, key: calendarProStartKey(event), range: calendarProDateRange(event),
-  })).sort((a, b) => a.key.localeCompare(b.key)), [events, twitcasting, twitcastingEnabled, now]);
+  const sorted = useMemo(() => {
+    const manualVideoIds = new Set(events.map((event) => calendarYouTubeVideoId(event.url)));
+    const youtubeEvents = youtubeEnabled && youtube && calendarYouTubeIsFresh(youtube.checkedAt, now)
+      ? youtube.events.filter((event) => !manualVideoIds.has(event.id)) : [];
+    return [
+      ...events,
+      ...(twitcastingEnabled && twitcasting && twitcastingIsFresh(twitcasting.checkedAt, now) ? twitcasting.events : []),
+      ...youtubeEvents,
+      ...(twitchEnabled && twitch ? twitch.events.filter((event) => twitchIsFresh(event, now)) : []),
+    ].map((event) => ({
+      event, key: calendarProStartKey(event), range: calendarProDateRange(event),
+    })).sort((a, b) => a.key.localeCompare(b.key));
+  }, [events, twitcasting, twitcastingEnabled, youtube, youtubeEnabled, twitch, twitchEnabled, now]);
+  const serviceId = useId();
+  const [selectedService, setSelectedService] = useState<string | null>(null);
+  const services = [
+    { id: 'twitcasting', name: 'ツイキャス', icon: (
+      <svg className={styles.twitcastingIcon} viewBox="0 0 24 24" fill="none" focusable="false">
+        <rect x="2" y="5" width="15" height="14" rx="3" stroke="currentColor" strokeWidth="2" />
+        <path d="m17 10 4-2v8l-4-2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="9.5" cy="12" r="2.2" fill="currentColor" />
+      </svg>
+    ), linked: !!twitcasting,
+      settings: onTwitcastingChange && (twitcastingEnabled || twitcasting) &&
+        <CalendarProTwitcastingSettings account={twitcasting} enabled={twitcastingEnabled} onChange={onTwitcastingChange} /> },
+    { id: 'youtube', name: 'YouTube', icon: <i className="fa-brands fa-youtube" />, linked: !!youtube,
+      settings: onYouTubeChange && (youtubeEnabled || youtube) &&
+        <CalendarProYouTubeSettings account={youtube} enabled={youtubeEnabled} onChange={onYouTubeChange} /> },
+    { id: 'twitch', name: 'Twitch', icon: <i className="fa-brands fa-twitch" />, linked: !!twitch,
+      settings: onTwitchChange && (twitchEnabled || twitch) &&
+        <CalendarProTwitchSettings account={twitch} enabled={twitchEnabled} onChange={onTwitchChange} /> },
+  ].filter((service) => service.settings);
   const eventsOn = (day: string) => sorted.filter(({ range: [start, end] }) => start <= day && day <= end)
     .map(({ event }) => event);
   const todayEvents = eventsOn(today);
@@ -214,33 +255,36 @@ export default function CalendarProBlock({
   return (
     <section className={styles.block} aria-label="LIVE CALENDAR">
       <h2 style={cardTitle} data-block-title="">LIVE CALENDAR</h2>
-      {onTwitcastingChange && (twitcastingEnabled || twitcasting) && (
+      {services.length > 0 && (
         <section className={styles.services} aria-label="配信サービス連携">
           <header className={styles.serviceIntro}>
-            <span className={styles.serviceIcon} aria-hidden="true"><i className="fa-solid fa-link" /></span>
-            <div>
-              <h3>配信サービス連携</h3>
-              <p>配信サービスの公開予定をカレンダーに表示できます。</p>
+            <h3>配信サービス連携</h3>
+            <p>連携先の公開配信予定を自動で表示します。</p>
+            <button type="button" className={styles.serviceHelp} popoverTarget={`${serviceId}-help`}>
+              自動連携について
+            </button>
+            <div id={`${serviceId}-help`} popover="auto" className={styles.servicePopover}>
+              <p>公開予定は約6時間ごとに更新されます。直前の変更は各サービスでご確認ください。</p>
+              <button type="button" popoverTarget={`${serviceId}-help`} popoverTargetAction="hide">閉じる</button>
             </div>
           </header>
-          <div className={styles.serviceList}>
-            <details className={styles.providerSettings}>
-              <summary className={styles.providerToggle}>
-                <span className={styles.broadcastIcon} aria-hidden="true"><i className="fa-solid fa-tower-broadcast" /></span>
-                <span className={styles.providerInfo}>
-                  <span className={styles.providerName}>
-                    ツイキャス
-                    <span className={styles.providerStatus} data-linked={Boolean(twitcasting)}>
-                      {twitcasting ? '連携済み' : '未連携'}
-                    </span>
-                  </span>
-                  <span className={styles.providerDescription}>{twitcastingEnabled ? '公開予定を自動で取得します。' : '自動更新は停止中です。'}</span>
-                </span>
-                <i className="fa-solid fa-chevron-down" aria-hidden="true" />
-              </summary>
-              <CalendarProTwitcastingSettings account={twitcasting} enabled={twitcastingEnabled} onChange={onTwitcastingChange} />
-            </details>
+          <div className={styles.serviceList} role="group" aria-label="サービスを選択">
+            {services.map((service) => (
+              <button key={service.id} type="button" className={styles.serviceButton} data-provider={service.id}
+                aria-expanded={selectedService === service.id} aria-controls={`${serviceId}-${service.id}`}
+                onClick={() => setSelectedService(selectedService === service.id ? null : service.id)}>
+                <span className={styles.serviceIcon} aria-hidden="true">{service.icon}</span>
+                <span className={styles.serviceName}>{service.name}</span>
+                <span className={styles.providerStatus} data-linked={service.linked}>{service.linked ? '連携済み' : '未連携'}</span>
+              </button>
+            ))}
           </div>
+          {services.map((service) => (
+            <div key={service.id} id={`${serviceId}-${service.id}`} className={styles.serviceSettings}
+              hidden={selectedService !== service.id}>
+              {service.settings}
+            </div>
+          ))}
         </section>
       )}
       <section className={styles.today}>

@@ -7,6 +7,8 @@ import { deleteSupportHistory } from '@/lib/oshiDaily';
 import { invalidateListingAfterUnpublish, invalidateListingPages } from '@/lib/listing/listingCache';
 import { stopProBillingForWithdrawal } from '@/lib/proWithdrawalServer';
 import { deleteCalendarTwitcastingData } from '@/lib/calendarProTwitcastingStore';
+import { deleteCalendarYouTubeData } from '@/lib/calendarProYouTubeStore';
+import { deleteCalendarTwitchData } from '@/lib/calendarProTwitchStore';
 
 const MARKER = ACCOUNT_DELETIONS_COLLECTION;
 const SWEEP_LIMIT = 20;
@@ -459,6 +461,8 @@ export function firebaseDeletionPorts(): AccountDeletionPorts {
     },
     async deleteUserDoc(uid) {
       await deleteCalendarTwitcastingData(uid);
+      await deleteCalendarYouTubeData(uid);
+      await deleteCalendarTwitchData(uid);
       await deleteSupportHistory(uid);
       await db.collection('users').doc(uid).delete();
     },

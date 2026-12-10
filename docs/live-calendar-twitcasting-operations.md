@@ -37,6 +37,6 @@ console.log(result.status, await result.json());
 
 公開が承認された段階で、RenderにツイキャスのAPI認証情報、32文字以上の `CALENDAR_PRO_TWITCASTING_REFRESH_SECRET` を設定する。API取得を許可するときに `CALENDAR_PRO_TWITCASTING_ENABLED=1`、取得停止中も清掃を継続するときは `CALENDAR_PRO_TWITCASTING_CLEANUP_ENABLED=1` を設定する。本番では模擬API用のポートを設定しない。
 
-GitHub Actionsに同名の更新用Secretを登録する。既定ブランチの `.github/workflows/live-calendar-twitcasting.yml` は手動実行専用で、Actionsの「LIVE CALENDAR TwitCasting sync」から実行できる。最初はAPI取得を停止したまま、認証、応答、清掃を確認する。定期実行が承認された段階で、`.github/workflow-templates/live-calendar-twitcasting.yml` の `schedule` を反映すると30分間隔で起動する。
+GitHub Actionsに同名の更新用Secretを登録する。`.github/workflows/live-calendar-twitcasting.yml` は30分間隔で起動し、Actionsの「LIVE CALENDAR 配信サービス同期」から手動実行もできる。最初はAPI取得を停止したまま、認証、応答、清掃を確認する。
 
 APIは1リクエストで最大10件を処理する。ジョブは `more` があれば同じ実行内で残件を処理し、`retryAt` があれば指定時刻まで待つ。全体30回／分のうち登録最大5回を差し引いても、通常は100件を処理するための同期枠を4分で確保できる。実行は最大32リクエストまたは12分を目安に打ち切り、処理できなかった分は次の定期実行で再開する。API取得は6時間ごとに期限を迎え、定期実行やジョブの遅延分だけ実際の取得時刻が後ろにずれる。期限切れの予定は読み出し時に非表示となり、清掃ジョブが保存データを削除する。HTTPエラー、連続失敗、処理の滞留を運用で確認する。

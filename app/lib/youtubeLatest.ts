@@ -99,7 +99,7 @@ function take(window: WindowState | null, limit: number, windowMs: number): { wi
   return { window, ok: true };
 }
 
-function allowUpstream(): boolean {
+export function allowYouTubeBlockUpstream(): boolean {
   const nextMinute = take(minuteWindow, YOUTUBE_UPSTREAM_BURST, YOUTUBE_UPSTREAM_BURST_WINDOW_MS);
   minuteWindow = nextMinute.window;
   if (!nextMinute.ok) return false;
@@ -155,7 +155,7 @@ async function fetchUploads(channelId: string, apiKey: string): Promise<{ status
   return { status: 200, videos };
 }
 
-function load(channelId: string, apiKey: string): Promise<YoutubeLatestResult> {
+function load(channelId: string, apiKey: string, reserve?: () => Promise<void>): Promise<YoutubeLatestResult> {
   const now = nowFn();
   const current = cache.get(channelId);
   if (current && current.freshUntil > now) return Promise.resolve(fromCache(channelId, current));
@@ -166,7 +166,7 @@ function load(channelId: string, apiKey: string): Promise<YoutubeLatestResult> {
   const run = (async (): Promise<YoutubeLatestResult> => {
     const cached = cache.get(channelId);
     const started = nowFn();
-    if (!allowUpstream()) {
+    if (!allowYouTubeBlockUpstream() || (reserve && !await reserve().then(() => true, () => false))) {
       if (cached && cached.errorStatus == null && cached.videos.length > 0) {
         remember(channelId, { ...cached, freshUntil: started + 60_000 });
         return { ok: true, channelId, videos: cached.videos };
@@ -198,10 +198,10 @@ function load(channelId: string, apiKey: string): Promise<YoutubeLatestResult> {
   return run;
 }
 
-export async function getYouTubeLatestVideos(rawChannelId: string): Promise<YoutubeLatestResult> {
+export async function getYouTubeLatestVideos(rawChannelId: string, reserve?: () => Promise<void>): Promise<YoutubeLatestResult> {
   const channelId = normalizeYouTubeChannelId(rawChannelId);
   if (!channelId) return { ok: false, status: 400, error: REJECTED_MESSAGE };
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) return { ok: false, status: 503, error: UNAVAILABLE_MESSAGE };
-  return load(channelId, apiKey);
+  return load(channelId, apiKey, reserve);
 }

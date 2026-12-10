@@ -1,6 +1,14 @@
+import { assertDevelopmentTarget } from './scripts/development/env.mjs';
+
+if (process.env.NODE_ENV === 'development' && process.env.PROCOM_EMULATOR !== '1') {
+  assertDevelopmentTarget(process.env);
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   trailingSlash: false,
+  // 通常の next dev と Emulator 用の 3100 が同じ .next を書くと、ページモジュールが消えて 404 になる。
+  distDir: process.env.PROCOM_EMULATOR === '1' ? '.next-emulator' : '.next',
   output: 'standalone',
   reactStrictMode: true,
   // Keep FIREBASE_KEY_PATH server-side and resolve it at runtime.

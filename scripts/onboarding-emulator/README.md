@@ -40,3 +40,25 @@ npm run test:onboarding:integration
 ```
 
 Emulator が足りない場合、登録や保存は始まらずにエラーで終わります。
+
+## PHOTO BOARD のテストデータ
+
+本番のユーザーや Stripe は使いません。Emulator が起動しているときだけ、次で作り直せます。
+
+```powershell
+npx tsx --import ./scripts/onboarding-emulator/register-server-only.mjs scripts/onboarding-emulator/photo-board-seed.ts
+```
+
+契約中の「ボード確認」と、契約のない「無料確認」を作ります。パスワードは他のローカル確認と同じ `Testpass1` です。再実行すると、この2人の PHOTO BOARD だけ空に戻します。
+
+保存済みの写真ごと残すときは、Emulator を止めてから書き出します。
+
+```powershell
+npx firebase emulators:export scripts/onboarding-emulator/export/photo-board --project demo-procom-local --config scripts/onboarding-emulator/firebase.json
+```
+
+次に開くとき:
+
+```powershell
+npm run emulators:start -- --import scripts/onboarding-emulator/export/photo-board --export-on-exit
+```

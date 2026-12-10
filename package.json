@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/development/dev.mjs",
+    "dev:seed": "node --experimental-strip-types scripts/development/seed.mjs",
+    "dev:jobs": "node scripts/development/jobs.mjs",
+    "dev:sync-calendar": "node scripts/development/sync-calendar.mjs",
     "build": "next build",
     "postbuild": "shx cp -r .next/static .next/standalone/.next/static && shx cp -r public .next/standalone/public",
     "start": "node .next/standalone/server.js",

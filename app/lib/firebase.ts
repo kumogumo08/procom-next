@@ -37,7 +37,7 @@ export function initializeFirebaseAdmin(): void {
 
   admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
-    storageBucket: 'procom-fea80.firebasestorage.app', 
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || 'procom-fea80.firebasestorage.app',
   });
 
   initialized = true;

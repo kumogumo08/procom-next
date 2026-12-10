@@ -1,4 +1,4 @@
-name: LIVE CALENDAR TwitCasting sync
+name: LIVE CALENDAR 配信サービス同期
 
 on:
   schedule:
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       REFRESH_SECRET: ${{ secrets.CALENDAR_PRO_TWITCASTING_REFRESH_SECRET }}
     steps:
@@ -53,4 +53,74 @@ jobs:
             if [[ $(jq -r '.more' <<< "$result") == false ]]; then exit "$failed"; fi
           done
           echo 'TwitCasting sync did not finish within this run; remaining work stays queued.'
+          exit 1
+      - name: Process YouTube accounts and cleanup
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          test -n "$REFRESH_SECRET"
+          deadline=$((SECONDS + 720))
+          failed=0
+          result=$(mktemp)
+          trap 'rm -f "$result"' EXIT
+          for ((page=1; page<=32; page++)); do
+            remaining=$((deadline - SECONDS))
+            if ((remaining <= 0)); then break; fi
+            if ((remaining > 120)); then remaining=120; fi
+            status=$(curl --silent --show-error --max-time "$remaining" \
+              --output "$result" --write-out '%{http_code}' --request POST \
+              --header "Authorization: Bearer $REFRESH_SECRET" \
+              https://procom.jp/api/internal/calendar-pro-youtube-refresh)
+            if [[ $status != 200 ]]; then
+              echo 'YouTube cleanup endpoint is unavailable.'
+              echo "HTTP $status"
+              exit 1
+            fi
+            echo 'YouTube endpoint returned HTTP 200.'
+            jq -ce 'if type != "object" or (.failed | type) != "number"
+              or (.busy | type) != "boolean" or (.more | type) != "boolean"
+              or (.cleanupOnly | type) != "boolean"
+              or (.retryAt != null and (.retryAt | type) != "number")
+              then error("Invalid YouTube sync response")
+              else {cleanupOnly, busy, refreshed, failed, purged, more, retryAt} end' "$result"
+            if [[ $(jq -r '.busy or (.retryAt != null)' "$result") == true ]]; then exit "$failed"; fi
+            if (( $(jq -r '.failed' "$result") > 0 )); then failed=1; fi
+            if [[ $(jq -r '.more' "$result") == false ]]; then exit "$failed"; fi
+          done
+          echo 'YouTube sync did not finish within this run; remaining work stays queued.'
+          exit 1
+      - name: Process Twitch accounts and cleanup
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          test -n "$REFRESH_SECRET"
+          deadline=$((SECONDS + 720))
+          failed=0
+          result=$(mktemp)
+          trap 'rm -f "$result"' EXIT
+          for ((page=1; page<=32; page++)); do
+            remaining=$((deadline - SECONDS))
+            if ((remaining <= 0)); then break; fi
+            if ((remaining > 120)); then remaining=120; fi
+            status=$(curl --silent --show-error --max-time "$remaining" \
+              --output "$result" --write-out '%{http_code}' --request POST \
+              --header "Authorization: Bearer $REFRESH_SECRET" \
+              https://procom.jp/api/internal/calendar-pro-twitch-refresh)
+            if [[ $status != 200 ]]; then
+              echo 'Twitch cleanup endpoint is unavailable.'
+              echo "HTTP $status"
+              exit 1
+            fi
+            echo 'Twitch endpoint returned HTTP 200.'
+            jq -ce 'if type != "object" or (.failed | type) != "number"
+              or (.busy | type) != "boolean" or (.more | type) != "boolean"
+              or (.cleanupOnly | type) != "boolean"
+              or (.retryAt != null and (.retryAt | type) != "number")
+              then error("Invalid Twitch sync response")
+              else {cleanupOnly, busy, refreshed, failed, purged, more, retryAt} end' "$result"
+            if [[ $(jq -r '.busy or (.retryAt != null)' "$result") == true ]]; then exit "$failed"; fi
+            if (( $(jq -r '.failed' "$result") > 0 )); then failed=1; fi
+            if [[ $(jq -r '.more' "$result") == false ]]; then exit "$failed"; fi
+          done
+          echo 'Twitch sync did not finish within this run; remaining work stays queued.'
           exit 1

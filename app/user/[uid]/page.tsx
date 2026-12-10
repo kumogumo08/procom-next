@@ -43,6 +43,10 @@ import { withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
 import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
+import { calendarYouTubeEnabled } from '@/lib/calendarProYouTubeApi';
+import { CALENDAR_YOUTUBE_FIELD, readCalendarYouTube } from '@/lib/calendarProYouTubeStore';
+import { calendarTwitchEnabled } from '@/lib/calendarProTwitchApi';
+import { CALENDAR_TWITCH_FIELD, readCalendarTwitch } from '@/lib/calendarProTwitchStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -205,6 +209,14 @@ export default async function UserPage({
   const twitcasting = calendarAccess.show && (twitcastingEnabled || calendarAccess.edit)
     ? await readCalendarTwitcasting(userDoc.get(CALENDAR_TWITCASTING_FIELD), calendarNow, calendarAccess.edit).catch(() => null)
     : null;
+  const youtubeEnabled = calendarYouTubeEnabled();
+  const twitchEnabled = calendarTwitchEnabled();
+  const twitch = calendarAccess.show && (twitchEnabled || calendarAccess.edit)
+    ? await readCalendarTwitch(userDoc.get(CALENDAR_TWITCH_FIELD), calendarAccess.edit).catch(() => null)
+    : null;
+  const youtube = calendarAccess.show && (youtubeEnabled || calendarAccess.edit)
+    ? await readCalendarYouTube(userDoc.get(CALENDAR_YOUTUBE_FIELD), calendarAccess.edit).catch(() => null)
+    : null;
   const { profile: boardProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
   const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
   const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
@@ -235,6 +247,10 @@ export default async function UserPage({
         calendarProInitialNow={calendarNow}
         calendarProTwitcastingEnabled={twitcastingEnabled}
         initialCalendarProTwitcasting={twitcasting}
+        calendarProYouTubeEnabled={youtubeEnabled}
+        initialCalendarProYouTube={youtube}
+        calendarProTwitchEnabled={twitchEnabled}
+        initialCalendarProTwitch={twitch}
         initialProfile={initialProfile}
         initialSectionOrder={calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder)}
         initialApps={appProjectsInitial}

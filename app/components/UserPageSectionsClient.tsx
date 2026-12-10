@@ -50,6 +50,8 @@ import CalendarBlock from '@/components/CalendarBlock';
 import CalendarProBlock from '@/components/CalendarProBlock';
 import { CALENDAR_PRO_PLACEMENT_VERSION, EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
 import type { CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
+import type { CalendarYouTubeView } from '@/lib/calendarProYouTube';
+import type { CalendarTwitchView } from '@/lib/calendarProTwitch';
 import UnsavedChangesLeaveGuard from '@/components/UnsavedChangesLeaveGuard';
 import {
   BlockAddControl,
@@ -629,6 +631,10 @@ export default function UserPageSectionsClient({
   calendarProInitialNow,
   calendarProTwitcastingEnabled,
   initialCalendarProTwitcasting,
+  calendarProYouTubeEnabled,
+  initialCalendarProYouTube,
+  calendarProTwitchEnabled,
+  initialCalendarProTwitch,
 }: {
   uid: string;
   isEditable: boolean;
@@ -639,6 +645,10 @@ export default function UserPageSectionsClient({
   calendarProInitialNow: number;
   calendarProTwitcastingEnabled: boolean;
   initialCalendarProTwitcasting: CalendarTwitcastingView | null;
+  calendarProYouTubeEnabled: boolean;
+  initialCalendarProYouTube: CalendarYouTubeView | null;
+  calendarProTwitchEnabled: boolean;
+  initialCalendarProTwitch: CalendarTwitchView | null;
   initialProfile: Profile;
   initialSectionOrder: string[];
   initialApps: AppProject[];
@@ -646,6 +656,8 @@ export default function UserPageSectionsClient({
   verifiedBaseShopUrl?: string | null;
 }) {
   const [calendarProTwitcasting, setCalendarProTwitcasting] = useState(initialCalendarProTwitcasting);
+  const [calendarProYouTube, setCalendarProYouTube] = useState(initialCalendarProYouTube);
+  const [calendarProTwitch, setCalendarProTwitch] = useState(initialCalendarProTwitch);
   /** 最後に保存成功した状態（savedProfile） */
   const [profile, setProfile] = useState<Profile>(() =>
     withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid))), uid)
@@ -1231,6 +1243,12 @@ export default function UserPageSectionsClient({
           twitcasting={calendarProTwitcasting}
           twitcastingEnabled={calendarProTwitcastingEnabled}
           onTwitcastingChange={isEditable && calendarProEnabled ? setCalendarProTwitcasting : undefined}
+          youtube={calendarProYouTube}
+          youtubeEnabled={calendarProYouTubeEnabled}
+          onYouTubeChange={isEditable && calendarProEnabled ? setCalendarProYouTube : undefined}
+          twitch={calendarProTwitch}
+          twitchEnabled={calendarProTwitchEnabled}
+          onTwitchChange={isEditable && calendarProEnabled ? setCalendarProTwitch : undefined}
         />
       ) : null,
       ProductGallery: (
@@ -1294,6 +1312,10 @@ export default function UserPageSectionsClient({
       calendarProInitialNow,
       calendarProTwitcasting,
       calendarProTwitcastingEnabled,
+      calendarProYouTube,
+      calendarProYouTubeEnabled,
+      calendarProTwitch,
+      calendarProTwitchEnabled,
       photoBoardEnabled,
       photoBoardVisible,
       verifiedBaseProducts,

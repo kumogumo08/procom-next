@@ -38,13 +38,19 @@ export async function POST(req: NextRequest) {
     const ext = file.type.split('/')[1]; // 'jpeg'など
     const filename = `banners/${session.uid}/${uuidv4()}.${ext}`;
     const storageFile = bucket.file(filename);
+    const token = process.env.PROCOM_DEVELOPMENT === '1' ? uuidv4() : null;
 
     await storageFile.save(buffer, {
-      metadata: { contentType: file.type },
-      public: true,
+      metadata: {
+        contentType: file.type,
+        ...(token ? { metadata: { firebaseStorageDownloadTokens: token } } : {}),
+      },
+      ...(token ? {} : { public: true }),
     });
 
-    const imageUrl = `https://storage.googleapis.com/${bucket.name}/${filename}`;
+    const imageUrl = token
+      ? `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(filename)}?alt=media&token=${token}`
+      : `https://storage.googleapis.com/${bucket.name}/${filename}`;
     return NextResponse.json({ imageUrl });
   } catch (err) {
     console.error('❌ 画像アップロードエラー:', err);

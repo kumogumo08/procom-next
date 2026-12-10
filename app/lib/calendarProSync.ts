@@ -30,6 +30,17 @@ export async function calendarSyncEligible(user: FirebaseFirestore.DocumentSnaps
     calendarProAccess(profile, user.id, user.id, user.data()).edit;
 }
 
+export async function calendarSyncTarget(
+  uid: string, field: string, accounts: FirebaseFirestore.CollectionReference,
+): Promise<FirebaseFirestore.DocumentSnapshot[]> {
+  const owner = await db.collection('users').doc(uid).get();
+  if (!await calendarSyncEligible(owner)) return [];
+  const id: unknown = owner.get(field);
+  if (typeof id !== 'string' || !/^[\w:.\-]{1,100}$/.test(id) || id === '.' || id === '..') return [];
+  const account = await accounts.doc(id).get();
+  return account.exists ? [account] : [];
+}
+
 export async function withCalendarSyncLease<T>(
   lock: FirebaseFirestore.DocumentReference, work: () => Promise<T>,
 ): Promise<T | null> {

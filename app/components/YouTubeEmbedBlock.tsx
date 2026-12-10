@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ReactNode } from 'react';
 import SnsVisibilityToggle from './SnsVisibilityToggle';
 import SnsHelpTooltip from './SnsHelpTooltip';
 import YouTubeHelpTooltip from '@/components/YouTubeHelpTooltip';
@@ -44,7 +43,8 @@ export default function YouTubeEmbedBlock({
   const [mode, setMode] = useState<'latest' | 'manual'>(initialMode ?? 'latest');
   const [channelId, setChannelId] = useState(initialChannelId ?? '');
   const [manualUrls, setManualUrls] = useState<string[]>(initialManualUrls ?? []);
-  const [videoElements, setVideoElements] = useState<ReactNode[]>([]);
+  const [latest, setLatest] = useState<{ channelId: string; ids: string[] }>();
+  const [embedStatus, setEmbedStatus] = useState<{ key: string; allowed: string[] }>();
   const [showYouTube, setShowYouTube] = useState<boolean | undefined>(initialShowYouTube);
   // 初期化
   useEffect(() => {
@@ -83,19 +83,10 @@ export default function YouTubeEmbedBlock({
       .then(res => res.json())
       .then(data => {
         if (cancelled || !Array.isArray(data.videos)) return;
-        const elements = (data.videos as string[]).slice(0, 2).map((videoId: string, index: number) => (
-          <iframe
-            key={index}
-            width="100%"
-            height="315"
-            src={`https://www.youtube.com/embed/${videoId}`}
-            title={`YouTube video player ${index}`}
-            frameBorder="0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        ));
-        setVideoElements(elements);
+        const ids = (data.videos as unknown[])
+          .filter((videoId): videoId is string => typeof videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(videoId))
+          .slice(0, 2);
+        setLatest({ channelId: id, ids });
       })
       .catch(() => undefined);
     return () => {
@@ -103,26 +94,57 @@ export default function YouTubeEmbedBlock({
     };
   }, [mode, channelId, isEditable, showYouTube]);
 
-  const manualVideoIds =
-    mode === 'manual'
-      ? manualUrls
-          .map((url) => extractVideoId((url ?? '').trim()))
-          .filter((videoId) => videoId !== '')
-      : [];
+  const ids = !isEditable && showYouTube === false
+    ? []
+    : mode === 'manual'
+      ? manualUrls.map((url) => extractVideoId((url ?? '').trim())).filter(Boolean).slice(0, 4)
+      : latest?.channelId === channelId.trim() ? latest.ids : [];
+  const idsKey = [...new Set(ids)].join(',');
 
-  const manualIframes = manualVideoIds.map((videoId, index) => (
-    <iframe
-      key={index}
-      width="100%"
-      height="315"
-      src={`https://www.youtube.com/embed/${videoId}`}
-      title={`YouTube video ${index}`}
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-      allowFullScreen
-    ></iframe>
-  ));
+  useEffect(() => {
+    if (!idsKey) return;
+    const controller = new AbortController();
+    const check = () => {
+      setEmbedStatus(undefined);
+      fetch('/api/youtube/embed-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: idsKey.split(',') }),
+        signal: controller.signal,
+      })
+        .then((response) => response.ok ? response.json() : null)
+        .then((data) => {
+          if (!controller.signal.aborted && Array.isArray(data?.allowed)) {
+            setEmbedStatus({ key: idsKey, allowed: data.allowed });
+          }
+        })
+        .catch(() => undefined);
+    };
+    check();
+    const timer = window.setInterval(check, 60 * 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [idsKey]);
 
-  const previewVideos = mode === 'manual' ? manualIframes : videoElements;
+  const previewVideos = idsKey ? idsKey.split(',').map((videoId) => (
+    embedStatus?.key === idsKey && embedStatus.allowed.includes(videoId) ? (
+      <iframe
+        key={videoId}
+        width="100%"
+        height="315"
+        src={`https://www.youtube.com/embed/${videoId}`}
+        title="YouTube 動画"
+        allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+      />
+    ) : (
+      <a key={videoId} href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">
+        YouTubeで動画を見る
+      </a>
+    )
+  )) : [];
 
   const hasYouTubeContent =
     mode === 'latest'

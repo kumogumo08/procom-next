@@ -11,7 +11,10 @@ export async function GET(
   context: { params: Promise<{ channelId: string }> }
 ): Promise<NextResponse> {
   const { channelId } = await context.params;
-  const result = await getYouTubeLatestVideos(channelId ?? '');
+  const reserve = process.env.NODE_ENV === 'production' || process.env.PROCOM_EMULATOR === '1' || process.env.PROCOM_DEVELOPMENT === '1'
+    ? async () => (await import('@/lib/calendarProYouTubeApi')).reserveYouTubeLatestBudget()
+    : undefined;
+  const result = await getYouTubeLatestVideos(channelId ?? '', reserve);
   if (!result.ok) {
     return NextResponse.json(
       { error: result.error },

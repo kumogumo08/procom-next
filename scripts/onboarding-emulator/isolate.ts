@@ -52,6 +52,7 @@ export function isolatedAssignments(): Record<string, string> {
     FIREBASE_CONFIG: '',
     GOOGLE_APPLICATION_CREDENTIALS: '',
     NODE_ENV: 'development',
+    PRO_PHOTO_BOARD_MEMBER_ACCESS: '1',
   };
 }
 

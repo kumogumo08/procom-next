@@ -5,7 +5,7 @@ import 'server-only';
 
 import { db } from '@/lib/firebase';
 import { BILLING_COLLECTION, readStripeId } from '@/lib/proBilling';
-import { proBillingEnvFrom, proBillingOperationalPlace } from '@/lib/proCheckout';
+import { proBillingEnvFrom, proBillingOperationalPlace, type ProBillingPlace } from '@/lib/proCheckout';
 import { portalBodyAllowed, portalConfigurationPlan, portalConfigurationUsable, portalFeatureParams, portalReturnUrl } from '@/lib/proPortal';
 import { BILLING_CUSTOMER_COLLECTION, readFirebaseUid, readMetadataUid } from '@/lib/proWebhook';
 import { getStripe } from '@/lib/stripeClient';
@@ -57,7 +57,7 @@ export async function startProPortal(input: {
 
 async function portalConfiguration(
   stripe: NonNullable<ReturnType<typeof getStripe>>,
-  place: 'emulator' | 'production',
+  place: Exclude<ProBillingPlace, 'closed'>,
 ): Promise<string> {
   const configured = readStripeId(process.env.STRIPE_PORTAL_CONFIGURATION_ID?.trim());
   const plan = portalConfigurationPlan(place, configured);

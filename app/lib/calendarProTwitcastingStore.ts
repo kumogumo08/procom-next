@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { FieldValue, db } from '@/lib/firebase-admin';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
-import { calendarSyncEligible, calendarSyncLocal, withCalendarSyncLease } from '@/lib/calendarProSync';
+import { calendarSyncEligible, calendarSyncLocal, calendarSyncTarget, withCalendarSyncLease } from '@/lib/calendarProSync';
 import {
   TWITCASTING_FRESH_MS, twitcastingIsFresh, twitcastingPageUrl, twitcastingScreenId,
   type CalendarTwitcastingView,
@@ -280,21 +280,23 @@ async function fetchSchedules(id: string, screenId: string, dueAt: number): Prom
   return { screenId, checkedAt, events: [...unique.values()], nextRefreshAt: dueAt + (periods + 1) * REFRESH_MS };
 }
 
-export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcastingEnabled()) {
+export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcastingEnabled(), targetUid?: string) {
   const report = await withCalendarSyncLease(control('lease'), async () => {
     const now = Date.now();
-    const expired = await accounts().where('checkedAt', '<=', now - TWITCASTING_FRESH_MS).limit(WORKER_PAGE).get();
-    await Promise.all(expired.docs.map((doc) => db.runTransaction(async (tx) => {
+    const expired = targetUid ? [] :
+      (await accounts().where('checkedAt', '<=', now - TWITCASTING_FRESH_MS).limit(WORKER_PAGE).get()).docs;
+    await Promise.all(expired.map((doc) => db.runTransaction(async (tx) => {
       const current = await tx.get(doc.ref);
       if (current.exists && Number(current.get('checkedAt')) <= now - TWITCASTING_FRESH_MS) {
         tx.update(doc.ref, { checkedAt: FieldValue.delete(), events: [] });
       }
     })));
-    const due = await accounts().where('nextRefreshAt', '<=', now).limit(WORKER_PAGE).get();
+    const due = targetUid ? await calendarSyncTarget(targetUid, CALENDAR_TWITCASTING_FIELD, accounts()) :
+      (await accounts().where('nextRefreshAt', '<=', now).limit(WORKER_PAGE).get()).docs;
     let refreshed = 0;
     let failed = 0;
     let retryAt: number | undefined;
-    for (const account of due.docs) {
+    for (const account of due) {
       if (blocked(await blockEntry(account.id).get())) continue;
       const users = await subscribers(account.id).get();
       if (users.empty) {
@@ -306,7 +308,7 @@ export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcast
       const eligibility = await Promise.all(users.docs.map(calendarSyncEligible));
       if (!cleanupOnly && eligibility.includes(true)) {
         try {
-          update = await fetchSchedules(account.id, account.get('screenId'), account.get('nextRefreshAt'));
+          update = await fetchSchedules(account.id, account.get('screenId'), targetUid ? now : account.get('nextRefreshAt'));
           fetched = true;
         } catch (error) {
           if (error instanceof CalendarTwitcastingError && error.retryAt) retryAt = error.retryAt;
@@ -316,15 +318,15 @@ export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcast
       }
       const saved = await db.runTransaction(async (tx) => {
         const [current, restriction] = await tx.getAll(account.ref, blockEntry(account.id));
-        if (blocked(restriction) || !current.updateTime?.isEqual(account.updateTime)) return false;
+        if (blocked(restriction) || !account.updateTime || !current.updateTime?.isEqual(account.updateTime)) return false;
         tx.update(account.ref, update);
         return true;
       });
       if (saved && fetched) refreshed++;
       if (retryAt) break;
     }
-    return { busy: false, refreshed, failed, purged: expired.size,
-      more: expired.size === WORKER_PAGE || (!retryAt && due.size === WORKER_PAGE), ...(retryAt ? { retryAt } : {}) };
+    return { busy: false, refreshed, failed, purged: expired.length,
+      more: expired.length === WORKER_PAGE || (!retryAt && due.length === WORKER_PAGE), ...(retryAt ? { retryAt } : {}) };
   });
   return report ?? { busy: true, refreshed: 0, failed: 0, purged: 0, more: false };
 }

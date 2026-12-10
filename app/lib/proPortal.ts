@@ -10,7 +10,7 @@ export function portalConfigurationPlan(
   configurationId: string | null,
 ): 'use' | 'create' | 'refuse' {
   if (place === 'production') return configurationId ? 'use' : 'refuse';
-  if (place === 'emulator') return configurationId ? 'use' : 'create';
+  if (place === 'emulator' || place === 'development') return configurationId ? 'use' : 'create';
   return 'refuse';
 }
 

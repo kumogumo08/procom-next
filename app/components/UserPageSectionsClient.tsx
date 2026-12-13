@@ -1462,7 +1462,7 @@ export default function UserPageSectionsClient({
   );
 
   const visibleSectionIds = visibleOrder.filter((key) => Boolean(sectionMap[key]));
-  const unplacedBlocks = availableBlocks(visibleOrder).filter((block) => block !== 'Calendar');
+  const unplacedBlocks = availableBlocks(visibleOrder);
   const lockedBlocks = unplacedBlocks.filter((block) =>
     (block === 'PhotoBoard' && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
   );

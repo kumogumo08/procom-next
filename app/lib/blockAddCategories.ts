@@ -21,7 +21,7 @@ export const BLOCK_ADD_CATEGORIES = [
     id: 'events',
     label: 'イベント',
     description: '配信やイベントの予定',
-    blocks: ['CalendarPro'],
+    blocks: ['Calendar', 'CalendarPro'],
   },
   {
     id: 'shop',
@@ -48,8 +48,7 @@ export type BlockAddCategoryId = BlockAddCategory['id'];
 
 type ListedBlock = BlockAddCategory['blocks'][number];
 type Assert<T extends true> = T;
-type AddableBlock = Exclude<BlockType, 'Calendar'>;
-type _EveryBlockHasCategory = Assert<[AddableBlock] extends [ListedBlock] ? true : false>;
+type _EveryBlockHasCategory = Assert<[BlockType] extends [ListedBlock] ? true : false>;
 
 /** カテゴリ定義順のうち、まだ置いていないブロックだけを返す。 */
 export function availableBlocksInCategory(
@@ -69,7 +68,7 @@ export function blockAddCategoryCoverage(): { missing: BlockType[]; duplicate: B
     }
   }
   return {
-    missing: BLOCK_TYPES.filter((block) => block !== 'Calendar' && !counts.has(block)),
+    missing: BLOCK_TYPES.filter((block) => !counts.has(block)),
     duplicate: BLOCK_TYPES.filter((block) => (counts.get(block) ?? 0) > 1),
   };
 }

@@ -220,6 +220,11 @@ same(
   '追加済みのSNSはカテゴリ内に出さない'
 );
 same(
+  availableBlocksInCategory(BLOCK_ADD_CATEGORIES[2].blocks, ['Calendar']),
+  ['Calendar'],
+  'LIVE CALENDARを追加できない場合もEVENT CALENDARを追加できる'
+);
+same(
   availableBlocksInCategory(BLOCK_ADD_CATEGORIES[2].blocks, availableBlocks(['Calendar'])),
   ['CalendarPro'],
   '配置済みの旧カレンダーを維持し、追加候補に LIVE CALENDAR を表示する'

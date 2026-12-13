@@ -1,3 +1,4 @@
+import { manualCalendarEvent } from '@/lib/calendar';
 import { coerceBaseProducts, coerceBaseProductsSettings } from '@/lib/baseProducts';
 import { coerceStoresProducts, coerceStoresProductsSettings } from '@/lib/storesProducts';
 import { MAX_SHOP_DESCRIPTION } from '@/lib/productGallery';
@@ -164,6 +165,12 @@ export function profileContentFingerprint(profile: unknown): string {
     customLinks: linkList(record.customLinks),
     bannerLinks: linkList(record.bannerLinks),
     calendarEvents: calendarOf(record.calendarEvents),
+    ...(Array.isArray(record.calendarPerformances) && record.calendarPerformances.length > 0
+      ? { calendarPerformances: record.calendarPerformances.flatMap((item) => {
+          const event = manualCalendarEvent(item, typeof item?.id === 'string' ? item.id : '');
+          return event ? [event] : [];
+        }) }
+      : {}),
     apps: appsOf(record.apps),
     productGallery: productGalleryOf(record.productGallery),
     productGallerySettings: productGallerySettingsOf(record.productGallerySettings),

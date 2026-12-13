@@ -15,9 +15,9 @@ export default function UserProfileSection({
   if (!showFixedCalendar) return null;
 
   return (
-    <section className="profile" style={{ ...cardBase, marginBottom: 24 }}>
+    <section className="profile" style={{ ...cardBase, padding: 0, background: 'transparent', marginBottom: 24 }}>
       <div className="profile-wrapper">
-        <div id="calendar-container">
+        <div id="calendar-container" style={{ padding: 0 }}>
           <CalendarBlock isEditable={isEditable} uid={uid} />
         </div>
       </div>

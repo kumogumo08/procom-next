@@ -38,7 +38,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   BannerLinks: 'リンクバナー',
   AppProjects: 'アプリ紹介',
   SNSButtons: 'SNSボタン',
-  Calendar: '配信・イベントカレンダー',
+  Calendar: 'EVENT CALENDAR',
   CalendarPro: 'LIVE CALENDAR',
   ProductGallery: '商品ギャラリー',
   BaseProducts: 'BASE商品',

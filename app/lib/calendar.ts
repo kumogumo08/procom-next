@@ -1,227 +1,101 @@
-import { fetchUserApi } from '@/lib/userProfileClient';
+export const CALENDAR_EVENT_LIMIT = 100;
 
-let currentDate: Date = new Date();
+export const CALENDAR_CATEGORIES = {
+  concert: 'ライブ・コンサート',
+  dance: 'ダンス',
+  stage: '舞台・公演',
+  event: 'イベント',
+  exhibition: '展示会',
+  fanMeeting: 'ファンミーティング',
+  release: '作品公開',
+  other: 'その他',
+} as const;
 
-export let events: Record<string, string[]> = {};
+export type CalendarCategory = keyof typeof CALENDAR_CATEGORIES;
 
-// 🔽 追加：ユーティリティ
-function getEventsFor(dateStr: string): string[] {
-  return Array.isArray(events[dateStr]) ? events[dateStr] : [];
+export const CALENDAR_LINK_LABELS = ['チケット購入', 'イベント詳細', '参加予約', '公式サイト', '作品を見る'] as const;
+export type CalendarEvent = {
+  id: string;
+  date: string;
+  title: string;
+  start?: string;
+  end?: string;
+  endDate?: string;
+  category?: CalendarCategory;
+  venue?: string;
+  description?: string;
+  url?: string;
+  linkLabel?: string;
+};
+
+export function calendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
-// ✅ Firestore から予定を取得
-async function fetchCalendarEventsFromServer(uid: string) {
+export function calendarLink(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return;
   try {
-    const data = await fetchUserApi(uid, { caller: 'calendar', reason: 'reloadEvents' });
-    const eventsArray = data.profile?.calendarEvents || [];
-    events = {};
-    eventsArray.forEach((entry: { date: string; events: string[] }) => {
-      if (entry.date && Array.isArray(entry.events)) {
-        events[entry.date] = entry.events;
-      }
-    });
-  } catch (err) {
-    console.error('❌ カレンダー予定の取得に失敗:', err);
-    events = {};
-  }
+    const url = new URL(value.trim());
+    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && url.href.length <= 2048) return url.href;
+  } catch {}
 }
 
-// ✅ Firestore に予定を保存
-async function saveCalendarEventsToServer(uid: string) {
-  try {
-    const eventsArray = Object.entries(events).map(([date, evts]) => ({
-      date,
-      events: evts,
-    }));
-
-    await fetch(`/api/user/${uid}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        profile: {
-          calendarEvents: eventsArray, // ✅ profileの中に入れる
-        },
-      }),
-    });
-  } catch (err) {
-    console.error('❌ カレンダー予定の保存に失敗:', err);
-  }
+export function calendarText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-// ✅ カレンダー作成・表示（メイン関数）
-export async function createCalendar(
-  date: Date = currentDate,
-  isEditable: boolean = false,
-  reloadEvents = false,
-  uid: string
-): Promise<void> {
-
-  if (reloadEvents) {
-    await fetchCalendarEventsFromServer(uid);
+export function manualCalendarEvent(value: unknown, id: string): CalendarEvent | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  if (!validCalendarText(row.title, 160) || !validCalendarText(row.venue, 200) ||
+      !validCalendarText(row.description, 1500) || !validCalendarText(row.linkLabel, 40) ||
+      (row.url != null && typeof row.url !== 'string')) return null;
+  const title = calendarText(row.title, 160);
+  if (!title || !calendarDate(row.date)) return null;
+  const event: CalendarEvent = { id, title, date: row.date };
+  if (row.category != null && row.category !== '') {
+    if (typeof row.category !== 'string' || !Object.hasOwn(CALENDAR_CATEGORIES, row.category)) return null;
+    event.category = row.category as CalendarCategory;
   }
-
-  const calendar = document.getElementById('calendar');
-  if (!calendar) return;
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const daysInMonth = lastDay.getDate();
-  const startDay = firstDay.getDay();
-
-  calendar.innerHTML = '';
-
-  const header = document.createElement('div');
-  header.className = 'calendar-header';
-  header.innerHTML = `
-    <button id="prev-month" aria-label="前の月">&lt;</button>
-    <span>${year}年 ${month + 1}月</span>
-    <button id="next-month" aria-label="次の月">&gt;</button>
-  `;
-  calendar.appendChild(header);
-
-  const daysHeader = ['日', '月', '火', '水', '木', '金', '土'];
-  const daysRow = document.createElement('div');
-  daysRow.className = 'calendar-row header';
-  daysHeader.forEach(day => {
-    const cell = document.createElement('div');
-    cell.className = 'calendar-cell header-cell';
-    cell.textContent = day;
-    daysRow.appendChild(cell);
-  });
-  calendar.appendChild(daysRow);
-
-  let row = document.createElement('div');
-  row.className = 'calendar-row';
-
-  for (let i = 0; i < startDay; i++) {
-    const empty = document.createElement('div');
-    empty.className = 'calendar-cell empty';
-    row.appendChild(empty);
+  for (const key of ['start', 'end'] as const) {
+    if (row[key] == null || row[key] === '') continue;
+    if (typeof row[key] !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(row[key])) return null;
+    event[key] = row[key];
   }
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const fullDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const cell = document.createElement('div');
-    cell.className = 'calendar-cell';
-    cell.textContent = String(day);
-
-    // 🔽 追加：属性を付与（React側から拾いやすく）
-    cell.setAttribute('data-date', fullDate);
-    cell.setAttribute('role', 'button');
-    cell.setAttribute('tabindex', '0');
-    cell.setAttribute('aria-label', `${fullDate} の予定を表示`);
-
-    // 🔽 変更：クリックで入力欄セット + カスタムイベント発火
-    const openDay = () => {
-      const dateInput = document.getElementById('event-date') as HTMLInputElement | null;
-      if (dateInput) dateInput.value = fullDate;
-
-      // カスタムイベントで React 側に通知
-      window.dispatchEvent(
-        new CustomEvent('calendar:dayClick', {
-          detail: { date: fullDate, events: getEventsFor(fullDate) }
-        })
-      );
-    };
-    cell.addEventListener('click', openDay);
-    cell.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openDay();
-      }
-    });
-
-    if (events[fullDate]) {
-      cell.classList.add('event-day');
-
-      const popup = document.createElement('div');
-      popup.className = 'popup';
-
-      events[fullDate].forEach((evText: string, idx: number) => {
-        const item = document.createElement('div');
-        item.innerHTML = `・${evText}`;
-        if (isEditable) {
-          const delBtn = document.createElement('button');
-          delBtn.textContent = '×';
-          delBtn.className = 'delete-btn';
-          delBtn.dataset.date = fullDate;
-          delBtn.dataset.index = String(idx);
-          delBtn.addEventListener('click', async (ev: MouseEvent) => {
-            ev.stopPropagation(); // ← ポップアップ内クリックがセルクリックに伝播しないように
-            await deleteEvent(fullDate, idx, isEditable, uid);
-          });
-          item.appendChild(delBtn);
-        }
-        popup.appendChild(item);
-      });
-
-      cell.appendChild(popup);
-      cell.addEventListener('mouseenter', () => {
-        popup.style.display = 'block';
-      });
-      cell.addEventListener('mouseleave', () => {
-        popup.style.display = 'none';
-      });
-    }
-
-    row.appendChild(cell);
-
-    if ((startDay + day) % 7 === 0 || day === daysInMonth) {
-      calendar.appendChild(row);
-      row = document.createElement('div');
-      row.className = 'calendar-row';
-    }
+  if (row.endDate != null && row.endDate !== '') {
+    if (!calendarDate(row.endDate) || row.endDate < event.date) return null;
+    if (row.endDate !== event.date) event.endDate = row.endDate;
   }
-
-  const prevBtn = document.getElementById('prev-month') as HTMLButtonElement | null;
-  const nextBtn = document.getElementById('next-month') as HTMLButtonElement | null;
-  if (!prevBtn || !nextBtn) return;
-
-  prevBtn.onclick = () => {
-    currentDate.setMonth(currentDate.getMonth() - 1);
-    createCalendar(currentDate, isEditable, true, uid);
-  };
-
-  nextBtn.onclick = () => {
-    currentDate.setMonth(currentDate.getMonth() + 1);
-    createCalendar(currentDate, isEditable, false, uid);
-  };
-
-  const dateInput = document.getElementById('event-date') as HTMLInputElement | null;
-  const textInput = document.getElementById('event-text') as HTMLInputElement | null;
-  const addBtn = document.getElementById('add-event-btn') as HTMLButtonElement | null;
-
-  if (addBtn && dateInput && textInput && isEditable) {
-    addBtn.onclick = async () => {
-      const date = dateInput.value;
-      const text = textInput.value.trim();
-      if (!date || !text) return alert('日付と内容を入力してください');
-      if (!events[date]) events[date] = [];
-      events[date].push(text);
-      await saveCalendarEventsToServer(uid);
-      textInput.value = '';
-      await createCalendar(currentDate, isEditable, false, uid);
-    };
+  if (!event.endDate && event.start && event.end && event.end < event.start) return null;
+  for (const [key, max] of [['venue', 200], ['description', 1500], ['linkLabel', 40]] as const) {
+    const text = calendarText(row[key], max);
+    if (text) event[key] = text;
   }
+  if (row.url) {
+    const url = calendarLink(row.url);
+    if (!url) return null;
+    event.url = url;
+  }
+  return event;
 }
 
-// ✅ イベント削除（×ボタン押下時）
-async function deleteEvent(date: string, index: number, isEditable: boolean, uid: string) {
-  if (events[date]) {
-    events[date].splice(index, 1);
-    if (events[date].length === 0) {
-      delete events[date];
-    }
-
-    await saveCalendarEventsToServer(uid);
-    await fetchCalendarEventsFromServer(uid); // ✅ 明示的に再取得
-    await createCalendar(currentDate, isEditable, false, uid); // ✅ reloadEvents = false に
+export function legacyCalendarRows(value: unknown): { date: string; events: string[] }[] {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.entries(value).flatMap(([date, events]) =>
+      Array.isArray(events) ? [{ date, events: events.map(String) }] :
+        typeof events === 'string' ? [{ date, events: [events] }] : []);
   }
+  return Array.isArray(value) ? value.flatMap((row) =>
+    row && typeof row.date === 'string' && Array.isArray(row.events)
+      ? [{ date: row.date, events: row.events.map(String) }] : []) : [];
 }
 
-// ✅ URL から uid を取得（未使用なら削除OK）
-function getUidFromURL(): string | null {
-  const match = window.location.pathname.match(/\/user\/(.+?)\/?$/);
-  return match ? match[1] : null;
+export function calendarDay(date: Date): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+export function validCalendarText(value: unknown, max: number): boolean {
+  return value == null || (typeof value === 'string' && value.length <= max);
 }

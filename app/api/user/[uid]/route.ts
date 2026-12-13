@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { CALENDAR_EVENT_LIMIT, calendarDate, legacyCalendarRows, manualCalendarEvent, validCalendarText } from '@/lib/calendar';
 // app/api/user/[uid]/route.ts
 export const runtime = 'nodejs';
 
@@ -96,6 +98,49 @@ function profileUpdateFields(
   });
 }
 
+function validLegacyCalendarInput(value: unknown): boolean {
+  if (value == null) return true;
+  if (Array.isArray(value)) return value.every((row) => row && typeof row.date === 'string' &&
+    Array.isArray(row.events) && row.events.every((title: unknown) => typeof title === 'string'));
+  return typeof value === 'object' && Object.values(value).every((row) =>
+    typeof row === 'string' || (Array.isArray(row) && row.every((title) => typeof title === 'string')));
+}
+function calendarStorageError(
+  user: FirebaseFirestore.DocumentSnapshot,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string | undefined {
+  const rowsBefore = legacyCalendarRows(before.calendarEvents);
+  const rowsAfter = legacyCalendarRows(after.calendarEvents);
+  const beforeCards = Array.isArray(before.calendarPerformances) ? before.calendarPerformances : [];
+  const afterCards = Array.isArray(after.calendarPerformances) ? after.calendarPerformances : [];
+  if (isDeepStrictEqual(rowsBefore, rowsAfter) && isDeepStrictEqual(beforeCards, afterCards)) return;
+
+  const existing = new Map<string, number>();
+  for (const row of rowsBefore) for (const title of row.events) {
+    const key = JSON.stringify([row.date, title]);
+    existing.set(key, (existing.get(key) ?? 0) + 1);
+  }
+  let count = afterCards.length;
+  for (const row of rowsAfter) for (const title of row.events) {
+    count++;
+    const key = JSON.stringify([row.date, title]);
+    const retained = existing.get(key) ?? 0;
+    if (retained) existing.set(key, retained - 1);
+    else if (!calendarDate(row.date) || !title.trim() || !validCalendarText(title, 160)) {
+      return '開催日と160文字以内のイベント名を入力してください。';
+    }
+  }
+  const beforeCount = rowsBefore.reduce((sum, row) => sum + row.events.length, beforeCards.length);
+  if (count > CALENDAR_EVENT_LIMIT && count > beforeCount) return '手動予定は旧形式を含め100件まで登録できます。';
+
+  const bytes = Buffer.byteLength(JSON.stringify([rowsAfter, afterCards]));
+  const beforeBytes = Buffer.byteLength(JSON.stringify([rowsBefore, beforeCards]));
+  if (bytes > beforeBytes && (bytes > 128 * 1024 ||
+      Buffer.byteLength(JSON.stringify({ ...user.data(), profile: after })) > 896 * 1024)) {
+    return '保存容量の上限です。紹介文や予定を減らしてください。';
+  }
+}
 function updateProfileFields(
   tx: FirebaseFirestore.Transaction,
   ref: FirebaseFirestore.DocumentReference,
@@ -217,6 +262,7 @@ export async function GET(
       xUsername: rawProfile.xUsername ?? '',
       tiktokUrls: rawProfile.tiktokUrls ?? [],
       calendarEvents: rawProfile.calendarEvents ?? [],
+      calendarPerformances: rawProfile.calendarPerformances ?? [],
       youtubeMode: rawProfile.youtubeMode ?? 'latest',
       manualYouTubeUrls: rawProfile.manualYouTubeUrls ?? [],
       facebookUrl: rawProfile.facebookUrl ?? '',
@@ -320,6 +366,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
     const existingBannerLinks = existing.bannerLinks ?? [];
 
     // 📅 カレンダー
+    if (!validLegacyCalendarInput(profile.calendarEvents)) {
+      return NextResponse.json({ error: '手動予定の形式を確認してください。' }, { status: 400 });
+    }
     if (
       profile.calendarEvents &&
       typeof profile.calendarEvents === 'object' &&
@@ -680,7 +729,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       name: pickString(incomingProfile, 'name', existingProfile.name),
       title: pickString(incomingProfile, 'title', existingProfile.title),
       bio: pickString(incomingProfile, 'bio', existingProfile.bio),
-      calendarEvents: pickArray(incomingProfile, 'calendarEvents', existingProfile.calendarEvents),
+      calendarEvents: hasOwn(incomingProfile, 'calendarEvents')
+        ? pickArray(incomingProfile, 'calendarEvents', existingProfile.calendarEvents)
+        : existingProfile.calendarEvents,
+      calendarPerformances: existingProfile.calendarPerformances,
       photos: Array.isArray(profile.photos) ? profile.photos : existingProfile.photos ?? [],
       youtubeChannelId: pickString(incomingProfile, 'youtubeChannelId', existingProfile.youtubeChannelId),
       instagramPostUrl: pickString(incomingProfile, 'instagramPostUrl', existingProfile.instagramPostUrl),
@@ -728,6 +780,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       if (!isDeepStrictEqual(current.get('profile'), userDoc.get('profile'))) {
         return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてお試しください。' }, { status: 409 });
       }
+      if (hasOwn(incomingProfile, 'calendarEvents')) {
+        const error = calendarStorageError(current, existingProfile, { ...existingProfile, ...cleanedProfile });
+        if (error) return NextResponse.json({ error }, { status: 400 });
+      }
+      if (isDeepStrictEqual(cleanedProfile.calendarEvents, existingProfile.calendarEvents)) delete cleanedProfile.calendarEvents;
+      delete cleanedProfile.calendarPerformances;
       updateProfileFields(tx, current.ref, cleanedProfile);
       if (hasOwn(existingProfile.settings ?? {}, 'showLiveCalendar')) {
         tx.update(current.ref, 'profile.settings.showLiveCalendar', FieldValue.delete());
@@ -831,6 +889,10 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    if (hasOwn(body.profile ?? {}, 'calendarEvents') &&
+        (!Array.isArray(body.profile.calendarEvents) || !validLegacyCalendarInput(body.profile.calendarEvents))) {
+      return NextResponse.json({ error: '手動予定の形式を確認してください。' }, { status: 400 });
+    }
     if (Array.isArray(body.profile?.calendarEvents)) {
       const cleaned = body.profile.calendarEvents
         .filter((e: any) => typeof e === 'object' && e.date && Array.isArray(e.events))
@@ -843,7 +905,15 @@ export async function PATCH(req: NextRequest) {
       updates.profile.calendarEvents = cleaned;
     }
 
-    if (Object.keys(updates).length === 0) {
+    const action = body.calendarAction;
+    const addition = action?.type === 'add' || action?.type === 'edit'
+      ? manualCalendarEvent(action.event, action.type === 'add' ? randomUUID() : action.id) : null;
+    if (action && (!['add', 'edit', 'delete', 'deleteLegacy'].includes(action.type) ||
+        (['add', 'edit'].includes(action.type) && !addition) ||
+        (['edit', 'delete'].includes(action.type) && (typeof action.id !== 'string' || !/^[a-f0-9-]{36}$/.test(action.id))))) {
+      return NextResponse.json({ error: '公演情報またはリンクURLを確認してください。' }, { status: 400 });
+    }
+    if (!action && Object.keys(updates).length === 0) {
       return NextResponse.json({ error: '更新項目がありません' }, { status: 400 });
     }
 
@@ -853,14 +923,46 @@ export async function PATCH(req: NextRequest) {
       if (isOnboardingBlocked(existingProfile)) {
         return NextResponse.json({ error: '初期設定の完了前はプロフィールを保存できません' }, { status: 403 });
       }
-      const stamp = nextContentStamp(existingProfile, { ...existingProfile, ...updates.profile });
+      if (action) {
+        updates.profile = { ...updates.profile };
+        if (action.type === 'deleteLegacy') {
+          const rows = legacyCalendarRows(existingProfile.calendarEvents);
+          const row = rows[action.row];
+          if (!row || row.date !== action.date || row.events[action.index] !== action.title ||
+              !Number.isInteger(action.row) || !Number.isInteger(action.index)) {
+            return NextResponse.json({ error: '予定が変更されました。' }, { status: 409 });
+          }
+          row.events.splice(action.index, 1);
+          updates.profile.calendarEvents = rows.filter((entry) => entry.events.length);
+        } else {
+          const events = Array.isArray(existingProfile.calendarPerformances) ? existingProfile.calendarPerformances : [];
+          if (action.type === 'edit' && !events.some((entry: { id?: string }) => entry.id === action.id)) {
+            return NextResponse.json({ error: '予定が見つかりません。' }, { status: 404 });
+          }
+          updates.profile.calendarPerformances = action.type === 'add' ? [...events, addition] :
+            action.type === 'edit' ? events.map((entry: { id?: string }) => entry.id === action.id ? addition : entry) :
+              events.filter((entry: { id?: string }) => entry.id !== action.id);
+        }
+      }
+      const fields = { ...updates.profile };
+      const next = { ...existingProfile, ...fields };
+      if ('calendarEvents' in fields || 'calendarPerformances' in fields) {
+        const error = calendarStorageError(user, existingProfile, next);
+        if (error) return NextResponse.json({ error }, { status: 400 });
+      }
+      for (const key of ['calendarEvents', 'calendarPerformances']) {
+        if (isDeepStrictEqual(fields[key], existingProfile[key]) ||
+            (fields[key]?.length === 0 && existingProfile[key] == null)) delete fields[key];
+      }
+      if (!Object.keys(fields).length) return false;
+      const stamp = nextContentStamp(existingProfile, next);
       updateProfileFields(tx, user.ref, {
-        ...updates.profile,
+        ...fields,
         ...(stamp != null ? { contentUpdatedAtMs: stamp } : {}),
       });
     });
     if (result instanceof NextResponse) return result;
-    await noteUserListing(uid);
+    if (result !== false) await noteUserListing(uid);
 
     return NextResponse.json({ message: 'プロフィールの一部を更新しました' });
   } catch (err) {

@@ -62,3 +62,7 @@ npx firebase emulators:export scripts/onboarding-emulator/export/photo-board --p
 ```powershell
 npm run emulators:start -- --import scripts/onboarding-emulator/export/photo-board --export-on-exit
 ```
+
+## 退会失敗後の再試行
+
+Emulator を起動してから `npx tsx scripts/pro-withdrawal-retry-entry.ts` を実行します。退会を模擬した処理と、Firestore Emulator 上で再開対象を判定する処理を検証します。

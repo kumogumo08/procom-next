@@ -94,3 +94,9 @@ npm run dev:sync-calendar -- twitch DevProcomFree01
 Twitchの開発専用アプリ設定と模擬データの登録手順は [Twitch連携運用](live-calendar-twitch-operations.md) を参照。
 - 再生成時は開発サーバーとジョブを止めて `npm run dev:seed` を実行する。固定IDのテストデータを再生成し、既存のテスト用パスワードを再利用する。一覧にこのスクリプト外で作られたデータがあると、誤上書きを防ぐため処理を中止する。個別のアップロードや他のサービスに作成済みのオブジェクトまでは削除しない。
 - 開発プロジェクトを切り替える場合は、古い `accounts.json` をユーザープロファイル内の別名へ退避し、新しい専用鍵・Webアプリ設定で作り直す。鍵を交換した場合は古い開発サーバーを停止し、新しい設定で動作確認してから旧開発鍵を無効化する。
+
+## Stripe Sandbox の設定確認
+
+`npx tsx scripts/pro-stripe-preflight.ts` は開発用設定を読み、設定の有無を表示します。Stripe Sandbox の価格も照会する場合は `--check-prices` を付けます。
+
+`npx tsx scripts/pro-withdrawal-check.ts` は模擬データで検証します。`--sandbox` を付けた場合は、開発用 Stripe Sandbox に一時的な顧客と契約を作成し、解約の動作を確認します。

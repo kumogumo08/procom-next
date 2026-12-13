@@ -350,11 +350,3 @@ export function reachableProfileHrefs(state: MigrationState): string[] {
   }
   return hrefs;
 }
-
-export function simulateMigration(users: readonly MigrateUser[], existing: MigrationState): MigrationState {
-  return planMigration(users, existing).state;
-}
-
-export function cloneMigrationState(state: MigrationState): MigrationState {
-  return cloneState(state);
-}

@@ -76,7 +76,6 @@ import { canReadBannerLinks } from '@/lib/bannerVisibility';
 initializeFirebaseAdmin();
 const db = getFirestore();
 
-const firestore = getFirestore();
 const bucket = getStorage().bucket();
 
 function hasOwn(obj: Record<string, unknown>, key: string): boolean {
@@ -363,7 +362,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
     if (emailError) {
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
-    const existingBannerLinks = existing.bannerLinks ?? [];
 
     // 📅 カレンダー
     if (!validLegacyCalendarInput(profile.calendarEvents)) {

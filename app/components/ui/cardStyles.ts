@@ -86,14 +86,6 @@ export const textareaBase: CSSProperties = {
   resize: 'vertical',
 };
 
-export const buttonRowRight: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'flex-end',
-  gap: 10,
-  marginTop: 8,
-  flexWrap: 'wrap',
-};
-
 export const buttonPrimary: CSSProperties = {
   height: 40,
   padding: '0 14px',

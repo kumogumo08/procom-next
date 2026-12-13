@@ -136,76 +136,49 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       // ① クライアントでログイン（Firebase Auth）
       loginStep = 'getAuth';
       const auth = getAuth(firebaseApp);
-      console.log('[LOGIN] firebaseApp.name:', firebaseApp?.name);
-      console.log('[LOGIN] AUTH INSTANCE:', auth);
-      console.log('[LOGIN] AUTH APP NAME:', auth?.app?.name);
 
       loginStep = 'signInWithEmailAndPassword';
-      console.log('[LOGIN] before signInWithEmailAndPassword');
       const cred = await signInWithEmailAndPassword(auth, email, password);
-      console.log('[LOGIN] signInWithEmailAndPassword OK, uid:', cred?.user?.uid);
 
       // ② IDトークン取得
       loginStep = 'getIdToken';
-      console.log('[LOGIN] before getIdToken');
       const idToken = await cred.user.getIdToken();
-      console.log('[LOGIN] getIdToken OK, token length:', idToken?.length ?? 0);
 
       // ③ サーバでセッション発行（iron-session）
       loginStep = 'fetch /api/session/login';
-      console.log('[LOGIN] before fetch /api/session/login');
       const res = await fetch('/api/session/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
         credentials: 'include',
       });
-      console.log('[LOGIN] after fetch, status:', res.status, 'ok:', res.ok);
 
       if (!res.ok) {
-        loginStep = 'parse error body (res not ok)';
-        const data = await res.json().catch(async () => ({ msg: await res.text() }));
-        console.error('[LOGIN] SESSION LOGIN FAILED (API not ok):', data);
+        console.error('[LOGIN] session request failed', { status: res.status });
         setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
         return;
       }
 
       loginStep = 'res.json() session response';
-      let data: { uid?: string; ok?: boolean; redirectTo?: string };
-      try {
-        data = await res.json();
-      } catch (parseErr) {
-        loginStep = 'res.json() threw';
-        console.error('[LOGIN] res.json() failed despite res.ok:', parseErr);
-        throw parseErr;
-      }
-      console.log('[LOGIN] session JSON ok, keys:', data ? Object.keys(data) : [], 'uid:', data?.uid);
+      const data: { uid?: string; ok?: boolean; redirectTo?: string } = await res.json();
 
       loginStep = 'router.push';
       if (!data?.uid) {
-        console.error('[LOGIN] missing uid in session response:', data);
+        console.error('[LOGIN] missing uid in session response');
         setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
         return;
       }
       router.push(safeLoginRedirect(data.uid, data.redirectTo));
     } catch (e: unknown) {
-      console.error('[LOGIN] FAILED at step:', loginStep, e);
+      console.error('[LOGIN] failed', { step: loginStep, code: e instanceof FirebaseError ? e.code : 'unexpected' });
 
       if (e instanceof FirebaseError) {
-        console.error('[LOGIN] FirebaseError code:', e.code, 'message:', e.message);
         const detail =
           e.code.startsWith('auth/') && isFirebaseAuthCredentialError(e.code)
             ? LOGIN_FAIL_CREDENTIAL_DETAIL
             : LOGIN_FAIL_GENERIC_DETAIL;
         setLoginError({ title: LOGIN_FAIL_TITLE, detail });
       } else {
-        const msg =
-          e instanceof Error
-            ? e.message
-            : typeof (e as { message?: string })?.message === 'string'
-              ? (e as { message: string }).message
-              : String(e);
-        console.error('[LOGIN] non-Firebase error:', msg);
         setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
       }
     } finally {

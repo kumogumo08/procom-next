@@ -2,7 +2,6 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getStorage } from 'firebase-admin/storage';
 import { readSessionUid, resolveVerifiedSession } from '@/lib/session';
 import { initializeFirebaseAdmin } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
@@ -16,7 +15,6 @@ export const runtime = 'nodejs'; // ✅ Edge Runtime対策
 
 initializeFirebaseAdmin();
 const db = getFirestore();
-const bucket = getStorage().bucket();
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);

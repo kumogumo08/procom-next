@@ -80,14 +80,6 @@ export function blockLayoutMode(blockLayoutVersion: unknown): BlockLayoutMode {
   return 'unsupported';
 }
 
-export function isLegacyBlockLayout(blockLayoutVersion: unknown): boolean {
-  return blockLayoutMode(blockLayoutVersion) === 'legacy';
-}
-
-export function isV1BlockLayout(blockLayoutVersion: unknown): boolean {
-  return blockLayoutMode(blockLayoutVersion) === 'v1';
-}
-
 function uniqueKnownBlocks(order: unknown): BlockType[] {
   if (!Array.isArray(order)) return [];
   const seen = new Set<BlockType>();

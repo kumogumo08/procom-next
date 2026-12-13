@@ -75,16 +75,3 @@ function connectIsolatedEmulators(app: FirebaseApp): void {
 if (process.env.NEXT_PUBLIC_PROCOM_EMULATOR === '1') {
   connectIsolatedEmulators(firebaseApp);
 }
-
-if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_PROCOM_EMULATOR !== '1') {
-  console.log('[firebaseClient] NODE_ENV:', process.env.NODE_ENV);
-  console.log('[firebaseClient] env exists:', {
-    apiKey: Boolean(envApiKey),
-    authDomain: Boolean(envAuthDomain),
-    projectId: Boolean(envProjectId),
-    storageBucket: Boolean(envStorageBucket),
-    messagingSenderId: Boolean(envMessagingSenderId),
-    appId: Boolean(envAppId),
-    measurementId: Boolean(envMeasurementId),
-  });
-}

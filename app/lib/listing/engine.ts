@@ -296,11 +296,3 @@ export function retainListedCards<T extends { uid: string }>(
 ): T[] {
   return cards.filter((card) => listedUids.has(card.uid));
 }
-
-export function profilesOnPages(state: ListingState): string[] {
-  const uids: string[] = [];
-  for (const cards of state.pages.values()) {
-    for (const card of cards) uids.push(card.uid);
-  }
-  return uids;
-}

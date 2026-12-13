@@ -474,11 +474,25 @@ const firebaseInit = readFileSync(join(root, 'app/lib/firebase.ts'), 'utf8');
 const firebaseAdminInit = readFileSync(join(root, 'app/lib/firebase-admin.ts'), 'utf8');
 const clientInit = readFileSync(join(root, 'app/lib/firebaseClient.ts'), 'utf8');
 const sessionLogin = readFileSync(join(root, 'app/api/session/login/route.ts'), 'utf8');
+const activeSession = readFileSync(join(root, 'app/lib/activeSession.ts'), 'utf8');
 assert(firebaseInit.indexOf('assertServerEmulator') < firebaseInit.indexOf('readFileSync'), '管理SDKは鍵より先にEmulator設定を確認する');
 assert(firebaseAdminInit.indexOf('assertServerEmulator') < firebaseAdminInit.indexOf('readFileSync'), '一覧用の管理SDKも鍵より先にEmulator設定を確認する');
 assert(clientInit.includes('assertClientEmulator') && clientInit.includes('connectAuthEmulator'), 'クライアントはEmulatorが無いと本番設定へ戻らない');
-assert(sessionLogin.includes('getUser(uid)') && sessionLogin.includes('userRef.create('), '復旧は最新ユーザーとcreateを使う');
-assert(!sessionLogin.includes('userRef.set(') && !sessionLogin.includes('decoded.custom'), '復旧は既存文書と古いトークンclaimを使わない');
+assert(
+  /const uid = decoded\.uid;[\s\S]*?userRecord = await loadAuthUser\(uid\)/.test(sessionLogin) &&
+    /function loadAuthUser\(uid: string\)\s*\{[^}]*return admin\.auth\(\)\.getUser\(uid\)/.test(activeSession) &&
+    /registrationResumeAction\(\{\s*documentExists: document\.exists,\s*claim: user\.customClaims\?\.procomRegistration,\s*\}\) === 'create-missing-document'/.test(activeSession),
+  '復旧の可否はトークン内のclaimではなく、最新のAuthユーザーと文書の有無で判断する'
+);
+assert(
+  /db\.runTransaction\(async \(transaction\) => \{\s*const current = await requireActiveAccount\(userRecord, transaction\);\s*if \(!current\.canResumeRegistration\) return;\s*transaction\.create\(userRef,/.test(sessionLogin) &&
+    /\(transaction \?\? db\)\.getAll\(userRef, markerRef\)/.test(activeSession),
+  '復旧の直前に同一トランザクションで再確認し、文書は新規作成する'
+);
+assert(
+  !/\buserRef\.set\(|\btransaction\.set\(userRef\b|\bdecoded\.custom/.test(sessionLogin),
+  '復旧では既存文書を上書きせず、古いトークンclaimを使わない'
+);
 assert(registerRoute.includes('setCustomUserClaims(uid, null).catch'), 'claim削除の失敗では登録済み文書を残す');
 
 console.log('onboarding-check ok');

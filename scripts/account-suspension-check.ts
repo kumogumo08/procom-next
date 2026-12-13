@@ -123,13 +123,26 @@ const guarded = [
   'app/api/deletePhotos/route.ts',
   'app/api/upload-banner/route.ts',
   'app/api/users/[uid]/route.ts',
-  'app/api/favorites/[target]/route.ts',
   'app/api/favorites/users/route.ts',
   'app/account/update/route.ts',
 ];
 for (const rel of guarded) {
   assert(read(rel).includes('rejectIfSuspended'), `4-6. ${rel} は停止を拒否する`);
 }
+const favoriteTargetRoute = read('app/api/favorites/[target]/route.ts');
+const suspensionGuard = read('app/lib/accountSuspensionGuard.ts');
+assert(
+  /const sessionUser = await resolveSessionUid\(req\)/.test(favoriteTargetRoute) &&
+    /const result = await updateActiveUser\(sessionUser, \(tx, user\) => \{\s*tx\.update\(user\.ref, \{\s*favorites:/.test(favoriteTargetRoute) &&
+    /if \(result instanceof NextResponse\) return result;/.test(favoriteTargetRoute),
+  'お気に入り追加は認証済みユーザーの書き込みを共通ガードに渡し、拒否応答を返す'
+);
+assert(
+  /return db\.runTransaction\(async \(tx\) => \{\s*const \[user, marker\] = await tx\.getAll\(userRef, markerRef\)/.test(suspensionGuard) &&
+    /if \(readUserSuspended\(user\.data\(\)\)\) return suspendedWriteResponse\(\);\s*return update\(tx, user\);/.test(suspensionGuard) &&
+    /function suspendedWriteResponse\(\): NextResponse \{[^\n]*\n[^\n]*status: 403/.test(suspensionGuard),
+  '共通ガードは同一トランザクション内で停止を判定し、更新前に403を返す'
+);
 assert(read('app/api/user/[uid]/route.ts').includes('readUserSuspended'), '4. プロフィール保存は停止を拒否する');
 assert(read('app/api/banner-links/route.ts').includes('readUserSuspended'), '9. バナー取得と保存は停止を見る');
 assert(read('app/lib/onboardingSetupServer.ts').includes('readUserSuspended'), '初期設定は停止を拒否する');

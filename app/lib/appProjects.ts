@@ -375,8 +375,3 @@ export function filterAppsForPublicView(apps: AppProject[] | undefined | null): 
   if (!Array.isArray(apps)) return [];
   return apps.filter(hasAppPublicContent);
 }
-
-/** QR に使う URL（優先: App Store → Google Play → 公式） */
-export function getAppQrTargetUrl(app: AppProject): string | undefined {
-  return app.appStoreUrl || app.googlePlayUrl || app.websiteUrl;
-}

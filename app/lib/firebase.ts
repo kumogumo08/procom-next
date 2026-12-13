@@ -5,8 +5,6 @@ import path from 'path';
 import { assertServerEmulator } from '@/lib/firebaseEmulator';
 import { emulatorServiceAccount, markEmulatorCredential } from '@/lib/firebaseEmulatorCredential';
 
-let initialized = false;
-
 export function initializeFirebaseAdmin(): void {
   if (admin.apps.length > 0) return;
 
@@ -18,7 +16,6 @@ export function initializeFirebaseAdmin(): void {
       credential: admin.credential.cert(emulatorServiceAccount(isolated.projectId)),
     });
     markEmulatorCredential();
-    initialized = true;
     return;
   }
 
@@ -40,7 +37,6 @@ export function initializeFirebaseAdmin(): void {
     storageBucket: process.env.FIREBASE_STORAGE_BUCKET || 'procom-fea80.firebasestorage.app',
   });
 
-  initialized = true;
 }
 
 initializeFirebaseAdmin();

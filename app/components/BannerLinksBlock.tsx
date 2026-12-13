@@ -38,15 +38,6 @@ export default function BannerLinksBlock({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [originalImageUrl, setOriginalImageUrl] = useState<string | null>(null);
 
-  const handleVisibleChange = (index: number, value: boolean) => {
-    const newBanners = [...banners];
-    newBanners[index] = {
-      ...newBanners[index],
-      visible: value,
-    };
-    setBanners(newBanners);
-  };
-
   const uploadBase64ToStorage = async (base64Data: string, uid: string, index: number): Promise<string> => {
     // base64 → Blob
     const blob = await (await fetch(base64Data)).blob();
@@ -88,10 +79,11 @@ export default function BannerLinksBlock({
     const fetchBannerLinks = async () => {
       try {
         const res = await fetch(`/api/banner-links?uid=${encodeURIComponent(uid)}`);
-        if (!res.ok) throw new Error('取得失敗');
+        if (!res.ok) {
+          console.error('バナーリンク取得失敗', { status: res.status });
+          return;
+        }
         const data = await res.json();
-
-        console.log('🔥 取得したデータ:', data);
 
         const links = data.bannerLinks ?? [];
         const padded = [...links];
@@ -102,8 +94,8 @@ export default function BannerLinksBlock({
         setBanners(padded);
         setShowBanners(data.settings?.showBanners ?? true);
         setHasLoadedBanners(true);
-      } catch (err) {
-        console.error('❌ バナーリンク取得失敗:', err);
+      } catch {
+        console.error('バナーリンク取得失敗');
       }
     };
 
@@ -154,8 +146,8 @@ export default function BannerLinksBlock({
       updated[cropIndex] = { ...updated[cropIndex], imageUrl };
       setBanners(updated);
       setCropIndex(null);
-    } catch (err) {
-      console.error('❌ バナー画像アップロード失敗:', err);
+    } catch {
+      console.error('バナー画像アップロード失敗');
       alert('画像のアップロードに失敗しました');
     }
   };

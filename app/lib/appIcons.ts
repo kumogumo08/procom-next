@@ -78,15 +78,6 @@ export async function fetchAppStoreLookup(appStoreUrl: string): Promise<AppStore
   }
 }
 
-/**
- * iTunes Lookup API でアイコン URL を取得する。
- * @see https://performance-partners.apple.com/search-api
- */
-export async function resolveAppStoreIconUrl(appStoreUrl: string): Promise<string | null> {
-  const { iconUrl } = await fetchAppStoreLookup(appStoreUrl);
-  return iconUrl;
-}
-
 /** Google Play の details URL から package 名（id パラメータ）を抽出する */
 export function extractGooglePlayPackageId(url: string): string | null {
   const s = typeof url === 'string' ? url.trim() : '';

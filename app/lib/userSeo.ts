@@ -73,30 +73,3 @@ export function buildProfileMetaDescription(nameRaw: unknown, jobTitleRaw: unkno
   if (hasJob) return `${displayName}。${bio}`;
   return `${lead}。${bio}`;
 }
-
-/** 一覧カード用: 先頭1枚のみ（過剰なプロフィール露出を抑える） */
-export function slimProfileForList(profile: Record<string, unknown>): {
-  name: string;
-  title: string;
-  photos: unknown[];
-} {
-  const name = typeof profile.name === 'string' ? profile.name : '';
-  const title = typeof profile.title === 'string' ? profile.title : '';
-  const raw = Array.isArray(profile.photos) ? profile.photos : [];
-  const first = raw[0];
-  const photos: unknown[] = [];
-  if (typeof first === 'string') {
-    photos.push(first);
-  } else if (first && typeof first === 'object' && first !== null && 'url' in first) {
-    const u = (first as { url?: unknown; position?: unknown }).url;
-    if (typeof u === 'string') {
-      const pos = (first as { position?: unknown }).position;
-      if (typeof pos === 'number' && !Number.isNaN(pos)) {
-        photos.push({ url: u, position: Math.min(100, Math.max(0, pos)) });
-      } else {
-        photos.push({ url: u });
-      }
-    }
-  }
-  return { name, title, photos };
-}

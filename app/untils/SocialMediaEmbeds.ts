@@ -1,5 +1,3 @@
-import { useEffect } from 'react';
-
 export function showXProfile(username: string) {
   const container = document.getElementById('xProfileDisplay');
   if (!container || !username) return;

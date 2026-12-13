@@ -60,7 +60,6 @@ export default function TikTokEmbed({
                   body: JSON.stringify({ url }),
                 });
                 const data = await res.json();
-                console.log('▶ TikTok展開後URL:', data.resolvedUrl);
                 return data.resolvedUrl || url;
               } catch {
                 return url;
@@ -105,7 +104,7 @@ export default function TikTokEmbed({
   const extractVideoId = (url: string): string => {
     const match = url.match(/video\/(\d+)/);
     if (!match) {
-      console.warn('⚠ TikTok URLが無効です:', url);
+      console.warn('TikTok URLが無効です');
       return '';
     }
     return match[1];
@@ -146,15 +145,14 @@ export default function TikTokEmbed({
                         const data = await res.json();
 
                         if (data.resolvedUrl) {
-                          console.log('▶ TikTok展開後URL:', data.resolvedUrl);
                           const updatedResolved = [...urls];
                           updatedResolved[i] = data.resolvedUrl;
                           setUrls(updatedResolved);
                         } else {
-                          console.warn('変換に失敗:', data.error);
+                          console.warn('TikTokの省略URLを展開できませんでした', { status: res.status });
                         }
-                      } catch (err) {
-                        console.error('省略URLの展開に失敗:', err);
+                      } catch {
+                        console.error('TikTokの省略URLの展開中にエラーが発生しました');
                       }
                     }
                   }}

@@ -39,22 +39,9 @@ export const sessionOptions: SessionOptions = {
   },
 };
 
-// ✅ App Router互換: リクエスト風オブジェクトを手動構成
-async function createRequestLikeFromCookies(): Promise<{ headers: { get(name: string): string | null } }> {
-  const cookieStore = await cookies();
-  const cookieString = cookieStore.getAll().map((c) => `${c.name}=${c.value}`).join('; ');
-  return {
-    headers: {
-      get: (name: string) =>
-        name.toLowerCase() === 'cookie' ? cookieString : null,
-    },
-  };
-}
-
 // ✅ セッション取得（サーバー側）
 export async function verifySession(): Promise<IronSession<SessionData> | null> {
   try {
-    // createRequestLikeFromCookies() が不要になったので削除
     throw new Error('verifySession() は App Router では非推奨です。verifySessionFromRequest(req) を使用してください。');
   } catch (err) {
     console.error('❌ verifySession 失敗:', err);

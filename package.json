@@ -42,6 +42,11 @@
     "typescript": "^5.8.3",
     "uuid": "^11.1.0"
   },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.35"
+    }
+  },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@playwright/test": "1.65.0",

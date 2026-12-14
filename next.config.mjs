@@ -4,6 +4,12 @@ if (process.env.NODE_ENV === 'development' && process.env.PROCOM_EMULATOR !== '1
   assertDevelopmentTarget(process.env);
 }
 
+const storageBuckets = ['procom-fea80.firebasestorage.app'];
+const developmentProject = process.env.FIREBASE_PROJECT_ID;
+if (process.env.PROCOM_DEVELOPMENT === '1' && /^procom-dev(?:-[a-z0-9][a-z0-9-]*)?$/.test(developmentProject ?? '')) {
+  storageBuckets.push(`${developmentProject}.firebasestorage.app`);
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   trailingSlash: false,
@@ -13,13 +19,13 @@ const nextConfig = {
   reactStrictMode: true,
   // Keep FIREBASE_KEY_PATH server-side and resolve it at runtime.
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'firebasestorage.googleapis.com',
-        pathname: '/**',
-      },
-    ],
+    dangerouslyAllowSVG: false,
+    remotePatterns: storageBuckets.map((bucket) => ({
+      protocol: 'https',
+      hostname: 'firebasestorage.googleapis.com',
+      port: '',
+      pathname: `/v0/b/${bucket}/o/**`,
+    })),
   },
   experimental: {
     // 必要があればここに書く

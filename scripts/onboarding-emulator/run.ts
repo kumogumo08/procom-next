@@ -111,14 +111,15 @@ async function request(
   path: string,
   jar: CookieJar,
   init: RequestInit = {}
-): Promise<{ status: number; text: string; location: string }> {
+): Promise<{ status: number; text: string; location: string; elapsedMs: number }> {
   const headers = new Headers(init.headers);
   const cookie = cookieHeader(jar);
   if (cookie) headers.set('cookie', cookie);
+  const startedAt = performance.now();
   const res = await fetch(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' });
   remember(res, jar);
   const text = await res.text();
-  return { status: res.status, text, location: res.headers.get('location') ?? '' };
+  return { status: res.status, text, location: res.headers.get('location') ?? '', elapsedMs: performance.now() - startedAt };
 }
 
 async function signIn(email: string, password: string): Promise<string> {
@@ -652,6 +653,9 @@ async function main(): Promise<number> {
         : 'fail',
       `stale=${staleKept} resume=${resumeKept} retry=${pendingRetry.status}/${bareRetry.status} race=${raceCodes.join(',')}`
     );
+    const acceptedTimes = [...raced, pendingRetry, bareRetry].map((item) => Math.round(item.elapsedMs));
+    row('新規・重複登録に共通の最短応答時間', acceptedTimes.every((ms) => ms >= 980) ? 'pass' : 'fail',
+      `${acceptedTimes.join(', ')} ms`);
 
     const otherEmail = `other-${suffix}@demo.local`;
     const otherJar: CookieJar = new Map();

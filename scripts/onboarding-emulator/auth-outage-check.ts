@@ -262,7 +262,6 @@ async function main(): Promise<number> {
     await db.collection('users').doc(mid.uid).set({
       uid: mid.uid,
       email: midEmail,
-      deletionPending: true,
       profile: { name: 'MidName', title: '肩書', isPublic: true, onboardingStatus: 'complete' },
     });
 
@@ -379,10 +378,11 @@ async function main(): Promise<number> {
     );
 
     const midJar = await login(midEmail);
+    await db.collection('users').doc(mid.uid).update({ deletionPending: true });
     const midSession = await request('/api/session', midJar);
     row(
-      '13. 退会途中でも Auth に残るユーザーは不存在にしない',
-      midSession.status === 200 && midSession.json.loggedIn === true && midSession.json.uid === mid.uid,
+      'A session issued before withdrawal is rejected once withdrawal starts',
+      midSession.status === 403 && midSession.json.loggedIn !== true,
       `session=${midSession.status}`
     );
 

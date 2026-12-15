@@ -1,13 +1,7 @@
 /**
- * 一覧同期のローカル検査。Firestore へは読み取りだけ。
+ * Deterministic listing checks. Runs without Firebase credentials or network access.
  * 実行: npx tsx scripts/listing-integrity-check.ts
  */
-import { config as loadEnv } from 'dotenv';
-import fs from 'node:fs';
-import path from 'node:path';
-
-import admin from 'firebase-admin';
-
 import { planBackfill } from '@/lib/listing/backfill';
 import {
   commitDecision,
@@ -35,8 +29,6 @@ import {
 import { sitemapIndexPaths } from '@/lib/listing/sitemapXml';
 import { nextRateCount } from '@/lib/rateLimit';
 import { sliceDirectoryPage } from '@/lib/publicUserDirectory';
-import { createdAtToMillis } from '@/lib/publicUserDirectory';
-import { isProfilePublicWithOnboarding } from '@/lib/onboarding';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -334,89 +326,6 @@ function testBackfillReachability(): void {
   assert(seen.has(2) && seen.has(3), '1ページ目から2と3へ到達できる');
 }
 
-async function dryRunExistingUsers(): Promise<void> {
-  loadEnv({ path: path.resolve(process.cwd(), '.env.local') });
-  loadEnv({ path: path.resolve(process.cwd(), '.env') });
-  const keyPath = process.env.FIREBASE_KEY_PATH;
-  if (!keyPath) throw new Error('FIREBASE_KEY_PATH が無いためドライランできません');
-  const resolved = path.resolve(keyPath);
-  if (!fs.existsSync(resolved)) throw new Error('秘密鍵ファイルが見つかりません');
-  const serviceAccount = JSON.parse(fs.readFileSync(resolved, 'utf8')) as {
-    project_id?: string;
-    client_email?: string;
-    private_key?: string;
-  };
-  if (serviceAccount.private_key) {
-    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
-  }
-  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
-    throw new Error('秘密鍵の形式が不正です');
-  }
-  if (!admin.apps.length) {
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: serviceAccount.project_id,
-        clientEmail: serviceAccount.client_email,
-        privateKey: serviceAccount.private_key,
-      }),
-    });
-  }
-  const db = admin.firestore();
-  const counted = await db.collection('users').count().get();
-  const total = counted.data().count;
-  assert(total <= 500, `users が ${total} 件あるため全件読みを中止しました`);
-  const snap = await db.collection('users').select('createdAt', 'profile.isPublic', 'profile.onboardingStatus').get();
-  assert(snap.size === total, 'select の件数と count が一致しない');
-  const rows = snap.docs.map((doc) => {
-    const data = doc.data();
-    return {
-      uid: doc.id,
-      createdAtMs: createdAtToMillis(data.createdAt),
-      isPublic: isProfilePublicWithOnboarding(data.profile),
-    };
-  });
-  const planned = planBackfill(rows);
-  const publicCount = planned.length;
-  const privateCount = rows.length - publicCount;
-  const missingCreatedAt = planned.filter((row) => row.createdAtMs == null).length;
-  const sizes = new Map<number, number>();
-  for (const row of planned) sizes.set(row.pageNo, (sizes.get(row.pageNo) ?? 0) + 1);
-  const sizeList = [...sizes.entries()].sort((a, b) => a[0] - b[0]).map((entry) => entry[1]);
-  assert(publicCount === 44, `公開人数が44ではありません: ${publicCount}`);
-  assert(sizeList.join(',') === '20,20,4', `ページ構成が 20,20,4 ではありません: ${sizeList.join(',')}`);
-  assert(new Set(planned.map((row) => row.seq)).size === publicCount, 'ドライランの seq が重複');
-  const firstMissing = planned.findIndex((row) => row.createdAtMs == null);
-  if (missingCreatedAt > 0) {
-    assert(
-      planned.slice(firstMissing).every((row) => row.createdAtMs == null),
-      'createdAt なしが createdAt ありより前に並んだ'
-    );
-  }
-  const pageCount = sizeList.length;
-  const seen = new Set<number>();
-  const queue = pageCount > 0 ? [1] : [];
-  while (queue.length > 0) {
-    const page = queue.shift();
-    if (page == null || seen.has(page) || page > pageCount) continue;
-    seen.add(page);
-    for (const next of crawlPageNumbers(page, pageCount)) {
-      if (!seen.has(next)) queue.push(next);
-    }
-  }
-  const linked = new Set<string>();
-  for (const page of seen) {
-    for (const row of planned.filter((item) => item.pageNo === page)) linked.add(row.uid);
-  }
-  assert(linked.size === publicCount, `到達 ${linked.size} / ${publicCount}`);
-  console.log(
-    `dry-run public=${publicCount} private=${privateCount} pages=${sizeList.join(',')} missingCreatedAt=${missingCreatedAt} reachable=${linked.size} writes=0`
-  );
-  const profileCount = (await db.collection('publicProfiles').count().get()).data().count;
-  console.log(
-    `production-switch ready=false publicProfiles=${profileCount} expectedPublic=${publicCount} writes=0`
-  );
-}
-
 testSync();
 testConcurrencyAndRetry();
 testLock();
@@ -427,5 +336,4 @@ testNumbering();
 testSearch();
 testSwitchAndSharedLimit();
 testBackfillReachability();
-await dryRunExistingUsers();
 console.log('listing integrity: ok');

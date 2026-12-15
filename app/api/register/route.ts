@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import bcrypt from 'bcryptjs';
 import { allowRequest, clientKey } from '@/lib/rateLimit';
@@ -78,10 +79,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return new NextResponse(AUTH_UNAVAILABLE_MESSAGE, { status: 503 });
   }
 
-  const startedAt = Date.now();
+  const acceptedAt = performance.now() + randomInt(1000, 1201);
   const accepted = async () => {
     // Reduce obvious response-time differences between duplicate and new registrations.
-    const wait = 650 - (Date.now() - startedAt);
+    const wait = acceptedAt - performance.now();
     if (wait > 0) await delay(wait);
     const redirectTo = accountKind === 'fan' ? '/mypage' : '/profile/setup';
     return NextResponse.json({ success: true, redirectTo }, { headers: { 'Cache-Control': 'no-store' } });

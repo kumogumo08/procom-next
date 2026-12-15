@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { nextContentStamp } from '@/lib/profileContent';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { resolveSessionUid } from '@/lib/session';
 
 /** リポジトリ内に fetch 呼び出し元なし。/api/user/[uid] へ統合済みなら削除候補 */
@@ -19,8 +18,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
   if (sessionUid !== uid) {
     return NextResponse.json({ error: '権限がありません' }, { status: 403 });
   }
-  const suspended = await rejectIfSuspended(uid);
-  if (suspended) return suspended;
 
   const data = await req.json();
 
@@ -32,7 +29,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
   if (Array.isArray(data.profile.photos)) {
     for (const photo of data.profile.photos) {
       if (
-        !photo.url ||
+        !photo ||
         typeof photo.url !== 'string' ||
         !photo.url.startsWith('https://')
       ) {
@@ -42,23 +39,16 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
   }
 
   try {
-    const userRef = db.collection('users').doc(uid);
-    const existingSnap = await userRef.get();
-    const existingProfile =
-      existingSnap.exists && existingSnap.data()?.profile && typeof existingSnap.data()?.profile === 'object'
-        ? (existingSnap.data()?.profile as Record<string, unknown>)
-        : {};
-    const nextPhotos = data.profile.photos;
-    const stamp = nextContentStamp(existingProfile, { ...existingProfile, photos: nextPhotos });
-    await userRef.set(
-      {
-        profile: {
-          photos: nextPhotos,
-          ...(stamp != null ? { contentUpdatedAtMs: stamp } : {}),
-        },
-      },
-      { merge: true }
-    );
+    const result = await updateActiveUser(uid, (tx, user) => {
+      const profile = user.get('profile');
+      const nextPhotos = data.profile.photos;
+      const stamp = nextContentStamp(profile, { ...profile, photos: nextPhotos });
+      tx.update(user.ref, {
+        'profile.photos': nextPhotos,
+        ...(stamp != null ? { 'profile.contentUpdatedAtMs': stamp } : {}),
+      });
+    });
+    if (result instanceof NextResponse) return result;
     await noteUserListing(uid);
 
     return NextResponse.json({ message: 'Firebaseに保存しました', uid });

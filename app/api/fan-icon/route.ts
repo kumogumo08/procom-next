@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { FAN_ACCOUNT_KIND, readUserAccountKind } from '@/lib/accountKind';
 import { readUserSuspended } from '@/lib/accountSuspension';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
+import { rejectIfSuspended, updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { bucket, db, FieldValue } from '@/lib/firebase-admin';
 import {
   FAN_ICON_FOLDER,
@@ -82,25 +82,16 @@ export const POST = limitImageRequest(FAN_ICON_MAX_BYTES + MULTIPART_OVERHEAD, a
       },
     });
 
-    const userRef = db.collection('users').doc(uid);
-    let previous: unknown = null;
-    try {
-      previous = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(userRef);
-        if (!snap.exists || !fanOnly(snap.data()) || readUserSuspended(snap.data())) {
-          throw new Error('fan-icon-forbidden');
-        }
-        const current = snap.get('fanIconUrl');
-        tx.update(userRef, { fanIconUrl });
-        return current;
-      });
-    } catch (err: unknown) {
-      await discardUpload(bucket.file(objectPath));
-      if (err instanceof Error && err.message === 'fan-icon-forbidden') {
+    const previous = await updateActiveUser(uid, (tx, user) => {
+      if (!fanOnly(user.data())) {
         return NextResponse.json({ error: 'ファン会員だけアイコンを変更できます' }, { status: 403, headers: PRIVATE });
       }
-      objectPath = '';
-      throw err;
+      tx.update(user.ref, { fanIconUrl });
+      return user.get('fanIconUrl') as unknown;
+    });
+    if (previous instanceof NextResponse) {
+      await discardUpload(bucket.file(objectPath));
+      return previous;
     }
 
     await removeOwnedIcon(uid, previous, objectPath);
@@ -121,22 +112,17 @@ export async function DELETE(req: NextRequest) {
   if (uid instanceof NextResponse) return uid;
 
   try {
-    const userRef = db.collection('users').doc(uid);
-    const previous = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (!snap.exists || !fanOnly(snap.data()) || readUserSuspended(snap.data())) {
-        throw new Error('fan-icon-forbidden');
+    const previous = await updateActiveUser(uid, (tx, user) => {
+      if (!fanOnly(user.data())) {
+        return NextResponse.json({ error: 'ファン会員だけアイコンを変更できます' }, { status: 403, headers: PRIVATE });
       }
-      const current = snap.get('fanIconUrl');
-      tx.update(userRef, { fanIconUrl: FieldValue.delete() });
-      return current;
+      tx.update(user.ref, { fanIconUrl: FieldValue.delete() });
+      return user.get('fanIconUrl') as unknown;
     });
+    if (previous instanceof NextResponse) return previous;
     await removeOwnedIcon(uid, previous, null);
     return NextResponse.json({ fanIconUrl: null }, { headers: PRIVATE });
   } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'fan-icon-forbidden') {
-      return NextResponse.json({ error: 'ファン会員だけアイコンを変更できます' }, { status: 403, headers: PRIVATE });
-    }
     console.error('fan icon delete failed:', err instanceof Error ? err.name : 'error');
     return NextResponse.json({ error: '画像を削除できませんでした' }, { status: 500, headers: PRIVATE });
   }

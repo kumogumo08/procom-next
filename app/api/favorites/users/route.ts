@@ -1,6 +1,6 @@
 import { db } from '@/lib/firebase';
 import { readUserSuspended } from '@/lib/accountSuspension';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
+import { rejectIfSuspended, updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
@@ -82,9 +82,6 @@ export async function DELETE(req: NextRequest) {
   if (!uid) {
     return NextResponse.json({ error: 'ログインが必要です' }, { status: 401 });
   }
-  const suspended = await rejectIfSuspended(uid);
-  if (suspended) return suspended;
-
   const { targetUid } = await req.json();
 
   if (!targetUid) {
@@ -92,12 +89,10 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const userRef = db.collection('users').doc(uid);
-
-    // Firestoreの配列から削除
-    await userRef.update({
-      favorites: admin.firestore.FieldValue.arrayRemove(targetUid),
+    const result = await updateActiveUser(uid, (tx, user) => {
+      tx.update(user.ref, { favorites: admin.firestore.FieldValue.arrayRemove(targetUid) });
     });
+    if (result instanceof NextResponse) return result;
 
     return NextResponse.json({ message: '削除成功' });
   } catch (err) {

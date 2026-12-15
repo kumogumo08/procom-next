@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 // app/api/photos/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { bucket, db } from '@/lib/firebase-admin';
@@ -6,7 +7,7 @@ import { invalidateListingAfterPhotoChange } from '@/lib/listing/listingCache';
 import { listingPhotoChanged } from '@/lib/ownedPhotoPath';
 import { missingNewOwnedPhoto, retainReplacedPhotos } from '@/lib/photoGc';
 import { nextContentStamp } from '@/lib/profileContent';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { resolveSessionUid } from '@/lib/session';
 
 /** レガシー互換。呼び出し元が無い場合は削除可（PhotoSlider 等は /api/uploadPhotos + /api/user/[uid] を使用） */
@@ -28,8 +29,6 @@ export async function POST(req: NextRequest) {
     if (sessionUid !== uid) {
       return NextResponse.json({ error: '権限がありません' }, { status: 403 });
     }
-    const suspended = await rejectIfSuspended(uid);
-    if (suspended) return suspended;
 
     for (const p of photos) {
       if (!p || typeof p !== 'object') {
@@ -47,31 +46,29 @@ export async function POST(req: NextRequest) {
 
     const userRef = db.collection('users').doc(uid);
     const existingSnap = await userRef.get();
-    const existingProfile =
-      existingSnap.exists && existingSnap.data()?.profile && typeof existingSnap.data()?.profile === 'object'
-        ? (existingSnap.data()?.profile as Record<string, unknown>)
-        : {};
     const nextPhotos = photos.map((p: { url: string; position?: number }) => ({
       url: p.url,
       ...(typeof p.position === 'number' && !Number.isNaN(p.position)
         ? { position: Math.min(100, Math.max(0, p.position)) }
         : {}),
     }));
-    const beforePhotos = existingProfile.photos;
+    const beforePhotos = existingSnap.get('profile.photos');
     const missingPhoto = await missingNewOwnedPhoto(uid, bucket.name, beforePhotos, nextPhotos);
     if (missingPhoto) {
       return NextResponse.json({ error: missingPhoto }, { status: 400 });
     }
-    const stamp = nextContentStamp(existingProfile, { ...existingProfile, photos: nextPhotos });
-    await userRef.set(
-      {
-        profile: {
-          photos: nextPhotos,
-          ...(stamp != null ? { contentUpdatedAtMs: stamp } : {}),
-        },
-      },
-      { merge: true }
-    );
+    const result = await updateActiveUser(uid, (tx, user) => {
+      if (!isDeepStrictEqual(user.get('profile.photos'), beforePhotos)) {
+        return NextResponse.json({ error: '写真が更新されました。再読み込みしてお試しください。' }, { status: 409 });
+      }
+      const profile = user.get('profile');
+      const stamp = nextContentStamp(profile, { ...profile, photos: nextPhotos });
+      tx.update(user.ref, {
+        'profile.photos': nextPhotos,
+        ...(stamp != null ? { 'profile.contentUpdatedAtMs': stamp } : {}),
+      });
+    });
+    if (result instanceof NextResponse) return result;
     const listed = await noteUserListing(uid);
     if (listed && listingPhotoChanged(beforePhotos, nextPhotos)) {
       invalidateListingAfterPhotoChange();

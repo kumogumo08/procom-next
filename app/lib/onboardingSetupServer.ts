@@ -1,8 +1,9 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { bucket, db } from '@/lib/firebase';
 import { discardUpload, readBase64Image, validateImage } from '@/lib/imageUpload';
 import { reserveImageUploads } from '@/lib/imageUploadRate';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { FAN_ACCOUNT_KIND, publicNameTakenByOther } from '@/lib/accountKind';
 import { readOnboardingGate } from '@/lib/onboarding';
@@ -99,10 +100,8 @@ export async function storeSetupImage(uid: string, dataUrl: unknown): Promise<{ 
 }
 
 export async function commitSetup(uid: string, planFrom: (profile: unknown) => SetupPlan): Promise<void> {
-  const ref = db.collection('users').doc(uid);
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const profile = snap.exists ? snap.get('profile') : undefined;
+  const result = await updateActiveUser(uid, async (tx, snap) => {
+    const profile = snap.get('profile');
     const plan = planFrom(profile);
     if (!plan.ok) failPlan(plan);
     const update: Record<string, unknown> = {};
@@ -124,8 +123,12 @@ export async function commitSetup(uid: string, planFrom: (profile: unknown) => S
       update.accountKind = 'creator';
     }
     if (Object.keys(update).length === 0) return;
-    tx.update(ref, update);
+    tx.update(snap.ref, update);
   });
+  if (result instanceof NextResponse) {
+    const body = await result.json();
+    throw new SetupHttpError(result.status, body.error);
+  }
 }
 
 export async function saveSetupDraft(

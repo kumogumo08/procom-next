@@ -329,6 +329,46 @@ async function main(): Promise<number> {
         return 1;
       }
 
+      const { NextRequest } = await import('next/server');
+      const { POST: saveLegacyUser } = await import('../../app/api/users/[uid]/route');
+      const { POST: saveLegacyPhotos } = await import('../../app/api/photos/route');
+      for (const legacyRoute of ['users', 'photos'] as const) {
+        const actor = await seed('legacy-race-' + legacyRoute);
+        const jar: CookieJar = new Map();
+        const signed = await sessionLogin(await signIn(actor.email, PASSWORD), jar);
+        if (signed.status !== 200) throw new Error('Legacy race test login failed');
+        const user = db.collection('users').doc(actor.uid);
+        const marker = db.collection('accountDeletions').doc(actor.uid);
+        const photos = [{ url: 'https://example.com/photo.jpg', position: 50 }];
+        const save = (uid: string, beforeBody?: () => Promise<unknown>) => {
+          const req = new NextRequest(ORIGIN + (legacyRoute === 'users' ? '/api/users/' + uid : '/api/photos'), {
+            method: 'POST', headers: { cookie: cookieHeader(jar) },
+          });
+          req.json = async () => {
+            await beforeBody?.();
+            return legacyRoute === 'users' ? { profile: { photos } } : { uid, photos };
+          };
+          return legacyRoute === 'users' ? saveLegacyUser(req, { params: Promise.resolve({ uid }) }) : saveLegacyPhotos(req);
+        };
+        const allowed = await save(actor.uid);
+        const persisted = (await user.get()).get('profile.photos');
+        const crossed = await save('another-user');
+        const suspended = await save(actor.uid, () => user.update({ 'moderation.suspended': true }));
+        await user.update({ 'moderation.suspended': false });
+        const withdrawing = await save(actor.uid, () => marker.set({ status: 'in_progress' }));
+        await marker.delete();
+        const pending = await save(actor.uid, () => user.update({ deletionPending: true }));
+        await user.update({ deletionPending: false });
+        const deleted = await save(actor.uid, () => user.delete());
+        const missing = !(await user.get()).exists;
+        row('/api/' + legacyRoute + ' legacy writes and account-state races',
+          allowed.status === 200 && persisted?.[0]?.url === photos[0].url &&
+          crossed.status === 403 && suspended.status === 403 && withdrawing.status === 404 &&
+          pending.status === 404 && deleted.status === 404 && missing,
+          [allowed, crossed, suspended, withdrawing, pending, deleted].map((response) => response.status).join('/') +
+            ' missing=' + missing);
+      }
+
       const legacyEmail = `legacy-${suffix}@demo.local`;
       const legacy = await admin.auth().createUser({ email: legacyEmail, password: PASSWORD, displayName: 'Legacy' });
       created.push(legacy.uid);

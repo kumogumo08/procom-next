@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { FAN_ACCOUNT_KIND, readUserAccountKind } from '@/lib/accountKind';
-import { readUserSuspended } from '@/lib/accountSuspension';
-import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
-import { db } from '@/lib/firebase-admin';
+import { updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { FAN_ACTIVITY_PUBLIC_FIELD, parseFanActivityVisibility } from '@/lib/fanActivityVisibility';
 import { resolveVerifiedSession } from '@/lib/session';
 
@@ -18,8 +16,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: '未ログインです' }, { status: 401, headers: PRIVATE });
   }
   const uid = session.uid;
-  const suspended = await rejectIfSuspended(uid);
-  if (suspended) return suspended;
 
   const parsed = parseFanActivityVisibility(await req.json().catch(() => null));
   if (!parsed.ok) {
@@ -27,22 +23,15 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const userRef = db.collection('users').doc(uid);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (!snap.exists || snap.get('deletionPending') === true) {
-        throw new Error('fan-activity-missing');
-      }
-      if (readUserSuspended(snap.data()) || readUserAccountKind(snap.data()) === FAN_ACCOUNT_KIND) {
+    const result = await updateActiveUser(uid, (tx, user) => {
+      if (readUserAccountKind(user.data()) === FAN_ACCOUNT_KIND) {
         throw new Error('fan-activity-forbidden');
       }
-      tx.update(userRef, { [FAN_ACTIVITY_PUBLIC_FIELD]: parsed.value });
+      tx.update(user.ref, { [FAN_ACTIVITY_PUBLIC_FIELD]: parsed.value });
     });
+    if (result instanceof NextResponse) return result;
     return NextResponse.json({ fanActivityPublic: parsed.value }, { headers: PRIVATE });
   } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'fan-activity-missing') {
-      return NextResponse.json({ error: 'ユーザーが存在しません' }, { status: 404, headers: PRIVATE });
-    }
     if (err instanceof Error && err.message === 'fan-activity-forbidden') {
       return NextResponse.json({ error: 'クリエイターだけ公開設定を変更できます' }, { status: 403, headers: PRIVATE });
     }

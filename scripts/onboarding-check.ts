@@ -293,7 +293,10 @@ assert(registerRoute.includes('fanName'), 'ファン表示名は公開名と分�
 assert(registerRoute.includes('.create('), '新規文書は上書きせず作成する');
 assert(loginClient.includes('safeLoginRedirect'), '再ログインはサーバーの遷移先を使う');
 assert(setupServer.includes('.exists('), '画像の実在を確認する');
-assert(setupServer.includes('runTransaction'), '状態変更はトランザクションで行う');
+assert(
+  /await updateActiveUser\(uid, async \(tx, snap\) => [\s\S]*?tx\.update\(snap\.ref, update\)/.test(setupServer),
+  '状態変更は共通ガードのトランザクションで行う'
+);
 assert(!setupServer.includes('noteUserListing'), '初期設定の保存から一覧同期を呼ばない');
 assert(!setupServer.includes('uploadPhotos'), '既存画像を先に消すアップロードは使わない');
 assert(!setupServer.includes("onboardingStatus'] = 'required'"), 'requiredを書き込まない');

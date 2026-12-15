@@ -118,16 +118,19 @@ function read(rel: string): string {
 }
 
 const guarded = [
-  'app/api/photos/route.ts',
   'app/api/uploadPhotos/route.ts',
   'app/api/deletePhotos/route.ts',
   'app/api/upload-banner/route.ts',
-  'app/api/users/[uid]/route.ts',
   'app/api/favorites/users/route.ts',
   'app/account/update/route.ts',
 ];
 for (const rel of guarded) {
   assert(read(rel).includes('rejectIfSuspended'), `4-6. ${rel} は停止を拒否する`);
+}
+for (const rel of ['app/api/photos/route.ts', 'app/api/users/[uid]/route.ts', 'app/api/favorites/users/route.ts',
+  'app/account/update/route.ts', 'app/lib/onboardingSetupServer.ts', 'app/api/fan-icon/route.ts',
+  'app/api/fan-activity-visibility/route.ts']) {
+  assert(read(rel).includes('updateActiveUser'), rel + ': use shared transaction guard');
 }
 const favoriteTargetRoute = read('app/api/favorites/[target]/route.ts');
 const suspensionGuard = read('app/lib/accountSuspensionGuard.ts');

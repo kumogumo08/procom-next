@@ -19,7 +19,7 @@ import {
   listingPhotoChanged,
   ownedReplacementPhotoPath,
 } from '../../app/lib/ownedPhotoPath';
-import { EMULATOR, applyIsolatedEnv } from './isolate';
+import { EMULATOR, applyIsolatedEnv, browserRequestHeaders } from './isolate';
 
 applyIsolatedEnv();
 
@@ -82,7 +82,7 @@ async function request(
   jar: CookieJar,
   init: RequestInit = {}
 ): Promise<{ status: number; text: string }> {
-  const headers = new Headers(init.headers);
+  const headers = browserRequestHeaders(ORIGIN, init);
   const cookie = cookieHeader(jar);
   if (cookie) headers.set('cookie', cookie);
   const res = await fetch(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' });

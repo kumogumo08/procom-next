@@ -114,7 +114,7 @@ export default function TopLandingHero() {
                       >
                         設定
                       </Link>
-                      <form action="/api/logout" method="GET" className={styles.topNavDropdownForm}>
+                      <form action="/api/logout" method="POST" className={styles.topNavDropdownForm}>
                         <button type="submit" className={styles.topNavDropdownItem}>
                           ログアウト
                         </button>
@@ -236,7 +236,7 @@ export default function TopLandingHero() {
                 <Link href="/account" className={styles.menuLink}>
                   設定
                 </Link>
-                <form action="/api/logout" method="GET">
+                <form action="/api/logout" method="POST">
                   <button type="submit" className={styles.menuLink}>
                     ログアウト
                   </button>

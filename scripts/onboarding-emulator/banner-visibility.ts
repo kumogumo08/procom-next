@@ -68,7 +68,7 @@ try {
     if (showBanners !== undefined) {
       const saved = await fetch(`${origin}/api/banner-links`, {
         method: 'POST',
-        headers: { cookie: ownerCookie, 'Content-Type': 'application/json' },
+        headers: { cookie: ownerCookie, 'Content-Type': 'application/json', origin },
         body: JSON.stringify({ bannerLinks: [banner], showBanners }),
       });
       assert.equal(saved.status, 200);

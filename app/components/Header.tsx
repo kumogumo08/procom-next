@@ -69,7 +69,7 @@ export default function Header() {
                   </Link>
                 </>
               )}
-              <form action="/api/logout" method="GET">
+              <form action="/api/logout" method="POST">
                 <button type="submit" className="mypage-btn">
                   ログアウト
                 </button>
@@ -180,7 +180,7 @@ export default function Header() {
                 <Link href="/account" className={styles.menuLink}>
                   設定
                 </Link>
-                <form action="/api/logout" method="GET">
+                <form action="/api/logout" method="POST">
                   <button type="submit" className={styles.menuLink}>
                     ログアウト
                   </button>

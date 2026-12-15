@@ -61,3 +61,13 @@ export function applyIsolatedEnv(target: NodeJS.ProcessEnv = process.env): void 
     target[key] = value;
   }
 }
+
+/** Node の fetch に、通常の同一オリジンのブラウザ送信を再現する。 */
+export function browserRequestHeaders(origin: string, init: RequestInit): Headers {
+  const headers = new Headers(init.headers);
+  if (init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method) &&
+      !headers.has('origin') && !headers.has('referer')) {
+    headers.set('origin', origin);
+  }
+  return headers;
+}

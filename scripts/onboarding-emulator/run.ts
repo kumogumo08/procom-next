@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EMULATOR, applyIsolatedEnv } from './isolate';
+import { EMULATOR, applyIsolatedEnv, browserRequestHeaders } from './isolate';
 
 const ORIGIN = `http://127.0.0.1:${EMULATOR.nextPort}`;
 const PASSWORD = 'Testpass1';
@@ -112,7 +112,7 @@ async function request(
   jar: CookieJar,
   init: RequestInit = {}
 ): Promise<{ status: number; text: string; location: string; elapsedMs: number }> {
-  const headers = new Headers(init.headers);
+  const headers = browserRequestHeaders(ORIGIN, init);
   const cookie = cookieHeader(jar);
   if (cookie) headers.set('cookie', cookie);
   const startedAt = performance.now();
@@ -385,7 +385,30 @@ async function main(): Promise<number> {
       `user=${hiddenApi.status} banner=${hiddenBanner.status}`
     );
 
-    const loggedOut = await request('/api/logout', mainJar);
+    const getLogout = await request('/api/logout', mainJar);
+    const invalidLogout = await request('/api/logout', mainJar, {
+      method: 'POST', headers: { origin: 'https://outside.invalid', referer: `${ORIGIN}/profile/setup` },
+    });
+    const noOriginLogout = await fetch(`${ORIGIN}/api/logout`, {
+      method: 'POST', headers: { cookie: cookieHeader(mainJar) }, redirect: 'manual',
+    });
+    const crossSave = await request('/api/profile/setup', mainJar, {
+      method: 'POST',
+      headers: { origin: 'https://outside.invalid', 'content-type': 'application/json' },
+      body: JSON.stringify({ uid: mainUser.uid, name: 'BlockedWrite' }),
+    });
+    const stillLoggedIn = mainJar.has('procom_session') &&
+      (await request('/api/session', mainJar)).text.includes('"loggedIn":true');
+    row('CSRF拒否とGETログアウトの非変更',
+      getLogout.status === 405 && invalidLogout.status === 403 && noOriginLogout.status === 403 &&
+      noOriginLogout.headers.getSetCookie().length === 0 && crossSave.status === 403 && stillLoggedIn &&
+      (await db.collection('users').doc(mainUser.uid).get()).get('profile.name') === mainName ? 'pass' : 'fail',
+      `HTTP ${getLogout.status}/${invalidLogout.status}/${noOriginLogout.status}/${crossSave.status}`);
+
+    const loggedOut = await request('/api/logout', mainJar, {
+      method: 'POST', headers: { referer: `${ORIGIN}/profile/setup` },
+    });
+    const cookieCleared = !mainJar.has('procom_session');
     const afterLogout = await request('/profile/setup', mainJar);
     const again = await sessionLogin(await signIn(mainEmail, PASSWORD), mainJar);
     const againJson = again.status === 200 ? (JSON.parse(again.text) as { redirectTo?: string }) : {};
@@ -393,8 +416,8 @@ async function main(): Promise<number> {
     const resumed = profileOf((await db.collection('users').doc(mainUser.uid).get()).data());
     row(
       '8. ログアウトと再ログイン',
-      loggedOut.status >= 300 &&
-        loggedOut.status < 400 &&
+      loggedOut.status === 303 &&
+        loggedOut.location === '/top' && cookieCleared &&
         afterLogout.status >= 300 &&
         afterLogout.location.includes('/login') &&
         again.status === 200
@@ -402,6 +425,52 @@ async function main(): Promise<number> {
         : 'fail',
       `logout=${loggedOut.status} login=${again.status}`
     );
+
+    const reset = await fetch(`${ORIGIN}/reset`, { redirect: 'manual' });
+    const policy = reset.headers.get('content-security-policy-report-only') ?? '';
+    const services = await Promise.all(['/api/stripe/webhook', '/api/internal/listing-sync'].map((path) =>
+      fetch(`${ORIGIN}${path}`, { method: 'POST', redirect: 'manual' })
+    ));
+    row('リセットの表示と既存サービス認証',
+      reset.status === 200 && reset.headers.get('x-frame-options') === 'SAMEORIGIN' &&
+      reset.headers.get('x-content-type-options') === 'nosniff' &&
+      reset.headers.get('referrer-policy') === 'strict-origin-when-cross-origin' &&
+      reset.headers.get('permissions-policy')?.includes('camera=()') &&
+      policy.includes('https://www.tiktok.com') && policy.includes('https://platform.twitter.com') &&
+      !reset.headers.has('content-security-policy') && !reset.headers.has('x-powered-by') &&
+      services[0].status === 503 && services[1].status === 401 ? 'pass' : 'fail',
+      `reset=${reset.status} webhook=${services[0].status} job=${services[1].status}`);
+
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch();
+    try {
+      const embedUrls = [
+        'https://www.youtube.com/embed/csrf-check',
+        'https://www.tiktok.com/player/v1/csrf-check',
+        'https://platform.twitter.com/embed/csrf-check',
+        'https://demo-procom-local.firebaseapp.com/__/auth/iframe',
+        'https://js.stripe.com/csrf-check',
+      ];
+      const page = await browser.newPage();
+      await page.route('**/*', (route) => {
+        const url = route.request().url();
+        if (url.startsWith(ORIGIN + '/')) return route.continue();
+        if (embedUrls.includes(url)) return route.fulfill({ contentType: 'text/html', body: '<p>embed mock</p>' });
+        return route.abort();
+      });
+      await page.goto(`${ORIGIN}/reset`);
+      await page.evaluate((urls) => {
+        for (const url of urls) {
+          const frame = document.createElement('iframe');
+          frame.src = url;
+          document.body.append(frame);
+        }
+      }, embedUrls);
+      await Promise.all(embedUrls.map((url) => page.frameLocator(`iframe[src="${url}"]`).getByText('embed mock').waitFor()));
+      row('Report-Onlyで外部フレームの表示を維持', 'pass', 'Chromium / mocked providers');
+    } finally {
+      await browser.close();
+    }
     row(
       '9. 保存内容から再開',
       againJson.redirectTo === '/profile/setup' &&

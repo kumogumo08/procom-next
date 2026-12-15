@@ -137,7 +137,7 @@ export default function UserPageNavHeader() {
                   >
                     アカウント設定
                   </Link>
-                  <form action="/api/logout" method="GET" className={styles.dropdownItemForm}>
+                  <form action="/api/logout" method="POST" className={styles.dropdownItemForm}>
                     <button type="submit" className={styles.dropdownItem}>
                       ログアウト
                     </button>

@@ -1,10 +1,13 @@
 export function setupLogoutAndDeleteHandlers() {
   // 🔓 ログアウト処理
   document.addEventListener('submit', (e) => {
-    if (e.target.action.endsWith('/logout')) {
+    if (e.target.action.endsWith('/api/logout')) {
       e.preventDefault();
-      fetch('/logout', { method: 'GET', credentials: 'include' })
-        .then(() => window.location.href = '/')
+      fetch('/api/logout', { method: 'POST', credentials: 'include' })
+        .then((response) => {
+          if (!response.ok) throw new Error('Logout failed');
+          window.location.href = '/top';
+        })
         .catch(err => {
           console.error('ログアウト失敗:', err);
           alert('ログアウトに失敗しました');

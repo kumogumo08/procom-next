@@ -54,7 +54,7 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
       }
       const response = await fetch('/api/account/delete', { method: 'DELETE', headers });
       if (response.ok) {
-        await fetch('/api/logout').catch(() => undefined);
+        await fetch('/api/logout', { method: 'POST' }).catch(() => undefined);
         if (successMessage) alert(successMessage);
         router.push('/deleted');
         return;

@@ -41,6 +41,18 @@ Renderの公開入口ではCloudflareが付与する `CF-Connecting-IP` を使�
 
 Google Cloud Consoleで対象プロジェクトの **Firestore → Databases → 対象データベース → Time-to-live → Create Policy** を開き、コレクショングループに `rateLimits`、Timestampフィールドに `expiresAt`、オフセットに0を指定する。アプリは時刻窓を文書IDで分けるため、非同期のTTL削除を待たずに枠を切り替える。旧数値フィールドは次の許可書き込みでTimestampに置き換わる。更新されない旧文書はTTLの対象外なので、必要なら別途調査・整理する。TTL削除にはFirestoreの削除料金がかかる。設定変更は運用者が行う。 [Firestore TTLの公式手順と料金](https://firebase.google.com/docs/firestore/ttl)
 
-有効期限は分・時間・日本時間の日次枠の終了時刻。将来の旧データ移行は、まず対象プロジェクトと `rateLimits` のみを指定して、有限かつ妥当なUNIXミリ秒の数値だけをドライランで集計する。移行承認後、少量ずつ文書の更新時刻を条件にして `expiresAt` だけを同じ時刻のTimestampへ変換する。同時に更新された文書は再読込し、Timestampならスキップする。期限切れの移行対象を先に見積もり、TTLによる削除件数・費用を確認する。TTL有効化・移行・削除はまだ行わない。
+有効期限は分・時間・日本時間の日次枠の終了時刻。将来の旧データ移行は、まず対象プロジェクトと `rateLimits` のみを指定して、有限かつ妥当なUNIXミリ秒の数値だけをドライランで集計する。移行承認後、少量ずつ文書の更新時刻を条件にして `expiresAt` だけを同じ時刻のTimestampへ変換する。同時に更新された文書は再読込し、Timestampならスキップする。期限切れの移行対象を先に見積もり、TTLによる削除件数・費用を確認する。
+
+運用者報告により、本番の `rateLimits.expiresAt` TTLポリシーはサービス提供状態。旧数値型データの移行は保留。
 
 掲載整合性の補助検査は設定ファイルから本番用の鍵を読み込み、固定件数の確認を行う構成だった。接続処理を削除し、既存の固定データでの検査に限定した。認証障害テストは、有効なCookieの発行後に退会フラグを設定し、通常時の403と認証基盤障害時の503を区別する。
+
+## CSRFとセキュリティヘッダー
+
+ブラウザからの変更系リクエストは、認証や本文処理に入る前に共通ミドルウェアで検証する。許可したOriginと完全一致した場合に通す。Originが欠落した場合のみ、同じ許可リストでHTTP(S) Refererを確認する。両方欠落、明示的な `Origin: null`、外部Origin、`Sec-Fetch-Site: cross-site` は403。Stripe Checkout・Portalと管理系の既存チェックも維持する。Stripe Webhookと指定の定期ジョブPOSTは署名・Bearer認証を維持する。ログアウトはPOSTでセッションを破棄し、303で `/top` に遷移する。
+
+公開前の通常HEAD確認では、公開ホストのTOPとRESETから既存の対象6ヘッダーは返っていなかった。Next.jsで `nosniff`、`SAMEORIGIN`、`strict-origin-when-cross-origin` を設定し、Permissions-Policyはカメラ・マイク・位置情報を制限する。HSTSは本番モードの既知の公開ホストに1年間設定し、サブドメインへの一括適用やプリロードは行わない。
+
+CSPはReport-Onlyで開始する。YouTube・TikTok・X・Firebase Auth・Stripeの候補ホストを明示し、外部画像と動画関連機能を維持する。違反収集先は設けず、強制化の前に実サービスでブラウザのコンソールを確認する。 `/reset` のGETとRenderの既存の認証ページ除外を維持する。 [CSP Report-Onlyの仕様](https://www.w3.org/TR/CSP3/#cspro-header)
+
+既存の分析コードはページのクエリを含むパスを組み立てる。再設定URLのクエリが分析サービスに送られるかは未検証。Referrer-Policyの確認とは別の残課題とする。

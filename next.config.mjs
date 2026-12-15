@@ -10,9 +10,44 @@ if (process.env.PROCOM_DEVELOPMENT === '1' && /^procom-dev(?:-[a-z0-9][a-z0-9-]*
   storageBuckets.push(`${developmentProject}.firebasestorage.app`);
 }
 
+// Keep external embeds and authentication working while evaluating stricter directives.
+const reportOnlyCsp = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+  "script-src 'self' 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
+  "style-src 'self' 'unsafe-inline' https:",
+  "img-src 'self' https: data: blob:",
+  "font-src 'self' https: data:",
+  "connect-src 'self' https: wss:",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://platform.twitter.com https://syndication.twitter.com https://platform.x.com https://www.instagram.com https://*.firebaseapp.com https://js.stripe.com https://hooks.stripe.com https://*.thebase.in https://*.base.shop",
+].join('; ');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   trailingSlash: false,
+  poweredByHeader: false,
+  async headers() {
+    const rules = [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        { key: 'Content-Security-Policy-Report-Only', value: reportOnlyCsp },
+      ],
+    }];
+    if (process.env.NODE_ENV === 'production') {
+      rules.push({
+        source: '/:path*',
+        has: [{ type: 'host', value: '(?:(?:www\\.)?procom\\.jp|procom-next\\.onrender\\.com)' }],
+        headers: [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }],
+      });
+    }
+    return rules;
+  },
   // 通常の next dev と Emulator 用の 3100 が同じ .next を書くと、ページモジュールが消えて 404 になる。
   distDir: process.env.PROCOM_EMULATOR === '1' ? '.next-emulator' : '.next',
   output: 'standalone',

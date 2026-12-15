@@ -8,7 +8,7 @@ import net from 'node:net';
 import { join } from 'node:path';
 import { emptyListingState, enqueueListing, LISTING_PAGE_SIZE, stepListing } from '../../app/lib/listing/engine';
 import { PUBLIC_USERS_PAGE_SIZE } from '../../app/lib/publicUserDirectory';
-import { EMULATOR, applyIsolatedEnv } from './isolate';
+import { EMULATOR, applyIsolatedEnv, browserRequestHeaders } from './isolate';
 
 applyIsolatedEnv();
 
@@ -83,7 +83,7 @@ async function request(
   jar: CookieJar,
   init: RequestInit = {}
 ): Promise<{ status: number; text: string; cacheControl: string }> {
-  const headers = new Headers(init.headers);
+  const headers = browserRequestHeaders(ORIGIN, init);
   const cookie = cookieHeader(jar);
   if (cookie) headers.set('cookie', cookie);
   const res = await fetch(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' });

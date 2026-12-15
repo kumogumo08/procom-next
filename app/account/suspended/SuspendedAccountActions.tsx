@@ -10,7 +10,7 @@ export default function SuspendedAccountActions() {
         buttonLabel="アカウントを削除する"
         confirmation="本当にアカウントを削除しますか？この操作は元に戻せません。"
       />
-      <form action="/api/logout" method="GET">
+      <form action="/api/logout" method="POST">
         <button
           type="submit"
           className="inline-flex min-h-11 w-full items-center justify-center rounded border border-neutral-300 bg-white px-4 text-sm"

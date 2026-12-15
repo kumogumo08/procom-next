@@ -134,6 +134,10 @@ export default function OshiButton({ uid }: { uid: string }) {
         alert(LIMIT_MESSAGE);
         return;
       }
+      if (data.reason === 'ip_limit') {
+        alert('この回線の本日の匿名の推し上限に達しました。ログインするか、明日もう一度お試しください。');
+        return;
+      }
       if (res.status === 403) {
         setTodayCount(null);
         setTodayError(403);

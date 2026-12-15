@@ -21,14 +21,6 @@ export function authCleanupDecision(input: {
 }
 
 /**
- * 再登録では文書を作らない。
- * 文書があるアカウントは拒否する。Auth だけでは新規にしない。
- */
-export function repeatRegistrationAction(documentExists: boolean): 'reject-existing' | 'reject-auth-only' {
-  return documentExists ? 'reject-existing' : 'reject-auth-only';
-}
-
-/**
  * ログイン時の再開。Firebase Auth の ID トークンで本人確認できたあとだけ使う。
  * 文書がある場合は何も作らない。pending 以外の Auth ユーザーも新規にしない。
  */

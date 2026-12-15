@@ -55,6 +55,9 @@ export async function POST(
           issueVisitorId
         );
       }
+      if (result.reason === 'ip_limit') {
+        return oshiJson({ success: false, reason: result.reason }, 429, issueVisitorId);
+      }
       return oshiJson({ success: false, error: 'not_found' }, 404, issueVisitorId);
     }
     return oshiJson(

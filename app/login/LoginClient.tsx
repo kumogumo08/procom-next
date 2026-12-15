@@ -102,15 +102,10 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
           router.push(result.redirectTo);
         } catch {
           setMode('login');
-          setLoginError({ title: '登録が完了しました', detail: 'ログインして続きを行ってください。' });
+          setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時のメールアドレスとパスワードでログインしてください。' });
         }
       } else {
         const msg = await res.text();
-        if (res.status === 409 && msg.includes('ログイン')) {
-          setMode('login');
-          setLoginError({ title: 'ログインして続きを行ってください', detail: msg });
-          return;
-        }
         alert('登録失敗: ' + msg);
       }
     } catch {

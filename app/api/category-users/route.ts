@@ -25,7 +25,7 @@ function toRow(card: { uid: string; name: string; title: string; photoUrl: strin
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await allowDistributed(`category:${clientKey(req.headers.get('x-forwarded-for'))}`, 60, 60_000))) {
+  if (!(await allowDistributed(`category:${clientKey(req.headers)}`, 60, 60_000))) {
     return NextResponse.json(
       { error: 'リクエストが多すぎます。しばらく待ってから再度お試しください。' },
       { status: 429, headers: { ...PRIVATE, 'Retry-After': '60' } }

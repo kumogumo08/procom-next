@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ uid: s
   if (sessionUid instanceof NextResponse) return sessionUid;
   if (!sessionUid || sessionUid !== uid) return jsonError('権限がありません', 403);
 
-  const ip = clientKey(req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip'));
+  const ip = clientKey(req.headers);
   if (!allowRequest(`base-product:${uid}`, UID_LIMIT, WINDOW_MS)) {
     return jsonError('確認の回数が多いため、しばらく待ってから再度お試しください', 429);
   }

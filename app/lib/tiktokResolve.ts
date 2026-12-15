@@ -110,7 +110,7 @@ export function parseTikTokUrl(raw: string): URL {
   return url;
 }
 
-function isVideoUrl(url: URL): boolean {
+export function isTikTokVideoUrl(url: URL): boolean {
   return /\/video\/\d+/.test(url.pathname);
 }
 
@@ -135,7 +135,7 @@ export async function resolveTikTokVideoUrl(raw: unknown, fetchImpl: TikTokFetch
   if (typeof raw !== 'string') throw new TikTokResolveError(400);
   let current = parseTikTokUrl(raw.trim());
   for (let followed = 0; ; followed += 1) {
-    if (isVideoUrl(current)) return current.href;
+    if (isTikTokVideoUrl(current)) return current.href;
     if (followed >= MAX_REDIRECTS) throw new TikTokResolveError(400);
     let response: { headers: { get(name: string): string | null } };
     try {

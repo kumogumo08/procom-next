@@ -635,15 +635,15 @@ async function main(): Promise<number> {
       '19. 登録失敗と復旧',
       staleKept &&
         resumeKept &&
-        pendingRetry.status === 409 &&
-        pendingRetry.text.includes('ログイン') &&
+        pendingRetry.status === 200 &&
+        pendingRetry.text === registered.text &&
         pendingStill.uid === pendingAuth.uid &&
         !pendingDoc.exists &&
-        bareRetry.status === 409 &&
+        bareRetry.status === 200 && bareRetry.text === registered.text &&
         bareStill &&
         !bareDoc.exists &&
         raceCodes[0] === 200 &&
-        raceCodes[1] === 409 &&
+        raceCodes[1] === 200 && raced.every((item) => item.text === registered.text) &&
         raceDoc.exists &&
         loginRaced.every((item) => item.status === 200) &&
         loginRaceDoc.exists &&
@@ -685,6 +685,64 @@ async function main(): Promise<number> {
         : 'fail',
       `setup=${crossSetup.status} profile=${crossProfile.status} read=${crossRead.status}`
     );
+
+    const { clientKey } = await import('../../app/lib/rateLimit');
+    const trusted = new Headers({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.2' });
+    const forged = new Headers({ 'x-forwarded-for': '198.51.100.9, 203.0.113.7', 'x-real-ip': '192.0.2.3' });
+    row('送信元ヘッダーの信頼境界',
+      clientKey(trusted, true) === '203.0.113.7' && clientKey(forged, true) === 'unknown' &&
+      clientKey(trusted, false) === 'unknown' &&
+      clientKey(new Headers({ 'cf-connecting-ip': '2001:db8:0:1::3' }), true) === '2001:db8:0:1::/64'
+        ? 'pass' : 'fail', 'Cloudflare / X-Forwarded-For / IPv6');
+
+    const { rateLimitBucket } = await import('../../app/lib/rateLimitStore');
+    const registerBucket = rateLimitBucket('register:unknown', 3_600_000);
+    await registerBucket.ref.set({ count: 19, expiresAt: registerBucket.resetAt });
+    const checks = await Promise.all(['192.0.2.5', '192.0.2.6'].map((ip) =>
+      request('/api/register', new Map(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator' }),
+      })
+    ));
+    const limitAfter = await registerBucket.ref.get();
+    row('登録の並行制限と旧TTL形式の継続',
+      checks.map((item) => item.status).sort().join(',') === '200,429' &&
+      limitAfter.get('count') === 20 && limitAfter.get('expiresAt')?.toMillis?.() === registerBucket.resetAt
+        ? 'pass' : 'fail', checks.map((item) => item.status).join(','));
+    await registerBucket.ref.delete();
+
+    const tiktokBucket = rateLimitBucket('tiktok:unknown', 60_000);
+    await tiktokBucket.ref.set({ count: 20, expiresAt: tiktokBucket.resetAt });
+    const resolve = (url: string) => request('/api/resolve-tiktok-url', new Map(), {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.0.2.4' },
+      body: JSON.stringify({ url }),
+    });
+    const direct = await resolve('https://www.tiktok.com/@demo/video/1234');
+    const limited = await resolve('https://vm.tiktok.com/example/');
+    row('TikTok短縮URLの上限と通常URL', direct.status === 200 && limited.status === 429 ? 'pass' : 'fail',
+      `HTTP ${direct.status}/${limited.status}`);
+    await tiktokBucket.ref.delete();
+
+    const news = Array.from({ length: 501 }, (_, i) => db.collection('news').doc(`rate-test-${suffix}-${i}`));
+    for (const group of [news.slice(0, 400), news.slice(400)]) {
+      const batch = db.batch();
+      for (const ref of group) batch.set(ref, { date: '2099-01-01', body: 'Rate limit test' });
+      await batch.commit();
+    }
+    try {
+      const responses = await Promise.all(['3', 'invalid', '999999'].map((limit) =>
+        request(`/api/news?limit=${limit}`, new Map())
+      ));
+      const counts = responses.map((res) => res.status === 200 ? JSON.parse(res.text).items.length : res.status);
+      row('NEWSの件数上限と不正値の既定値', counts.join(',') === '3,10,500' ? 'pass' : 'fail', counts.join(','));
+    } finally {
+      for (const group of [news.slice(0, 400), news.slice(400)]) {
+        const batch = db.batch();
+        for (const ref of group) batch.delete(ref);
+        await batch.commit();
+      }
+    }
   } finally {
     stopChild(next);
   }

@@ -5,6 +5,8 @@ import { AccountSuspendedError, readUserSuspended } from '@/lib/accountSuspensio
 import { AuthRejectedError, confirmActiveUid } from '@/lib/activeSession';
 import { isProfilePublicWithOnboarding } from '@/lib/onboarding';
 import { readSessionIdentity } from '@/lib/session';
+import { clientKey } from '@/lib/rateLimit';
+import { isRateLimitBlocked, rateLimitBucket, readRateLimit, rememberRateLimitBlock, writeRateLimit } from '@/lib/rateLimitStore';
 
 export const MAX_OSHI_PER_DAY = 5;
 export const OSHI_DAILY_COLLECTION = 'oshiDaily';
@@ -14,6 +16,9 @@ export const SUPPORT_EVENT_TYPE = 'oshi';
 /** 個別イベントの保持目安。累計は supportLinks に残す。TTL の有効化は運用側。 */
 export const SUPPORT_EVENT_RETENTION_MS = 400 * 24 * 60 * 60 * 1000;
 export const VISITOR_COOKIE_NAME = 'procom_visitor';
+const ANONYMOUS_IP_DAILY_LIMIT = 120;
+const DAY_MS = 86_400_000;
+const JST_OFFSET_MS = 9 * 3_600_000;
 
 const VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 const UID_PATTERN = /^[A-Za-z0-9]{1,128}$/;
@@ -26,11 +31,13 @@ export type OshiActor = {
   uid: string | null;
   /** 新規発行したときだけ返す。既存Cookieはそのまま使う。 */
   issueVisitorId: string | null;
+  sourceKey?: string;
 };
 
 export type OshiCommitResult =
   | { ok: true; todayCount: number; totalCount: number }
   | { ok: false; reason: 'daily_limit'; todayCount: number }
+  | { ok: false; reason: 'ip_limit' }
   | { ok: false; reason: 'unavailable' }
   | { ok: false; reason: 'self' };
 
@@ -142,12 +149,13 @@ export async function resolveOshiActor(req: NextRequest): Promise<OshiActor> {
   }
 
   const current = req.cookies.get(VISITOR_COOKIE_NAME)?.value ?? '';
+  const sourceKey = clientKey(req.headers);
   if (VISITOR_ID_PATTERN.test(current)) {
-    return { actorKey: `visitor:${current}`, uid: null, issueVisitorId: null };
+    return { actorKey: `visitor:${current}`, uid: null, issueVisitorId: null, sourceKey };
   }
 
   const visitorId = randomUUID();
-  return { actorKey: `visitor:${visitorId}`, uid: null, issueVisitorId: visitorId };
+  return { actorKey: `visitor:${visitorId}`, uid: null, issueVisitorId: visitorId, sourceKey };
 }
 
 export async function readPublicOshiTotal(targetUid: string): Promise<number | null> {
@@ -173,13 +181,17 @@ export async function commitOshi(
   const dailyRef = db.collection(OSHI_DAILY_COLLECTION).doc(dailyDocId(date, actor.actorKey));
   const userRef = db.collection('users').doc(targetUid);
   const expiresAt = admin.firestore.Timestamp.fromDate(getOshiDailyExpiresAt(date));
+  const ipBucket = actor.uid ? null : rateLimitBucket(`oshi:${actor.sourceKey ?? 'unknown'}`, DAY_MS, now.getTime(), JST_OFFSET_MS);
+  if (ipBucket && isRateLimitBlocked(ipBucket)) return { ok: false, reason: 'ip_limit' };
   const linkRef =
     plan === 'record' && actor.uid
       ? db.collection(SUPPORT_LINKS_COLLECTION).doc(supportLinkDocId(actor.uid, targetUid))
       : null;
 
   try {
-    return await db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
+      const ipRate = ipBucket ? await readRateLimit(tx, ipBucket, ANONYMOUS_IP_DAILY_LIMIT) : null;
+      if (ipRate && !ipRate.ok) return { ok: false as const, reason: 'ip_limit' as const };
       const userSnap = await tx.get(userRef);
       if (!canReceiveOshi(userSnap)) {
         return { ok: false as const, reason: 'unavailable' as const };
@@ -210,6 +222,7 @@ export async function commitOshi(
         { merge: true }
       );
       tx.update(userRef, { oshiCount: nextTotal });
+      if (ipBucket && ipRate) writeRateLimit(tx, ipBucket, ipRate.count);
       if (linkRef && linkSnap && actor.uid) {
         const linkWrite: Record<string, unknown> = {
           fanUid: actor.uid,
@@ -232,6 +245,8 @@ export async function commitOshi(
 
       return { ok: true as const, todayCount: nextToday, totalCount: nextTotal };
     });
+    if (ipBucket && !result.ok && result.reason === 'ip_limit') rememberRateLimitBlock(ipBucket);
+    return result;
   } catch (error: unknown) {
     const code = (error as { code?: unknown }).code;
     if (code === 5 || code === 'not-found') {

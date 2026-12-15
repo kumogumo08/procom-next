@@ -25,7 +25,6 @@ import {
   initialNewUserProfile,
   newUserRecord,
   registrationResumeAction,
-  repeatRegistrationAction,
 } from '@/lib/registration';
 import { isPublicListingEligible } from '@/lib/accountSuspension';
 import { isProfilePublic } from '@/lib/userSeo';
@@ -322,7 +321,6 @@ assert(
 );
 assert(freshOrder.length === 1 && freshOrder[0] === 'Bio', '2. 自己紹介以外の既定ブロックは補完しない');
 assert(showsFixedCalendar(freshProfile.settings.calendarLayout, freshOrder) === false, '2. 新規ユーザーに固定カレンダーを出さない');
-assert(repeatRegistrationAction(true) === 'reject-existing', '2. 既存文書はrequired化しない');
 assert(registrationResumeAction({ documentExists: true, claim: PENDING_REGISTRATION }) === 'keep', '2. ログインでも既存文書は作らない');
 assert(isOnboardingBlocked(requiredProfile) === true, '3. requiredでは公開本文を出さない');
 assert(canExposeProfileToViewer(requiredProfile, null, 'userA1234') === false, '4. requiredは第三者のAPIへ出さない');
@@ -397,7 +395,6 @@ assert(
   authCleanupDecision({ createdUid: 'newUser123', failedUid: 'newUser123', documentCreated: true }) === 'keep',
   '17. 文書作成後のAuthユーザーは削除しない'
 );
-assert(repeatRegistrationAction(false) === 'reject-auth-only', '17. 再登録ではAuthだけのアカウントを新規作成しない');
 assert(
   registrationResumeAction({ documentExists: false, claim: PENDING_REGISTRATION }) === 'create-missing-document',
   '17. ログイン済みの中断登録だけ文書を作る'

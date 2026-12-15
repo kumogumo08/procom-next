@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    if (!(await allowDistributed(`search:${clientKey(req.headers.get('x-forwarded-for'))}`, 30, 60_000))) {
+    if (!(await allowDistributed(`search:${clientKey(req.headers)}`, 30, 60_000))) {
       return NextResponse.json(
         { error: 'リクエストが多すぎます。しばらく待ってから再度お試しください。' },
         { status: 429, headers: { ...PRIVATE, 'Retry-After': '60' } }

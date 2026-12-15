@@ -501,6 +501,23 @@ async function main(): Promise<number> {
       await browser.close();
     }
 
+    const { rateLimitBucket } = await import('../../app/lib/rateLimitStore');
+    const shared = rateLimitBucket('oshi:unknown', 86_400_000, Date.now(), 9 * 3_600_000);
+    await shared.ref.set({ count: 119, expiresAt: shared.resetAt });
+    try {
+      const burst = await Promise.all(['192.0.2.7', '192.0.2.8'].map((ip) =>
+        request(`/api/oshi/${concurrentId}`, new Map(), { method: 'POST', headers: { 'x-forwarded-for': ip } })
+      ));
+      const winner = burst.find((res) => res.status === 200);
+      const rejected = burst.find((res) => res.status === 429);
+      const total = (await db.collection('users').doc(concurrentId).get()).get('oshiCount');
+      row('Cookie再発行やX-Forwarded-Forの変更でも回線上限を共有',
+        !!winner && rejected?.json.reason === 'ip_limit' && total === 9 && (await shared.ref.get()).get('count') === 120,
+        burst.map((res) => res.status).join(','));
+    } finally {
+      await shared.ref.delete();
+    }
+
     const failed = rows.filter((item) => item.status === 'fail');
     console.log(`${rows.length - failed.length}/${rows.length} passed`);
     return failed.length === 0 ? 0 : 1;

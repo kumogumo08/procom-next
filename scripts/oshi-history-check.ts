@@ -66,8 +66,10 @@ assert(route.includes("reason === 'self'"), '自分自身は400にする');
 assert(oshi.includes('uid: sessionUid'), 'ログインUIDはセッションから入れる');
 assert(oshi.includes('uid: null'), '匿名にはUIDを付けない');
 assert(deletion.includes('await deleteSupportHistory(uid)'), '退会で履歴を消す');
+const userDelete = deletion.indexOf("batch.delete(db.collection('users').doc(uid))");
 assert(
-  deletion.indexOf('await deleteSupportHistory(uid)') < deletion.indexOf("collection('users').doc(uid).delete()"),
+  userDelete > deletion.indexOf('await deleteSupportHistory(uid)') &&
+    deletion.indexOf('await batch.commit()', userDelete) > userDelete,
   'ユーザー文書より先に履歴を消す'
 );
 assert(!deletion.includes('oshiCount'), '退会は既存の推し数を書き換えない');

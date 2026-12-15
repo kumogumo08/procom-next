@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { UserRecord } from 'firebase-admin/auth';
+import { setTimeout as delay } from 'node:timers/promises';
 import bcrypt from 'bcryptjs';
+import { allowRequest, clientKey } from '@/lib/rateLimit';
+import { allowDistributed } from '@/lib/rateLimitStore';
 import {
   ACCOUNT_KIND_CLAIM,
   parseRegistrationAccountKind,
   readFanName,
   type AccountKind,
 } from '@/lib/accountKind';
-import { AUTH_UNAVAILABLE_MESSAGE, classifyGetUserError, noteEmulatorAuthFault } from '@/lib/activeSession';
+import { AUTH_UNAVAILABLE_MESSAGE, noteEmulatorAuthFault } from '@/lib/activeSession';
 import { admin } from '@/lib/firebase';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import {
@@ -15,7 +17,6 @@ import {
   authCleanupDecision,
   isFirestoreAlreadyExists,
   newUserRecord,
-  repeatRegistrationAction,
 } from '@/lib/registration';
 
 function isValidPassword(password: string): boolean {
@@ -67,22 +68,38 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return new NextResponse('パスワードは8〜32文字で、大文字・小文字・数字を含み、記号は使えません', { status: 400 });
   }
 
+  const ip = clientKey(req.headers);
+  try {
+    if (!allowRequest('register:instance', 60, 60_000) ||
+        !(await allowDistributed(`register:${ip}`, 20, 3_600_000))) {
+      return new NextResponse('時間をおいてから再試行してください', { status: 429 });
+    }
+  } catch {
+    return new NextResponse(AUTH_UNAVAILABLE_MESSAGE, { status: 503 });
+  }
+
+  const startedAt = Date.now();
+  const accepted = async () => {
+    // Reduce obvious response-time differences between duplicate and new registrations.
+    const wait = 650 - (Date.now() - startedAt);
+    if (wait > 0) await delay(wait);
+    const redirectTo = accountKind === 'fan' ? '/mypage' : '/profile/setup';
+    return NextResponse.json({ success: true, redirectTo }, { headers: { 'Cache-Control': 'no-store' } });
+  };
   const db = admin.firestore();
   const normalizedEmail = email.trim().toLowerCase();
 
   // 公開プロフィール名だけ一意。ファン表示名は重複できる。
   if (accountKind === 'creator') {
-    const usernameSnapshot = await db.collection('users').where('profile.name', '==', username).get();
+    const usernameSnapshot = await db.collection('users').where('profile.name', '==', username).limit(1).get();
     if (!usernameSnapshot.empty) {
       return new NextResponse('ユーザー名は既に使用されています', { status: 409 });
     }
   }
 
   // メールアドレスの重複チェック（Firestore 上）
-  const emailSnapshot = await db.collection('users').where('email', '==', normalizedEmail).get();
-  if (!emailSnapshot.empty) {
-    return new NextResponse('メールアドレスは既に使用されています', { status: 409 });
-  }
+  const emailSnapshot = await db.collection('users').where('email', '==', normalizedEmail).limit(1).get();
+  if (!emailSnapshot.empty) return accepted();
   const displayName = accountKind === 'fan' && fanName && fanName.ok ? fanName.value : username;
   const hashed = await bcrypt.hash(password, 10);
 
@@ -97,40 +114,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  const finish = async (uid: string) => {
-    await noteUserListing(uid);
-    const redirectTo = accountKind === 'fan' ? '/mypage' : '/profile/setup';
-    return NextResponse.json({ success: true, redirectTo });
-  };
-
-  let existingUser: UserRecord | null = null;
-  try {
-    noteEmulatorAuthFault();
-    existingUser = await admin.auth().getUserByEmail(normalizedEmail);
-  } catch (lookupErr: unknown) {
-    if (classifyGetUserError(lookupErr) !== 'missing') {
-      console.error(
-        'admin.auth().getUserByEmail で予期せぬエラー:',
-        (lookupErr as { code?: string }).code ?? 'unknown'
-      );
-      return new NextResponse(AUTH_UNAVAILABLE_MESSAGE, { status: 503 });
-    }
-  }
-
-  if (existingUser) {
-    const existingDoc = await db.collection('users').doc(existingUser.uid).get();
-    const repeat = repeatRegistrationAction(existingDoc.exists);
-    if (repeat === 'reject-existing') {
-      return new NextResponse('メールアドレスは既に使用されています', { status: 409 });
-    }
-    if (existingUser.customClaims?.procomRegistration === PENDING_REGISTRATION) {
-      return new NextResponse('登録手続きが中断しています。ログインすると続きから再開できます', { status: 409 });
-    }
-    return new NextResponse('メールアドレスは既に使用されています', { status: 409 });
-  }
-
   let uid = '';
   try {
+    noteEmulatorAuthFault();
     const userRecord = await admin.auth().createUser({
       email: normalizedEmail,
       password,
@@ -142,7 +128,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       [ACCOUNT_KIND_CLAIM]: accountKind,
     });
   } catch (err: unknown) {
-    console.error('Firebase Admin Auth 登録エラー:', err);
     if (uid && authCleanupDecision({ createdUid: uid, failedUid: uid, documentCreated: false }) === 'delete-created-user') {
       await admin.auth().deleteUser(uid).catch((deleteErr) => {
         console.error('作成直後の Auth ユーザー削除に失敗:', deleteErr);
@@ -150,7 +135,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     const code = (err as { code?: string }).code;
     if (code === 'auth/email-already-exists') {
-      return new NextResponse('メールアドレスは既に使用されています', { status: 409 });
+      return accepted();
     }
     if (code === 'auth/invalid-email') {
       return new NextResponse('メールアドレスの形式が正しくありません', { status: 400 });
@@ -158,7 +143,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (code === 'auth/operation-not-allowed') {
       return new NextResponse('現在、この操作は許可されていません', { status: 500 });
     }
-    return new NextResponse('Firebase Authentication 登録に失敗しました', { status: 500 });
+    console.error('registration Auth unavailable:', code ?? 'unknown');
+    return new NextResponse(AUTH_UNAVAILABLE_MESSAGE, { status: 503 });
   }
 
   const userRef = db.collection('users').doc(uid);
@@ -167,7 +153,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   } catch (saveErr: unknown) {
     const code = (saveErr as { code?: unknown }).code;
     if (isFirestoreAlreadyExists(code)) {
-      return new NextResponse('メールアドレスは既に使用されています', { status: 409 });
+      return accepted();
     }
     console.error('Firestore 登録エラー:', saveErr);
     if (authCleanupDecision({ createdUid: uid, failedUid: uid, documentCreated: false }) === 'delete-created-user') {
@@ -181,5 +167,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   await admin.auth().setCustomUserClaims(uid, null).catch((claimErr) => {
     console.error('登録完了の claim 削除に失敗:', claimErr);
   });
-  return await finish(uid);
+  await noteUserListing(uid);
+  return accepted();
 }

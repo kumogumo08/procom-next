@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { db, FieldValue } from "@/lib/firebase-admin"; // FieldValue をエクスポートしている前提
 import { resolveVerifiedSession } from "@/lib/session"; // ← APIは req から取る方が確実
@@ -39,6 +40,7 @@ export async function PATCH(
     if (!snap.exists) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
     await ref.update(update);
+    revalidateTag("public-news");
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("PATCH /api/news/[id] failed:", e);
@@ -63,6 +65,7 @@ export async function DELETE(
     if (!snap.exists) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
     await ref.delete();
+    revalidateTag("public-news");
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("DELETE /api/news/[id] failed:", e);

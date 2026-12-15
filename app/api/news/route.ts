@@ -1,4 +1,5 @@
 // app/api/news/route.ts
+import { revalidateTag, unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { db, FieldValue } from "@/lib/firebase-admin";
 import { authUnavailableResponse } from "@/lib/activeSession";
@@ -14,36 +15,46 @@ function toISO(v: any): string | null {
   return null;
 }
 
+const loadNews = unstable_cache(async (limit: number) => {
+  const snap = await db
+    .collection("news")
+    .orderBy("date", "desc")
+    .limit(limit)
+    .get();
+
+  return snap.docs.map((doc) => {
+    const data = doc.data();
+    if (data.isPublished === false) return null;
+    return {
+      id: doc.id,
+      body: typeof data.body === "string" ? data.body : "",
+      date: typeof data.date === "string" ? data.date : "",
+      isPublished: true,
+      isPinned: !!data.isPinned,
+      createdAt: toISO(data.createdAt),
+      updatedAt: toISO(data.updatedAt),
+    };
+  });
+}, ["public-news-v1"], { revalidate: 300, tags: ["public-news"] });
+
+const pendingNews = new Map<number, ReturnType<typeof loadNews>>();
+
 export async function GET(req: NextRequest) {
+  const raw = new URL(req.url).searchParams.get("limit");
+  const count = raw ? Number(raw) : 10;
+  const limit = Number.isFinite(count) ? Math.min(500, Math.max(1, Math.floor(count))) : 10;
+  const pageSize = limit <= 10 ? 10 : limit <= 50 ? 50 : 500;
   try {
-    const { searchParams } = new URL(req.url);
-    const limit = Number(searchParams.get("limit") || 10);
-
-    const snap = await db
-      .collection("news")
-      .orderBy("date", "desc")
-      .limit(limit)
-      .get();
-
-    const items = snap.docs
-      .map((d) => {
-        const data: any = d.data();
-        return {
-          id: d.id,
-          body: typeof data.body === "string" ? data.body : "",
-          date: typeof data.date === "string" ? data.date : "",
-          isPublished: data.isPublished !== false,
-          isPinned: !!data.isPinned,
-          createdAt: toISO(data.createdAt),
-          updatedAt: toISO(data.updatedAt),
-        };
-      })
-      .filter((n) => n.isPublished);
-
-    return NextResponse.json({ items }, { status: 200 });
-  } catch (e) {
-    console.error("GET /api/news error:", e);
-    return NextResponse.json({ items: [], error: String(e) }, { status: 200 });
+    let pending = pendingNews.get(pageSize);
+    if (!pending) {
+      pending = loadNews(pageSize).finally(() => pendingNews.delete(pageSize));
+      pendingNews.set(pageSize, pending);
+    }
+    const items = (await pending).slice(0, limit).filter((item) => item !== null);
+    return NextResponse.json({ items });
+  } catch (error) {
+    console.error("GET /api/news error:", error instanceof Error ? error.name : "error");
+    return NextResponse.json({ items: [], error: "news_unavailable" }, { status: 503 });
   }
 }
 
@@ -76,5 +87,6 @@ export async function POST(req: NextRequest) {
   };
 
   const ref = await db.collection("news").add(payload);
+  revalidateTag("public-news");
   return NextResponse.json({ id: ref.id }, { status: 200 });
 }

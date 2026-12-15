@@ -29,10 +29,18 @@ Chromiumで画面と同じ縮小・JPEG変換を実行したところ、一般�
 - TikTok短縮URLの展開は送信元ごとに1分20件、プロセスごとに1分120件。展開済み動画URLは外部通信も制限用のFirestore処理も発生しない。
 - 匿名の推しは従来のCookieごとに日本時間で1日5件を維持し、回線ごとに1日120件を併用する。共有回線で24人が5件ずつ使える枠で、ログイン済みの操作には回線枠を適用しない。回線上限は既存の更新トランザクション内で確認し、上限拒否時に推し件数は変わらない。
 
-Renderの公開入口ではCloudflareが上書きする `CF-Connecting-IP` を使う。内容は単一のIPとして検証し、IPv6は同じ /64 を共有する。未取得・不正値は共有枠に入れ、`X-Forwarded-For` や `X-Real-IP` からは補わない。RenderのプライベートネットワークはCloudflareを経由しないため、公開入口を通さずに接続できるサービスは信頼できるものに限る。本番の経路設定は今回確認していない。 [Renderの送信元IPの説明](https://render.com/articles/host-pocketbase-on-render#client-ip-when-pocketbase-is-a-private-service)
+Renderの公開入口ではCloudflareが付与する `CF-Connecting-IP` を使う。Renderの現行資料では、公開リクエストで利用者が同名ヘッダーを送るとCloudflareが403で拒否する。内容は単一のIPとして検証し、IPv6は同じ /64 を共有する。未取得・不正値は共有枠に入れ、`X-Forwarded-For` や `X-Real-IP` からは補わない。RenderのプライベートネットワークはCloudflareを経由しないため、公開入口を通さずに接続できるサービスは信頼できるものに限る。 [Renderの送信元IPの説明](https://render.com/articles/host-pocketbase-on-render#making-pocketbase-see-the-real-client-ip)
+
+公開前確認で、`procom.jp` と既定の `onrender.com` ホストのログイン画面が、どちらもCloudflareとRenderを経由してHTTP 200を返すことを確認した。アプリに届くヘッダーの値やプライベートネットワーク上の呼び出し元はこの確認の範囲外。
+
+登録の成功応答は新規・重複とも処理開始から1,000〜1,200 msの共通の下限を使う。Firebaseやハッシュ処理が下限を超えた場合は実行時間が応答に出るため、処理時間による列挙リスクは残る。検証はエミュレーター内に限定する。
 
 登録とTikTokの許可判定は通常1読み取り・1書き込み、匿名の推しは1読み取り・1書き込みを既存トランザクションに追加する。拒否時は書き込まず、確定した拒否をプロセス内で再利用する。IPはハッシュ化したバケットIDとして保持する。
 
 ### Firestore TTLの有効化手順
 
 Google Cloud Consoleで対象プロジェクトの **Firestore → Databases → 対象データベース → Time-to-live → Create Policy** を開き、コレクショングループに `rateLimits`、Timestampフィールドに `expiresAt`、オフセットに0を指定する。アプリは時刻窓を文書IDで分けるため、非同期のTTL削除を待たずに枠を切り替える。旧数値フィールドは次の許可書き込みでTimestampに置き換わる。更新されない旧文書はTTLの対象外なので、必要なら別途調査・整理する。TTL削除にはFirestoreの削除料金がかかる。設定変更は運用者が行う。 [Firestore TTLの公式手順と料金](https://firebase.google.com/docs/firestore/ttl)
+
+有効期限は分・時間・日本時間の日次枠の終了時刻。将来の旧データ移行は、まず対象プロジェクトと `rateLimits` のみを指定して、有限かつ妥当なUNIXミリ秒の数値だけをドライランで集計する。移行承認後、少量ずつ文書の更新時刻を条件にして `expiresAt` だけを同じ時刻のTimestampへ変換する。同時に更新された文書は再読込し、Timestampならスキップする。期限切れの移行対象を先に見積もり、TTLによる削除件数・費用を確認する。TTL有効化・移行・削除はまだ行わない。
+
+掲載整合性の補助検査は設定ファイルから本番用の鍵を読み込み、固定件数の確認を行う構成だった。接続処理を削除し、既存の固定データでの検査に限定した。認証障害テストは、有効なCookieの発行後に退会フラグを設定し、通常時の403と認証基盤障害時の503を区別する。

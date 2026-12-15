@@ -1,3 +1,5 @@
+import { limitImageRequest, MULTIPART_OVERHEAD, discardUpload, imageUploadResponse, readImageFile } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -43,21 +45,13 @@ async function removeOwnedIcon(uid: string, rawUrl: unknown, keepPath: string | 
   });
 }
 
-export async function POST(req: NextRequest) {
+export const POST = limitImageRequest(FAN_ICON_MAX_BYTES + MULTIPART_OVERHEAD, async function (req: NextRequest) {
   const uid = await ownerUid(req);
   if (uid instanceof NextResponse) return uid;
 
   let objectPath = '';
   try {
-    const formData = await req.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: 'ファイルが無効です' }, { status: 400, headers: PRIVATE });
-    }
-    if (file.size <= 0 || file.size > FAN_ICON_MAX_BYTES) {
-      return NextResponse.json({ error: '画像は2MB以下にしてください' }, { status: 413, headers: PRIVATE });
-    }
-
+    const file = await readImageFile(req, FAN_ICON_MAX_BYTES);
     const input = Buffer.from(await file.arrayBuffer());
     const inspected = inspectFanIcon(file.type, input);
     if (!inspected.ok) {
@@ -68,12 +62,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'ファン会員だけアイコンを変更できます' }, { status: 403, headers: PRIVATE });
     }
 
-    let encoded: Buffer;
-    try {
-      encoded = await encodeFanIcon(input);
-    } catch {
-      return NextResponse.json({ error: '画像の形式を確認できませんでした' }, { status: 400, headers: PRIVATE });
-    }
+    await reserveImageUploads(uid);
+    const encoded = await encodeFanIcon(input, inspected.contentType);
     objectPath = `${FAN_ICON_FOLDER}/${uid}/${uuidv4()}.webp`;
     if (!isSafeFanIconObject(uid, objectPath)) {
       return NextResponse.json({ error: '画像を保存できません' }, { status: 400, headers: PRIVATE });
@@ -105,10 +95,11 @@ export async function POST(req: NextRequest) {
         return current;
       });
     } catch (err: unknown) {
-      await bucket.file(objectPath).delete({ ignoreNotFound: true }).catch(() => undefined);
+      await discardUpload(bucket.file(objectPath));
       if (err instanceof Error && err.message === 'fan-icon-forbidden') {
         return NextResponse.json({ error: 'ファン会員だけアイコンを変更できます' }, { status: 403, headers: PRIVATE });
       }
+      objectPath = '';
       throw err;
     }
 
@@ -116,12 +107,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ fanIconUrl }, { headers: PRIVATE });
   } catch (err: unknown) {
     if (objectPath) {
-      await bucket.file(objectPath).delete({ ignoreNotFound: true }).catch(() => undefined);
+      await discardUpload(bucket.file(objectPath));
     }
+    const response = imageUploadResponse(err);
+    if (response) return response;
     console.error('fan icon upload failed:', err instanceof Error ? err.name : 'error');
     return NextResponse.json({ error: '画像を保存できませんでした' }, { status: 500, headers: PRIVATE });
   }
-}
+});
 
 export async function DELETE(req: NextRequest) {
   const uid = await ownerUid(req);

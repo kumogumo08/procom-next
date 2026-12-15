@@ -464,7 +464,10 @@ export function firebaseDeletionPorts(): AccountDeletionPorts {
       await deleteCalendarYouTubeData(uid);
       await deleteCalendarTwitchData(uid);
       await deleteSupportHistory(uid);
-      await db.collection('users').doc(uid).delete();
+      const batch = db.batch();
+      batch.delete(db.collection('users').doc(uid));
+      batch.delete(db.collection('imageUploadLimits').doc(uid));
+      await batch.commit();
     },
     async syncListing(uid) {
       await enqueueUserListing(uid);

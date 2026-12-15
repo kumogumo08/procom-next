@@ -1,3 +1,5 @@
+import { limitImageRequest, discardUpload, IMAGE_COUNT_ERROR, ImageUploadError, imageUploadResponse, PROFILE_IMAGE_BODY_BYTES, PROFILE_IMAGE_MAX_BYTES, PROFILE_IMAGE_MAX_COUNT, readBase64Image, readImageJson, validateImage } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 // app/api/uploadPhotos/route.ts
 export const runtime = 'nodejs'; // ⬅️ 必ず入れる！
 
@@ -8,7 +10,7 @@ import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
 import { resolveSessionUid } from '@/lib/session';
 import { v4 as uuidv4 } from 'uuid';
 
-export async function POST(req: NextRequest) {
+export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (req: NextRequest) {
   const uid = await resolveSessionUid(req);
   if (uid instanceof NextResponse) return uid;
 
@@ -19,52 +21,44 @@ export async function POST(req: NextRequest) {
   if (suspended) return suspended;
 
   try {
-    const { base64Images } = await req.json();
+    const body = await readImageJson(req, PROFILE_IMAGE_BODY_BYTES);
+    const base64Images = body?.base64Images;
 
     if (!Array.isArray(base64Images) || base64Images.length === 0) {
       return NextResponse.json({ error: '画像配列が不正です' }, { status: 400 });
     }
 
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('[uploadPhotos]', { uid, imageCount: base64Images.length });
+    if (base64Images.length > PROFILE_IMAGE_MAX_COUNT) throw new ImageUploadError(413, IMAGE_COUNT_ERROR);
+    await reserveImageUploads(uid, base64Images.length);
+    const images = [];
+    for (const value of base64Images) {
+      const { bytes, contentType } = readBase64Image(value, PROFILE_IMAGE_MAX_BYTES);
+      const { ext } = await validateImage(bytes, contentType);
+      images.push({ buffer: bytes, contentType, ext });
     }
 
     const urls: string[] = [];
+    for (const { buffer, contentType, ext } of images) {
+      const fileName = `photos/${uid}/${uuidv4()}.${ext}`;
+      const token = uuidv4();
+      const file = bucket.file(fileName);
 
-    for (const base64 of base64Images) {
       try {
-        const matches = base64.match(/^data:(image\/[^;]+);base64,(.+)$/);
-        if (!matches) {
-          console.warn('[uploadPhotos] invalid base64 item skipped');
-          continue;
-        }
-
-        const contentType = matches[1];
-        const buffer = Buffer.from(matches[2], 'base64');
-        const ext = contentType.split('/')[1];
-        const fileName = `photos/${uid}/${uuidv4()}.${ext}`;
-        const token = uuidv4();
-        const file = bucket.file(fileName);
-
         await file.save(buffer, {
+          resumable: false,
           metadata: {
             contentType,
             metadata: { firebaseStorageDownloadTokens: token },
           },
         });
 
-        try {
-          await schedulePhotoRetention(uid, fileName);
-        } catch (scheduleErr: unknown) {
-          console.error('photo retention schedule failed:', scheduleErr instanceof Error ? scheduleErr.name : 'error');
-          await file.delete({ ignoreNotFound: true }).catch(() => undefined);
-          continue;
-        }
+        await schedulePhotoRetention(uid, fileName);
 
         const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media&token=${token}`;
         urls.push(url);
-      } catch (imgErr: any) {
-        console.error('❌ 個別画像保存失敗:', imgErr?.message || imgErr);
+      } catch (imgErr: unknown) {
+        await discardUpload(file);
+        console.error('profile image save failed:', imgErr instanceof Error ? imgErr.name : 'error');
       }
     }
 
@@ -73,17 +67,11 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ urls });
-  } catch (err: any) {
-    const message = err?.message || String(err);
-    console.error('❌ アップロード失敗:', message);
-
-    return NextResponse.json(
-      {
-        error: 'アップロード失敗',
-        details: message,
-      },
-      { status: 500 }
-    );
+  } catch (err: unknown) {
+    const response = imageUploadResponse(err);
+    if (response) return response;
+    console.error('profile upload failed:', err instanceof Error ? err.name : 'error');
+    return NextResponse.json({ error: '画像アップロードに失敗しました' }, { status: 500 });
   }
-}
+});
 

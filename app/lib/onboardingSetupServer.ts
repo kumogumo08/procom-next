@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { bucket, db } from '@/lib/firebase';
+import { discardUpload, readBase64Image, validateImage } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { FAN_ACCOUNT_KIND, publicNameTakenByOther } from '@/lib/accountKind';
 import { readOnboardingGate } from '@/lib/onboarding';
@@ -9,7 +11,7 @@ import { getSessionUID } from '@/lib/session';
 import {
   acceptOwnedSetupPhoto,
   buildSetupPhotoUrl,
-  inspectSetupImage,
+  SETUP_IMAGE_MAX_BYTES,
   parseOwnedSetupPhoto,
   planSetupComplete,
   planSetupDraft,
@@ -74,28 +76,24 @@ export async function assertRequiredProfile(uid: string): Promise<void> {
 }
 
 export async function storeSetupImage(uid: string, dataUrl: unknown): Promise<{ url: string; objectPath: string }> {
-  if (typeof dataUrl !== 'string' || dataUrl.length > 8_000_000) {
-    throw new SetupHttpError(400, '画像は5MB以内にしてください', 'photo');
-  }
-  const matched = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/);
-  if (!matched) throw new SetupHttpError(400, '画像はJPEG、PNG、WebPにしてください', 'photo');
-  const bytes = Buffer.from(matched[2], 'base64');
-  const inspected = inspectSetupImage(matched[1], bytes);
-  if (!inspected.ok) throw new SetupHttpError(400, inspected.error, 'photo');
-  const objectPath = `photos/${uid}/${uuidv4()}.${inspected.ext}`;
+  const { bytes, contentType } = readBase64Image(dataUrl, SETUP_IMAGE_MAX_BYTES);
+  await reserveImageUploads(uid);
+  const inspected = await validateImage(bytes, contentType);
+  const ext = inspected.ext === 'jpeg' ? 'jpg' : inspected.ext;
+  const objectPath = `photos/${uid}/${uuidv4()}.${ext}`;
   const token = uuidv4();
   const file = bucket.file(objectPath);
-  await file.save(bytes, {
-    resumable: false,
-    metadata: {
-      contentType: inspected.contentType,
-      metadata: { firebaseStorageDownloadTokens: token },
-    },
-  });
   try {
+    await file.save(bytes, {
+      resumable: false,
+      metadata: {
+        contentType: inspected.contentType,
+        metadata: { firebaseStorageDownloadTokens: token },
+      },
+    });
     return await confirmOwnedPhoto(buildSetupPhotoUrl(bucket.name, objectPath, token), uid);
   } catch (error) {
-    await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+    await discardUpload(file);
     throw error;
   }
 }

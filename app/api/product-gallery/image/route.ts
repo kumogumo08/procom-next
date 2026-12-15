@@ -1,3 +1,5 @@
+import { limitImageRequest, MULTIPART_OVERHEAD, discardUpload, imageUploadResponse, readImageFile, validateImage } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -32,31 +34,27 @@ async function ownerUid(req: NextRequest): Promise<string | NextResponse> {
   return session.uid;
 }
 
-export async function POST(req: NextRequest) {
+export const POST = limitImageRequest(PRODUCT_IMAGE_MAX_BYTES + MULTIPART_OVERHEAD, async function (req: NextRequest) {
   const uid = await ownerUid(req);
   if (uid instanceof NextResponse) return uid;
 
+  let uploadedPath = '';
   try {
-    const formData = await req.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File)) {
-      return NextResponse.json({ error: 'ファイルが無効です' }, { status: 400 });
-    }
-    if (file.size <= 0 || file.size > PRODUCT_IMAGE_MAX_BYTES) {
-      return NextResponse.json({ error: 'ファイルサイズが大きすぎます（3MB以下にしてください）' }, { status: 413 });
-    }
-
+    const file = await readImageFile(req, PRODUCT_IMAGE_MAX_BYTES);
     const buffer = Buffer.from(await file.arrayBuffer());
     const inspected = inspectProductImage(file.type, buffer);
     if (!inspected.ok) {
       return NextResponse.json({ error: inspected.error }, { status: 400 });
     }
+    await reserveImageUploads(uid);
+    await validateImage(buffer, file.type);
 
     const objectPath = `${PRODUCT_GALLERY_FOLDER}/${uid}/${uuidv4()}.${inspected.ext}`;
     if (!isSafeProductGalleryObject(uid, objectPath)) {
       return NextResponse.json({ error: '画像を保存できません' }, { status: 400 });
     }
     const token = uuidv4();
+    uploadedPath = objectPath;
     await bucket.file(objectPath).save(buffer, {
       resumable: false,
       metadata: {
@@ -71,15 +69,18 @@ export async function POST(req: NextRequest) {
       bucket.name
     );
     if (!imageUrl) {
-      await bucket.file(objectPath).delete({ ignoreNotFound: true }).catch(() => undefined);
+      await discardUpload(bucket.file(objectPath));
       return NextResponse.json({ error: '画像を保存できません' }, { status: 500 });
     }
     return NextResponse.json({ imageUrl });
   } catch (err: unknown) {
+    if (uploadedPath) await discardUpload(bucket.file(uploadedPath));
+    const response = imageUploadResponse(err);
+    if (response) return response;
     console.error('product gallery upload failed:', err instanceof Error ? err.name : 'error');
     return NextResponse.json({ error: '画像アップロードに失敗しました' }, { status: 500 });
   }
-}
+});
 
 /** 公開中のプロフィールが参照していない、本人の商品画像だけを消す。 */
 export async function DELETE(req: NextRequest) {

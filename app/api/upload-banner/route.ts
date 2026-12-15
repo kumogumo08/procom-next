@@ -1,3 +1,5 @@
+import { limitImageRequest, MULTIPART_OVERHEAD, discardUpload, imageUploadResponse, readImageFile, validateImage } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { NextRequest, NextResponse } from 'next/server';
 import { getStorage } from 'firebase-admin/storage';
 import { v4 as uuidv4 } from 'uuid';
@@ -5,10 +7,12 @@ import { initializeFirebaseAdmin } from '@/lib/firebase';
 import { rejectIfSuspended } from '@/lib/accountSuspensionGuard';
 import { resolveVerifiedSession } from '@/lib/session';
 
+const BANNER_IMAGE_MAX_BYTES = 3 * 1024 * 1024;
+
 initializeFirebaseAdmin();
 const bucket = getStorage().bucket();
 
-export async function POST(req: NextRequest) {
+export const POST = limitImageRequest(BANNER_IMAGE_MAX_BYTES + MULTIPART_OVERHEAD, async function (req: NextRequest) {
   const session = await resolveVerifiedSession(req);
   if (session instanceof NextResponse) return session;
   if (!session?.uid) {
@@ -17,30 +21,20 @@ export async function POST(req: NextRequest) {
   const suspended = await rejectIfSuspended(session.uid);
   if (suspended) return suspended;
 
+  let uploadedPath = '';
   try {
-    const formData = await req.formData();
-    const file = formData.get('file') as File | null;
-
-    if (!file || typeof file === 'string') {
-      return NextResponse.json({ error: 'ファイルが無効です' }, { status: 400 });
-    }
-
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
-    return NextResponse.json({ error: '対応していないファイル形式です' }, { status: 415 });
-    }
-
-    if (file.size > 3 * 1024 * 1024) {
-    return NextResponse.json({ error: 'ファイルサイズが大きすぎます（4MB以下にしてください）' }, { status: 413 });
-    }
-
+    const file = await readImageFile(req, BANNER_IMAGE_MAX_BYTES);
     const buffer = Buffer.from(await file.arrayBuffer());
-    const ext = file.type.split('/')[1]; // 'jpeg'など
+    await reserveImageUploads(session.uid);
+    const { ext } = await validateImage(buffer, file.type);
+
     const filename = `banners/${session.uid}/${uuidv4()}.${ext}`;
     const storageFile = bucket.file(filename);
     const token = process.env.PROCOM_DEVELOPMENT === '1' ? uuidv4() : null;
 
+    uploadedPath = filename;
     await storageFile.save(buffer, {
+      resumable: false,
       metadata: {
         contentType: file.type,
         ...(token ? { metadata: { firebaseStorageDownloadTokens: token } } : {}),
@@ -53,7 +47,10 @@ export async function POST(req: NextRequest) {
       : `https://storage.googleapis.com/${bucket.name}/${filename}`;
     return NextResponse.json({ imageUrl });
   } catch (err) {
-    console.error('❌ 画像アップロードエラー:', err);
+    if (uploadedPath) await discardUpload(bucket.file(uploadedPath));
+    const response = imageUploadResponse(err);
+    if (response) return response;
+    console.error('banner upload failed:', err instanceof Error ? err.name : 'error');
     return NextResponse.json({ error: '画像アップロードに失敗しました' }, { status: 500 });
   }
-}
+});

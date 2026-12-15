@@ -7,6 +7,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import {
   SPOTLIGHT_SOURCE_REVALIDATE_SECONDS,
   mulberry32,
@@ -26,10 +27,7 @@ const ORIGIN = `http://127.0.0.1:${EMULATOR.nextPort}`;
 const PASSWORD = 'Testpass1';
 const ROOT = join(import.meta.dirname, '../..');
 const suffix = Date.now().toString(36);
-const jpeg = Buffer.from([
-  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
-  0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
-]);
+const jpeg = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKWAaI//2Q==', 'base64');
 const PHOTO = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
 const REVALIDATE_LOG = 'listing-photo-revalidate';
 
@@ -251,9 +249,11 @@ async function main(): Promise<number> {
     return files.map((file) => file.name);
   }
 
-  async function seed(label: string): Promise<{ uid: string; email: string }> {
+  const boardUid = `board-${suffix}`;
+
+  async function seed(label: string, uid?: string): Promise<{ uid: string; email: string }> {
     const email = `${label}-${suffix}@demo.local`;
-    const user = await admin.auth().createUser({ email, password: PASSWORD, displayName: label });
+    const user = await admin.auth().createUser({ uid, email, password: PASSWORD, displayName: label });
     created.push(user.uid);
     await db.collection('users').doc(user.uid).set({
       uid: user.uid,
@@ -345,7 +345,7 @@ async function main(): Promise<number> {
 
     next = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', String(EMULATOR.nextPort)], {
       cwd: ROOT,
-      env: { ...process.env, LISTING_DIRECTORY_READY: '1' },
+      env: { ...process.env, LISTING_DIRECTORY_READY: '1', ADMIN_UIDS: boardUid, PROCOM_DEVELOPMENT: '1' },
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -391,6 +391,121 @@ async function main(): Promise<number> {
       'profile.photos': [{ url: oldUrl, position: 50 }],
     });
     const jar = await login(owner.email);
+
+    const limits = await seed('image-limits');
+    const limitJar = await login(limits.email);
+    const oversizedPixels = await sharp({ create: {
+      width: 4097, height: 4096, channels: 3, background: '#abc',
+    } }).png().toBuffer();
+    const cases = [
+      { name: '個別容量', images: [`data:image/jpeg;base64,${Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64')}`], status: 413 },
+      { name: '件数', images: Array(6).fill(PHOTO), status: 413 },
+      { name: '偽装画像', images: [PHOTO.replace('image/jpeg', 'image/png')], status: 400 },
+      { name: '画素数', images: [`data:image/png;base64,${oversizedPixels.toString('base64')}`], status: 413 },
+    ];
+    for (const test of cases) {
+      const result = await upload(limitJar, test.images);
+      row(test.name, result.status === test.status, `HTTP ${result.status}`);
+    }
+    row('拒否された画像を保存しない', (await namesOf(limits.uid)).length === 0, 'Storage Emulator');
+    const inline = await saveProfile(owner.uid, jar, {
+      name: 'owner', title: 'Public', photos: [PHOTO, PHOTO.replace('image/jpeg', 'image/png')],
+    });
+    const remaining = await namesOf(owner.uid);
+    row('旧プロフィール保存で途中失敗した新規ファイルを削除',
+      inline.status === 400 && remaining.length === 1 && remaining[0] === oldPath,
+      `HTTP ${inline.status} files=${remaining.length}`);
+
+    const board = await seed('board', boardUid);
+    const boardJar = await login(board.email);
+    const fan = await seed('fan');
+    await db.collection('users').doc(fan.uid).update({ accountKind: 'fan' });
+    const fanJar = await login(fan.email);
+    const bannerForm = new FormData();
+    bannerForm.set('file', new Blob([Uint8Array.from(jpeg)], { type: 'image/jpeg' }), 'banner.jpg');
+    const banner = await request('/api/upload-banner', jar, { method: 'POST', body: bannerForm });
+    const bannerPath = banner.status === 200 ? pathFromUrl(JSON.parse(banner.text).imageUrl) : '';
+    row('バナー画像登録', !!bannerPath && await exists(bannerPath), `HTTP ${banner.status}`);
+    if (bannerPath) await bucket.file(bannerPath).delete({ ignoreNotFound: true });
+
+    const manyFiles = new FormData();
+    for (let i = 0; i < 2; i++) {
+      manyFiles.append('file', new Blob([Uint8Array.from(jpeg)], { type: 'image/jpeg' }), 'photo.jpg');
+    }
+    const multiple = await request('/api/upload-banner', jar, { method: 'POST', body: manyFiles });
+    row('multipartに複数画像を送ると拒否', multiple.status === 400, `HTTP ${multiple.status}`);
+
+    const streamForm = new FormData();
+    streamForm.set('file', new Blob([Buffer.alloc(3 * 1024 * 1024 + 65_536)]), 'large.jpg');
+    const streamed = new Response(streamForm);
+    const chunked: RequestInit & { duplex: 'half' } = {
+      method: 'POST', body: streamed.body, headers: streamed.headers, duplex: 'half',
+    };
+    const tooLarge = await request('/api/upload-banner', jar, chunked);
+    row('Content-Lengthなしのmultipart総量超過', tooLarge.status === 413, `HTTP ${tooLarge.status}`);
+
+    for (const [api, actor, key] of [
+      ['/api/product-gallery/image', jar, 'imageUrl'],
+      ['/api/photo-board/image', boardJar, 'imageUrl'],
+      ['/api/fan-icon', fanJar, 'fanIconUrl'],
+    ] as const) {
+      const uploaded: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const form = new FormData();
+        form.set('file', new Blob([Uint8Array.from(jpeg)], { type: 'image/jpeg' }), 'photo.jpg');
+        const saved = await request(api, actor, { method: 'POST', body: form });
+        const url = saved.status === 200 ? JSON.parse(saved.text)[key] as string : '';
+        if (url) uploaded.push(pathFromUrl(url));
+        row(`${api} ${i === 0 ? '登録' : '差し替え'}`, !!url && await exists(pathFromUrl(url)), `HTTP ${saved.status}`);
+        if (i === 1 && api === '/api/fan-icon' && uploaded.length === 2) {
+          row(`${api} 旧画像を削除`, !(await exists(uploaded[0])), 'Storage Emulator');
+        }
+        if (url && api !== '/api/fan-icon') {
+          const removed = await request(api, actor, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageUrl: url }),
+          });
+          row(`${api} 削除`, removed.status === 200 && !(await exists(pathFromUrl(url))), `HTTP ${removed.status}`);
+        }
+      }
+      if (api === '/api/fan-icon' && uploaded.length > 0) {
+        const removed = await request(api, actor, { method: 'DELETE' });
+        row(`${api} 削除`, removed.status === 200 && !(await exists(uploaded[uploaded.length - 1])), `HTTP ${removed.status}`);
+      }
+    }
+
+    // Leave enough quota for only one of two concurrent batches.
+    const attempts = await db.collection('imageUploadLimits').doc(limits.uid).get();
+    if (attempts.exists) {
+      await attempts.ref.set({ tokens: 5, updatedAt: Date.now() + 30_000 });
+      const results = await Promise.all([upload(limitJar, Array(5).fill(PHOTO)), upload(limitJar, Array(5).fill(PHOTO))]);
+      const codes = results.map((result) => result.status).sort();
+      row('同時アップロードでUID上限を回避できない', codes.join(',') === '200,429', codes.join(','));
+    } else {
+      row('同時アップロードでUID上限を回避できない', false, 'レート制限の文書がない');
+    }
+
+    const daily = await seed('image-daily');
+    const dailyJar = await login(daily.email);
+    const dailyRef = db.collection('imageUploadLimits').doc(daily.uid);
+    const jstDay = Math.floor((Date.now() + 9 * 3_600_000) / 86_400_000);
+    await dailyRef.set({ tokens: 24, updatedAt: Date.now(), dailyDay: jstDay, dailyCount: 199 });
+    const overDay = await upload(dailyJar, [PHOTO, PHOTO]);
+    const lastImage = await upload(dailyJar, [PHOTO]);
+    const overAgain = await upload(dailyJar, [PHOTO]);
+    const dayCount = (await dailyRef.get()).get('dailyCount');
+    row('日次枠の残り1枚は送信可能、200枚で停止',
+      overDay.status === 429 && lastImage.status === 200 && overAgain.status === 429 && dayCount === 200,
+      `HTTP ${overDay.status}/${lastImage.status}/${overAgain.status} count=${dayCount}`);
+    const yesterday = await seed('image-yesterday');
+    const yesterdayJar = await login(yesterday.email);
+    const yesterdayRef = db.collection('imageUploadLimits').doc(yesterday.uid);
+    await yesterdayRef.set({ tokens: 24, updatedAt: Date.now(), dailyDay: jstDay - 1, dailyCount: 200 });
+    const reset = await upload(yesterdayJar, [PHOTO]);
+    row('日次枠は日本時間の日付が変わるとリセット',
+      reset.status === 200 && (await yesterdayRef.get()).get('dailyCount') === 1,
+      `HTTP ${reset.status}`);
 
     const broken = await upload(jar, ['not-an-image']);
     row(
@@ -685,6 +800,7 @@ async function main(): Promise<number> {
     for (const uid of created) {
       await admin.auth().deleteUser(uid).catch(() => undefined);
       await db.collection('users').doc(uid).delete().catch(() => undefined);
+      await db.collection('imageUploadLimits').doc(uid).delete().catch(() => undefined);
       await db.collection('publicProfiles').doc(uid).delete().catch(() => undefined);
       const gc = await db.collection('photoGc').where('uid', '==', uid).get().catch(() => null);
       if (gc) await Promise.all(gc.docs.map((doc) => doc.ref.delete().catch(() => undefined)));

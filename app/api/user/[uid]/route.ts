@@ -1,3 +1,5 @@
+import { limitImageRequest, discardUpload, IMAGE_COUNT_ERROR, ImageUploadError, imageUploadResponse, PROFILE_IMAGE_BODY_BYTES, PROFILE_IMAGE_MAX_BYTES, PROFILE_IMAGE_MAX_COUNT, readBase64Image, readImageJson, validateImage } from '@/lib/imageUpload';
+import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { randomUUID } from 'node:crypto';
 import { CALENDAR_EVENT_LIMIT, calendarDate, legacyCalendarRows, manualCalendarEvent, validCalendarText } from '@/lib/calendar';
 // app/api/user/[uid]/route.ts
@@ -319,8 +321,9 @@ export async function GET(
 
 
 // --- POST: プロフィール保存 ---
-export async function POST(req: NextRequest, props: { params: Promise<{ uid: string }> }) {
+export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (req: NextRequest, props: { params: Promise<{ uid: string }> }) {
   const params = await props.params;
+  const pendingUploads: string[] = [];
   try {
     const uid = params.uid;
     if (!uid) {
@@ -333,9 +336,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       return NextResponse.json({ error: '権限がありません' }, { status: 403 });
     }
 
-    const incoming = await req.json();
-    const profile = incoming.profile;
-    const skipStoreUrlValidation = incoming.skipStoreUrlValidation === true;
+    const incoming = await readImageJson(req, PROFILE_IMAGE_BODY_BYTES);
+    const profile = incoming?.profile;
+    const skipStoreUrlValidation = incoming?.skipStoreUrlValidation === true;
 
     if (!profile || typeof profile !== 'object') {
       return NextResponse.json({ error: 'プロフィール情報が正しくありません' }, { status: 400 });
@@ -400,21 +403,24 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       const nonBase64Photos = profile.photos.filter((p: any) => typeof p === 'object' && p.url);
 
       if (base64Photos.length > 0) {
+        if (profile.photos.length > PROFILE_IMAGE_MAX_COUNT) {
+          throw new ImageUploadError(413, IMAGE_COUNT_ERROR);
+        }
+        await reserveImageUploads(uid, base64Photos.length);
         const uploadedPhotoUrls: string[] = [];
 
         for (const base64 of base64Photos) {
-          const match = base64.match(/^data:(image\/.+);base64,(.+)$/);
-          if (!match) continue;
-          const [_, type, base64Data] = match;
-          const buffer = Buffer.from(base64Data, 'base64');
-          const ext = type.split('/')[1];
+          const { bytes: buffer, contentType } = readBase64Image(base64, PROFILE_IMAGE_MAX_BYTES);
+          const { ext } = await validateImage(buffer, contentType);
           const fileName = `photos/${uid}/${uuidv4()}.${ext}`;
           const file = bucket.file(fileName);
           const token = uuidv4();
 
+          pendingUploads.push(fileName);
           await file.save(buffer, {
+            resumable: false,
             metadata: {
-              contentType: type,
+              contentType,
               metadata: { firebaseStorageDownloadTokens: token },
             },
           });
@@ -423,7 +429,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
             await schedulePhotoRetention(uid, fileName);
           } catch (scheduleErr: unknown) {
             console.error('photo retention schedule failed:', scheduleErr instanceof Error ? scheduleErr.name : 'error');
-            await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+            await discardUpload(file);
+            pendingUploads.pop();
             continue;
           }
 
@@ -790,6 +797,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       }
     });
     if (result instanceof NextResponse) return result;
+    pendingUploads.length = 0;
     if (galleryForSave) {
       const removedImages = removedProductImagePaths(
         existingProfile.productGallery,
@@ -854,12 +862,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
       ...(calendarProForSave ? { calendarPro: calendarProForSave } : {}),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('🔥 Firestore保存エラー:', err);
-    console.error('[user POST] exception message:', message);
+    const response = imageUploadResponse(err);
+    if (response) return response;
+    console.error('profile save failed:', err instanceof Error ? err.name : 'error');
     return NextResponse.json({ error: 'Firestore保存に失敗しました' }, { status: 500 });
+  } finally {
+    await Promise.all(pendingUploads.map((path) => discardUpload(bucket.file(path))));
   }
-}
+});
 // --- PATCH: SNSボタンだけ保存 ---
 // --- PATCH: 一部フィールドの更新（SNSボタンやカレンダーなど） ---
 export async function PATCH(req: NextRequest) {

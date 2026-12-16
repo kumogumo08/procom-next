@@ -1,5 +1,8 @@
-/** PhotoSliderBlock と同形（url + 縦位置）。並び替えでも position は要素に紐づいて移動する */
-export type PhotoOrderItem = { url: string; position?: number };
+import type { PhotoView } from '@/lib/photoPosition';
+
+/** PhotoSliderBlock と同形。並び替えでも position と view は要素に付いたまま移動する */
+
+export type PhotoOrderItem = { url: string; position?: number; view?: PhotoView };
 
 /** 指定インデックスの写真を先頭（メイン）へ。position は各要素に付いたまま移動する */
 export function movePhotoToFront(photos: PhotoOrderItem[], index: number): PhotoOrderItem[] {

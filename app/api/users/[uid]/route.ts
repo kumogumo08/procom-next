@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { nextContentStamp } from '@/lib/profileContent';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
+import { clampPhotoView, readPhotoView } from '@/lib/photoPosition';
 import { resolveSessionUid } from '@/lib/session';
 
 /** リポジトリ内に fetch 呼び出し元なし。/api/user/[uid] へ統合済みなら削除候補 */
@@ -34,6 +35,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ uid: str
         !photo.url.startsWith('https://')
       ) {
         return NextResponse.json({ error: '写真データが不正です' }, { status: 400 });
+      }
+      if (photo.view == null) {
+        delete photo.view;
+      } else {
+        const parsed = readPhotoView(photo.view);
+        if (!parsed.ok || !parsed.view) {
+          return NextResponse.json({ error: '写真の表示設定が不正です' }, { status: 400 });
+        }
+        photo.view = clampPhotoView(parsed.view);
       }
     }
   }

@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Photo } from '@/components/PhotoSliderBlock';
-import { clampPhotoPositionY, cssObjectPositionFromPhotoY } from '@/lib/photoPosition';
+import {
+  clampPhotoPositionY,
+  cssObjectPositionFromPhotoY,
+  layoutPhotoView,
+  photoViewAfterDrag,
+  zoomPhotoView,
+  type PhotoFrameBox,
+  type PhotoView,
+} from '@/lib/photoPosition';
 import styles from './UserPageTopGallery.module.css';
 
 type Props = {
@@ -10,10 +18,117 @@ type Props = {
   /** 指定時は表示インデックスを親と同期（編集 UI 用） */
   activeIndex?: number;
   onActiveIndexChange?: (i: number) => void;
-  /** メイン画像をドラッグして縦位置を調整 */
+  /** 本人の編集中だけ。未調整は縦位置、調整後は拡大と移動 */
   enableDragPosition?: boolean;
   onDragPositionY?: (y: number) => void;
+  onEditView?: (view: PhotoView) => void;
 };
+
+function frameMetrics(frame: HTMLElement): (PhotoFrameBox & { scaleX: number; scaleY: number }) | null {
+  const img = frame.querySelector('img');
+  if (!(img instanceof HTMLImageElement) || !img.naturalWidth || !img.naturalHeight) return null;
+  const frameW = frame.clientWidth;
+  const frameH = frame.clientHeight;
+  if (!(frameW > 0 && frameH > 0)) return null;
+  const rect = frame.getBoundingClientRect();
+  return {
+    frameW,
+    frameH,
+    imgW: img.naturalWidth,
+    imgH: img.naturalHeight,
+    scaleX: rect.width / frameW || 1,
+    scaleY: rect.height / frameH || 1,
+  };
+}
+
+function FramedPhoto({ photo, className }: { photo: Photo; className: string }) {
+  const clipRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [box, setBox] = useState<PhotoFrameBox | null>(null);
+  const hasView = photo.view != null;
+
+  useEffect(() => {
+    if (!hasView) {
+      setBox(null);
+      return;
+    }
+    const img = imgRef.current;
+    const frame = clipRef.current?.parentElement;
+    if (!img || !frame) return;
+    setBox(null);
+    const measure = () => {
+      const frameW = frame.clientWidth;
+      const frameH = frame.clientHeight;
+      const imgW = img.naturalWidth;
+      const imgH = img.naturalHeight;
+      if (!imgW || !imgH || !frameW || !frameH) return;
+      setBox((prev) =>
+        prev && prev.frameW === frameW && prev.frameH === frameH && prev.imgW === imgW && prev.imgH === imgH
+          ? prev
+          : { frameW, frameH, imgW, imgH }
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    img.addEventListener('load', measure);
+    return () => {
+      observer.disconnect();
+      img.removeEventListener('load', measure);
+    };
+  }, [hasView, photo.url]);
+
+  if (!photo.view) {
+    return (
+      <img
+        src={photo.url}
+        alt=""
+        className={className}
+        style={cssObjectPositionFromPhotoY(photo.position)}
+        draggable={false}
+      />
+    );
+  }
+
+  const layout = box ? layoutPhotoView(box, photo.view) : null;
+  return (
+    <div
+      ref={clipRef}
+      style={
+        layout
+          ? {
+              position: 'absolute',
+              left: layout.clip.left,
+              top: layout.clip.top,
+              width: layout.clip.width,
+              height: layout.clip.height,
+              overflow: 'hidden',
+            }
+          : { position: 'absolute', width: 0, height: 0, overflow: 'hidden' }
+      }
+    >
+      <img
+        ref={imgRef}
+        src={photo.url}
+        alt=""
+        draggable={false}
+        style={
+          layout
+            ? {
+                position: 'absolute',
+                left: layout.image.left,
+                top: layout.image.top,
+                width: layout.image.width,
+                height: layout.image.height,
+                maxWidth: 'none',
+                display: 'block',
+              }
+            : { position: 'absolute', width: 0, height: 0 }
+        }
+      />
+    </div>
+  );
+}
 
 const MAX = 5;
 
@@ -23,6 +138,7 @@ export default function UserPageTopGallery({
   onActiveIndexChange,
   enableDragPosition,
   onDragPositionY,
+  onEditView,
 }: Props) {
   const list = useMemo(() => photos.slice(0, MAX).filter((p) => p?.url), [photos]);
   const n = list.length;
@@ -32,9 +148,26 @@ export default function UserPageTopGallery({
     typeof activeIndexProp === 'number' && typeof onActiveIndexChange === 'function';
   const index = controlled ? activeIndexProp! : internalIndex;
 
-  const dragRef = useRef<{ startY: number; startPos: number; height: number } | null>(null);
-  /** スマホ横スワイプ（touchstart → touchend のみ。縦スクロールと誤爆しにくくする） */
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const gestureRef = useRef<
+    | { kind: 'pos'; startY: number; startPos: number; height: number }
+    | {
+        kind: 'pan';
+        startX: number;
+        startY: number;
+        view: PhotoView;
+        box: PhotoFrameBox;
+        scaleX: number;
+        scaleY: number;
+      }
+    | { kind: 'pinch'; startDist: number; view: PhotoView }
+    | null
+  >(null);
+  /** スマホ横スワイプ（編集中は使わない。写真切り替えは矢印とドット） */
   const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
+  const activeFrameRef = useRef<HTMLDivElement | null>(null);
+  const editRef = useRef({ list, index, onEditView });
+  editRef.current = { list, index, onEditView };
 
   const setIndexTo = useCallback(
     (i: number) => {
@@ -126,6 +259,7 @@ export default function UserPageTopGallery({
     (e: React.TouchEvent) => {
       if (n <= 1) return;
       if (e.touches.length !== 1) return;
+      if (gestureRef.current?.kind === 'pan' || gestureRef.current?.kind === 'pinch') return;
       swipeTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     },
     [n]
@@ -134,6 +268,10 @@ export default function UserPageTopGallery({
   const handleSwipeTouchEnd = useCallback(
     (e: React.TouchEvent) => {
       if (n <= 1) return;
+      if (gestureRef.current?.kind === 'pan' || gestureRef.current?.kind === 'pinch') {
+        swipeTouchRef.current = null;
+        return;
+      }
       if (!swipeTouchRef.current || e.changedTouches.length !== 1) {
         swipeTouchRef.current = null;
         return;
@@ -158,34 +296,114 @@ export default function UserPageTopGallery({
   );
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (!enableDragPosition || !onDragPositionY) return;
+    if (!enableDragPosition) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const frame = e.currentTarget as HTMLElement;
+    const photo = list[index];
+
+    if (pointersRef.current.size >= 2 && onEditView) {
+      e.preventDefault();
+      frame.setPointerCapture(e.pointerId);
+      const pts = [...pointersRef.current.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      gestureRef.current = {
+        kind: 'pinch',
+        startDist: Math.max(dist, 1),
+        view: photo?.view ?? { zoom: 1, x: 0.5, y: 0.5 },
+      };
+      return;
+    }
+
+    if (e.pointerType === 'touch' && !photo?.view) return;
+
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const main = list[index];
-    dragRef.current = {
+    frame.setPointerCapture(e.pointerId);
+
+    if (photo?.view && onEditView) {
+      const metrics = frameMetrics(frame);
+      if (!metrics) {
+        gestureRef.current = null;
+        return;
+      }
+      gestureRef.current = {
+        kind: 'pan',
+        startX: e.clientX,
+        startY: e.clientY,
+        view: photo.view,
+        box: metrics,
+        scaleX: metrics.scaleX,
+        scaleY: metrics.scaleY,
+      };
+      return;
+    }
+
+    if (!onDragPositionY) return;
+    const rect = frame.getBoundingClientRect();
+    gestureRef.current = {
+      kind: 'pos',
       startY: e.clientY,
-      startPos: clampPhotoPositionY(main?.position),
+      startPos: clampPhotoPositionY(photo?.position),
       height: Math.max(rect.height, 1),
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!enableDragPosition || !onDragPositionY || !dragRef.current) return;
-    const dy = e.clientY - dragRef.current.startY;
-    const deltaPct = (-dy / dragRef.current.height) * 100;
-    onDragPositionY(clampPhotoPositionY(dragRef.current.startPos + deltaPct));
+    if (!enableDragPosition) return;
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+
+    if (gesture.kind === 'pinch' && onEditView && pointersRef.current.size >= 2) {
+      const pts = [...pointersRef.current.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      onEditView(zoomPhotoView(gesture.view, gesture.view.zoom * (dist / gesture.startDist)));
+      return;
+    }
+
+    if (gesture.kind === 'pan' && onEditView) {
+      const dx = (e.clientX - gesture.startX) / gesture.scaleX;
+      const dy = (e.clientY - gesture.startY) / gesture.scaleY;
+      onEditView(photoViewAfterDrag(gesture.box, gesture.view, dx, dy));
+      return;
+    }
+
+    if (gesture.kind === 'pos' && onDragPositionY) {
+      const dy = e.clientY - gesture.startY;
+      const deltaPct = (-dy / gesture.height) * 100;
+      onDragPositionY(clampPhotoPositionY(gesture.startPos + deltaPct));
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (!dragRef.current) return;
+    pointersRef.current.delete(e.pointerId);
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     } catch {
       /* ignore */
     }
-    dragRef.current = null;
+    if (pointersRef.current.size === 0 || gestureRef.current?.kind === 'pinch') {
+      gestureRef.current = null;
+    }
   };
+
+  useEffect(() => {
+    if (!enableDragPosition || !onEditView) return;
+    const el = activeFrameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const current = editRef.current;
+      const photo = current.list[current.index];
+      if (!photo?.view) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.08 : 1 / 1.08;
+      current.onEditView?.(zoomPhotoView(photo.view, photo.view.zoom * factor));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [enableDragPosition, onEditView, n, index]);
 
   if (n === 0) {
     return (
@@ -198,7 +416,7 @@ export default function UserPageTopGallery({
   }
 
   const dragHandlers =
-    enableDragPosition && onDragPositionY
+    enableDragPosition && (onDragPositionY || onEditView)
       ? {
           onPointerDown: handlePointerDown,
           onPointerMove: handlePointerMove,
@@ -230,16 +448,16 @@ export default function UserPageTopGallery({
         >
           {n === 1 ? (
             <div
-              className={`${styles.singleWrap} ${enableDragPosition ? styles.dragArea : ''}`}
+              ref={activeFrameRef}
+              className={`${styles.singleWrap} ${enableDragPosition && list[0].view ? styles.dragArea : ''}`}
+              style={
+                list[0].view
+                  ? { position: 'relative', ...(enableDragPosition ? { cursor: 'grab' } : {}) }
+                  : undefined
+              }
               {...dragHandlers}
             >
-              <img
-                src={list[0].url}
-                alt=""
-                className={styles.singleImg}
-                style={cssObjectPositionFromPhotoY(list[0].position)}
-                draggable={false}
-              />
+              <FramedPhoto photo={list[0]} className={styles.singleImg} />
             </div>
           ) : (
             <div
@@ -262,13 +480,7 @@ export default function UserPageTopGallery({
                   onClick={goFarPrev}
                   aria-label="2枚前の写真を表示"
                 >
-                  <img
-                    src={list[farPrevIdx].url}
-                    alt=""
-                    className={styles.slideImg}
-                    style={cssObjectPositionFromPhotoY(list[farPrevIdx].position)}
-                    draggable={false}
-                  />
+                  <FramedPhoto photo={list[farPrevIdx]} className={styles.slideImg} />
                 </button>
               ) : null}
 
@@ -279,27 +491,17 @@ export default function UserPageTopGallery({
                   onClick={goPrev}
                   aria-label="前の写真を表示"
                 >
-                  <img
-                    src={list[prevIdx].url}
-                    alt=""
-                    className={styles.slideImg}
-                    style={cssObjectPositionFromPhotoY(list[prevIdx].position)}
-                    draggable={false}
-                  />
+                  <FramedPhoto photo={list[prevIdx]} className={styles.slideImg} />
                 </button>
               ) : null}
 
               <div
-                className={`${styles.slide} ${styles.slideActive} ${enableDragPosition ? styles.dragArea : ''}`}
+                ref={activeFrameRef}
+                className={`${styles.slide} ${styles.slideActive} ${enableDragPosition && list[index].view ? styles.dragArea : ''}`}
+                style={enableDragPosition && list[index].view ? { cursor: 'grab' } : undefined}
                 {...dragHandlers}
               >
-                <img
-                  src={list[index].url}
-                  alt=""
-                  className={styles.slideImg}
-                  style={cssObjectPositionFromPhotoY(list[index].position)}
-                  draggable={false}
-                />
+                <FramedPhoto photo={list[index]} className={styles.slideImg} />
               </div>
 
               {showNext ? (
@@ -309,13 +511,7 @@ export default function UserPageTopGallery({
                   onClick={goNext}
                   aria-label="次の写真を表示"
                 >
-                  <img
-                    src={list[nextIdx].url}
-                    alt=""
-                    className={styles.slideImg}
-                    style={cssObjectPositionFromPhotoY(list[nextIdx].position)}
-                    draggable={false}
-                  />
+                  <FramedPhoto photo={list[nextIdx]} className={styles.slideImg} />
                 </button>
               ) : null}
 
@@ -326,13 +522,7 @@ export default function UserPageTopGallery({
                   onClick={goFarNext}
                   aria-label="2枚先の写真を表示"
                 >
-                  <img
-                    src={list[farNextIdx].url}
-                    alt=""
-                    className={styles.slideImg}
-                    style={cssObjectPositionFromPhotoY(list[farNextIdx].position)}
-                    draggable={false}
-                  />
+                  <FramedPhoto photo={list[farNextIdx]} className={styles.slideImg} />
                 </button>
               ) : null}
             </div>

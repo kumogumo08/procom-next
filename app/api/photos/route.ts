@@ -8,6 +8,7 @@ import { listingPhotoChanged } from '@/lib/ownedPhotoPath';
 import { missingNewOwnedPhoto, retainReplacedPhotos } from '@/lib/photoGc';
 import { nextContentStamp } from '@/lib/profileContent';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
+import { clampPhotoView, readPhotoView } from '@/lib/photoPosition';
 import { resolveSessionUid } from '@/lib/session';
 
 /** レガシー互換。呼び出し元が無い場合は削除可（PhotoSlider 等は /api/uploadPhotos + /api/user/[uid] を使用） */
@@ -42,16 +43,25 @@ export async function POST(req: NextRequest) {
       if (pos !== undefined && (typeof pos !== 'number' || Number.isNaN(pos))) {
         return NextResponse.json({ error: 'position が不正です' }, { status: 400 });
       }
+      const parsed = readPhotoView((p as { view?: unknown }).view);
+      if (!parsed.ok) {
+        return NextResponse.json({ error: '写真の表示設定が不正です' }, { status: 400 });
+      }
     }
 
     const userRef = db.collection('users').doc(uid);
     const existingSnap = await userRef.get();
-    const nextPhotos = photos.map((p: { url: string; position?: number }) => ({
-      url: p.url,
-      ...(typeof p.position === 'number' && !Number.isNaN(p.position)
-        ? { position: Math.min(100, Math.max(0, p.position)) }
-        : {}),
-    }));
+    const nextPhotos = photos.map((p: { url: string; position?: number; view?: unknown }) => {
+      const parsed = readPhotoView(p.view);
+      const view = parsed.ok ? parsed.view : undefined;
+      return {
+        url: p.url,
+        ...(typeof p.position === 'number' && !Number.isNaN(p.position)
+          ? { position: Math.min(100, Math.max(0, p.position)) }
+          : {}),
+        ...(view ? { view: clampPhotoView(view) } : {}),
+      };
+    });
     const beforePhotos = existingSnap.get('profile.photos');
     const missingPhoto = await missingNewOwnedPhoto(uid, bucket.name, beforePhotos, nextPhotos);
     if (missingPhoto) {

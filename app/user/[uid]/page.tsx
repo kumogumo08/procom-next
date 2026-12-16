@@ -13,7 +13,7 @@ import { coerceAppsFromFirestore } from '@/lib/appProjects';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import UserPageSectionsClient from '@/components/UserPageSectionsClient';
-import { clampPhotoPositionY } from '@/lib/photoPosition';
+import { photoForClient, type ClientPhoto } from '@/lib/photoPosition';
 import { resolveSectionOrder } from '@/lib/blockLayout';
 import { FAN_ACCOUNT_KIND } from '@/lib/accountKind';
 import { isOnboardingBlocked, readOnboardingGate } from '@/lib/onboarding';
@@ -165,13 +165,10 @@ export default async function UserPage({
     );
   }
 
-  const photos = (profile?.photos || [])
-    .map((p: any) => {
-      if (typeof p === 'string') return { url: p, position: clampPhotoPositionY(undefined) };
-      if (p?.url) return { url: p.url, position: clampPhotoPositionY(p.position) };
-      return null;
-    })
-    .filter(Boolean) as { url: string; position: number }[];
+  const rawPhotos: unknown[] = Array.isArray(profile?.photos) ? profile.photos : [];
+  const photos = rawPhotos
+    .map((item) => photoForClient(item))
+    .filter((item): item is ClientPhoto => item != null);
 
   const sectionOrder = resolveSectionOrder(
     calendarProPlacementSettings(profile?.settings).sectionOrder,

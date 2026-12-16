@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import PhotoSlider from '@/components/PhotoSlider';
 import ProfileActivityTabs from '@/components/ProfileActivityTabs';
 import UserPageTopGallery from '@/components/UserPageTopGallery';
-import { clampPhotoPositionY } from '@/lib/photoPosition';
+import { clampPhotoPositionY, clampPhotoView, zoomPhotoView, type PhotoView } from '@/lib/photoPosition';
 import {
   currentIndexAfterMoveToFront,
   currentIndexAfterSwap,
@@ -18,7 +18,62 @@ export type Photo = {
   url: string;
   /** 縦方向のトリミング位置 0=上 100=下（object-position: center Y%） */
   position?: number;
+  /** 未設定のときは従来の cover。zoom=1 は全体表示、最大 3 */
+  view?: PhotoView;
 };
+
+function photoForSave(photo: Photo): Photo {
+  const next: Photo = { url: photo.url, position: clampPhotoPositionY(photo.position) };
+  if (photo.view) next.view = clampPhotoView(photo.view);
+  return next;
+}
+
+function ViewAdjustControls({
+  idPrefix,
+  view,
+  onChange,
+  onReset,
+}: {
+  idPrefix: string;
+  view?: PhotoView;
+  onChange: (view: PhotoView) => void;
+  onReset: () => void;
+}) {
+  const zoom = view?.zoom ?? 1;
+  return (
+    <>
+      <div className={styles.positionRow}>
+        <label className={styles.positionLabel} htmlFor={`${idPrefix}-zoom`}>
+          {view ? `拡大 ${zoom.toFixed(2)}倍` : '拡大（未調整）'}
+        </label>
+        <input
+          id={`${idPrefix}-zoom`}
+          className={styles.positionRange}
+          type="range"
+          min={1}
+          max={3}
+          step={0.01}
+          value={zoom}
+          onChange={(e) =>
+            onChange(zoomPhotoView(view ?? { zoom: 1, x: 0.5, y: 0.5 }, Number(e.target.value)))
+          }
+        />
+      </div>
+      <div className={styles.positionPresets}>
+        <button
+          type="button"
+          className={styles.presetBtn}
+          onClick={() => onChange({ zoom: 1, x: 0.5, y: 0.5 })}
+        >
+          全体表示
+        </button>
+        <button type="button" className={styles.presetBtn} onClick={onReset} disabled={!view}>
+          リセット
+        </button>
+      </div>
+    </>
+  );
+}
 
 type Props = {
   uid: string;
@@ -85,6 +140,27 @@ export default function PhotoSliderBlock({
     },
     [setPhotos, current]
   );
+
+  const setCurrentView = useCallback(
+    (view: PhotoView) => {
+      if (!setPhotos) return;
+      const next = clampPhotoView(view);
+      setPhotos((prev) => prev.map((p, i) => (i === current ? { ...p, view: next } : p)));
+    },
+    [setPhotos, current]
+  );
+
+  const clearCurrentView = useCallback(() => {
+    if (!setPhotos) return;
+    setPhotos((prev) =>
+      prev.map((p, i) => {
+        if (i !== current || !p.view) return p;
+        const rest = { ...p };
+        delete rest.view;
+        return rest;
+      })
+    );
+  }, [setPhotos, current]);
 
   const setMainPhoto = useCallback(
     (photoIndex: number) => {
@@ -186,16 +262,16 @@ export default function PhotoSliderBlock({
           throw new Error('画像アップロード結果が不正です');
         }
 
-        uploaded = data.urls.map((url: string, i: number) => ({
-          url,
-          position: clampPhotoPositionY(photos[i]?.position),
-        }));
+        uploaded = data.urls.map((url: string, i: number) =>
+          photoForSave({
+            url,
+            position: photos[i]?.position,
+            view: photos[i]?.view,
+          })
+        );
       } else {
         // アップロードなし。既存URLのまま保存
-        uploaded = photos.map((p) => ({
-          url: p.url,
-          position: clampPhotoPositionY(p.position),
-        }));
+        uploaded = photos.map((p) => photoForSave(p));
       }
 
       // Firestoreに保存（共通処理）
@@ -266,6 +342,7 @@ export default function PhotoSliderBlock({
             onActiveIndexChange={setCurrent}
             enableDragPosition
             onDragPositionY={setPositionY}
+            onEditView={setCurrentView}
           />
           {showProfileActivityTabs ? (
             <ProfileActivityTabs current="profile" profileUid={uid} />
@@ -291,7 +368,11 @@ export default function PhotoSliderBlock({
                 ))}
               </div>
             ) : null}
-            <p className={styles.dragHint}>画像を上下にドラッグしても調整できます。</p>
+            <p className={styles.dragHint}>
+              {photos[current]?.view
+                ? 'ドラッグで位置、ピンチまたはホイールで拡大できます。写真の切り替えは矢印と左右の写真です。'
+                : '未調整です。スワイプで写真を切り替え、縦スクロールはページが動きます。縦位置はスライダーです。'}
+            </p>
             <div className={styles.positionRow}>
               <label className={styles.positionLabel} htmlFor="photoPositionY">
                 縦の位置 {currentY}%
@@ -303,20 +384,27 @@ export default function PhotoSliderBlock({
                 min={0}
                 max={100}
                 value={currentY}
+                disabled={Boolean(photos[current]?.view)}
                 onChange={(e) => setPositionY(Number(e.target.value))}
               />
             </div>
             <div className={styles.positionPresets}>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(0)}>
+              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(0)} disabled={Boolean(photos[current]?.view)}>
                 上
               </button>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(50)}>
+              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(50)} disabled={Boolean(photos[current]?.view)}>
                 中央
               </button>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(100)}>
+              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(100)} disabled={Boolean(photos[current]?.view)}>
                 下
               </button>
             </div>
+            <ViewAdjustControls
+              idPrefix="photoZoom"
+              view={photos[current]?.view}
+              onChange={setCurrentView}
+              onReset={clearCurrentView}
+            />
             <p className={styles.positionHint}>上のプレビューにすぐ反映されます。「写真を保存」で確定してください。</p>
           </div>
         </>

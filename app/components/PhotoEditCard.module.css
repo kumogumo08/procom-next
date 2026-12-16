@@ -451,6 +451,15 @@
   background: #e2e8f0;
 }
 
+.presetBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.presetBtn:disabled:hover {
+  background: #f1f5f9;
+}
+
 .positionHint {
   margin: 0;
   font-size: 0.6875rem;

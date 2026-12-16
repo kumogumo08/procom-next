@@ -2,7 +2,7 @@ import { manualCalendarEvent } from '@/lib/calendar';
 import { coerceBaseProducts, coerceBaseProductsSettings } from '@/lib/baseProducts';
 import { coerceStoresProducts, coerceStoresProductsSettings } from '@/lib/storesProducts';
 import { MAX_SHOP_DESCRIPTION } from '@/lib/productGallery';
-import { clampPhotoPositionY } from '@/lib/photoPosition';
+import { clampPhotoPositionY, clampPhotoView, readPhotoView, type PhotoView } from '@/lib/photoPosition';
 import { normalizeInstagramUrl } from '@/lib/sns';
 import { createdAtToMillis } from '@/lib/publicUserDirectory';
 
@@ -36,14 +36,20 @@ function youtubeMode(value: unknown): string {
   return mode === '' || mode === 'latest' ? 'latest' : mode;
 }
 
-function photosOf(value: unknown): Array<{ url: string; position: number }> {
+function photosOf(value: unknown): Array<{ url: string; position: number; view?: PhotoView }> {
   if (!Array.isArray(value)) return [];
-  const photos: Array<{ url: string; position: number }> = [];
+  const photos: Array<{ url: string; position: number; view?: PhotoView }> = [];
   for (const item of value) {
     const url = typeof item === 'string' ? item.trim() : text(item && typeof item === 'object' ? (item as { url?: unknown }).url : '');
     if (!url) continue;
     const rawPosition = item && typeof item === 'object' ? (item as { position?: unknown }).position : undefined;
-    photos.push({ url, position: clampPhotoPositionY(rawPosition) });
+    const photo: { url: string; position: number; view?: PhotoView } = {
+      url,
+      position: clampPhotoPositionY(rawPosition),
+    };
+    const parsed = readPhotoView(item && typeof item === 'object' ? (item as { view?: unknown }).view : undefined);
+    if (parsed.ok && parsed.view) photo.view = clampPhotoView(parsed.view);
+    photos.push(photo);
   }
   return photos;
 }

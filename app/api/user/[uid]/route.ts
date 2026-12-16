@@ -26,7 +26,7 @@ import {
   validateRawAppsPayloadForProfile,
 } from '@/lib/appProjects';
 import { enrichAppsWithStoreIcons } from '@/lib/appIcons';
-import { clampPhotoPositionY } from '@/lib/photoPosition';
+import { clampPhotoPositionY, clampPhotoView, photoForClient, readPhotoView, type ClientPhoto } from '@/lib/photoPosition';
 import { mergeProfileSettings } from '@/lib/blockLayout';
 import {
   coerceProductGallery,
@@ -235,20 +235,10 @@ export async function GET(
     const calendarAccess = calendarProAccess(storedProfile, uid, viewer, data);
     const rawProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
 
-    const photos = Array.isArray(rawProfile.photos)
-      ? rawProfile.photos
-          .map((p: any) => {
-            if (typeof p === 'string') return { url: p, position: clampPhotoPositionY(undefined) };
-            if (p?.url) {
-              return {
-                url: p.url,
-                position: clampPhotoPositionY(p.position),
-              };
-            }
-            return null;
-          })
-          .filter(Boolean) as { url: string; position: number }[]
-      : [];
+    const rawPhotos: unknown[] = Array.isArray(rawProfile.photos) ? rawProfile.photos : [];
+    const photos = rawPhotos
+      .map((item) => photoForClient(item))
+      .filter((item): item is ClientPhoto => item != null);
 
     // 🔧 instagramPostUrl の正規化
     const normalizedInstagramUrl = normalizeInstagramUrl(rawProfile.instagramPostUrl ?? '');
@@ -449,17 +439,28 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
           position: clampPhotoPositionY(existingProfile.photos?.[i]?.position),
         }));
       } else {
-        profile.photos = nonBase64Photos.map((photo: any, i: number) => {
+        const nextPhotos: { url: string; position: number; view?: { zoom: number; x: number; y: number } }[] = [];
+        for (let i = 0; i < nonBase64Photos.length; i++) {
+          const photo = nonBase64Photos[i];
           const url = photo.url;
           let y = photo.position;
           if (typeof y !== 'number' || Number.isNaN(y)) {
             const ex = existingProfile.photos?.[i];
-            if (ex && typeof ex === 'object' && typeof (ex as any).position === 'number') {
-              y = (ex as any).position;
+            if (ex && typeof ex === 'object' && typeof (ex as { position?: unknown }).position === 'number') {
+              y = (ex as { position: number }).position;
             }
           }
-          return { url, position: clampPhotoPositionY(y) };
-        });
+          const parsed = readPhotoView(photo.view);
+          if (!parsed.ok) {
+            return NextResponse.json({ error: '写真の表示設定が不正です' }, { status: 400 });
+          }
+          nextPhotos.push({
+            url,
+            position: clampPhotoPositionY(y),
+            ...(parsed.view ? { view: clampPhotoView(parsed.view) } : {}),
+          });
+        }
+        profile.photos = nextPhotos;
       }
     }
 

@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { getAuth, confirmPasswordReset } from 'firebase/auth';
 import { firebaseApp } from '@/lib/firebaseClient';
 import Image from 'next/image';
@@ -10,20 +9,25 @@ import AuthPageShell from '@/components/AuthPageShell';
 export default function ResetPage() {
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const oobCode = searchParams.get('oobCode');
+  const [oobCode, setOobCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const { hash, pathname, search } = window.location;
+    const code = new URLSearchParams(hash.slice(1)).get('oobCode') ?? new URLSearchParams(search).get('oobCode');
+    if (code) setOobCode(code);
+    if (hash || search) window.history.replaceState(window.history.state, '', pathname);
+  }, []);
 
   const handleReset = async () => {
     if (!oobCode || !password) return;
     try {
       const auth = getAuth(firebaseApp);
       await confirmPasswordReset(auth, oobCode, password);
+      setOobCode(null);
       setMessage('✅ パスワードが変更されました。ログインページに移動します...');
-      setTimeout(() => router.push('/login'), 3000);
-    } catch (err) {
+      setTimeout(() => window.location.replace('/login'), 3000);
+    } catch {
       setMessage('❌ パスワードの再設定に失敗しました');
-      console.error(err);
     }
   };
 
@@ -35,12 +39,14 @@ export default function ResetPage() {
         <input
           type="password"
           placeholder="新しいパスワード"
+          disabled={!oobCode}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="w-full px-4 py-2 border border-gray-300 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-blue-400"
         />
         <button
           onClick={handleReset}
+          disabled={!oobCode || !password}
           className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition"
         >
           パスワードを変更

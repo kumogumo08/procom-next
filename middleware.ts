@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { allowsMutationOrigin, requiresMutationOrigin } from '@/lib/requestOrigin';
+import { allowsMutationOrigin, isTrustedOrigin, requiresMutationOrigin } from '@/lib/requestOrigin';
+import { cleanAuthLocation } from '@/lib/authPageUrl';
 
 const RENDER_HOST = 'procom-next.onrender.com';
 const PRODUCTION_HOST = 'procom.jp';
@@ -19,6 +20,8 @@ const REDIRECT_EXCLUDED_PATHS = new Set([
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const rawHost = forwardedHost ?? request.headers.get('host') ?? '';
   if (requiresMutationOrigin(request.method, path) && !allowsMutationOrigin(
     request.headers, process.env.NODE_ENV === 'development', process.env.PROCOM_EMULATOR === '1',
   )) {
@@ -27,12 +30,28 @@ export function middleware(request: NextRequest) {
     });
   }
 
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    const location = cleanAuthLocation(path, request.nextUrl.search);
+    if (location) {
+      const publicOrigin = `https://${rawHost}`;
+      const localOrigin = `http://${rawHost}`;
+      const dev = process.env.NODE_ENV === 'development';
+      const localAllowed = (dev && isTrustedOrigin(localOrigin, true)) ||
+        (process.env.PROCOM_EMULATOR === '1' &&
+          (localOrigin === 'http://127.0.0.1:3100' || localOrigin === 'http://localhost:3100'));
+      const origin = isTrustedOrigin(publicOrigin, false) ? publicOrigin
+        : localAllowed ? localOrigin : `https://${PRODUCTION_HOST}`;
+      return NextResponse.redirect(new URL(location, origin), {
+        status: 303,
+        headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
+      });
+    }
+  }
+
   if (REDIRECT_EXCLUDED_PATHS.has(path)) {
     return NextResponse.next();
   }
 
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const rawHost = forwardedHost ?? request.headers.get('host') ?? '';
   const host = rawHost.split(':')[0].toLowerCase();
 
   if (host !== RENDER_HOST) {

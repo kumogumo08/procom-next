@@ -39,7 +39,7 @@ export default function AccountSettingsPage() {
         </Suspense>
         <AccountSettingsForm />
       </main>
-      <Footer />
+      <Footer analytics={false} />
     </>
   );
 }

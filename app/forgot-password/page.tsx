@@ -15,8 +15,7 @@ export default function ForgotPasswordPage() {
     try {
       await sendPasswordResetEmail(auth, email);
       setMessage('✅ リセット用メールを送信しました。メールをご確認ください。');
-    } catch (error: any) {
-      console.error(error);
+    } catch {
       setMessage('❌ エラーが発生しました。メールアドレスをご確認ください。');
     }
   };

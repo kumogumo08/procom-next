@@ -55,4 +55,10 @@ Google Cloud Consoleで対象プロジェクトの **Firestore → Databases →
 
 CSPはReport-Onlyで開始する。YouTube・TikTok・X・Firebase Auth・Stripeの候補ホストを明示し、外部画像と動画関連機能を維持する。違反収集先は設けず、強制化の前に実サービスでブラウザのコンソールを確認する。 `/reset` のGETとRenderの既存の認証ページ除外を維持する。 [CSP Report-Onlyの仕様](https://www.w3.org/TR/CSP3/#cspro-header)
 
-既存の分析コードはページのクエリを含むパスを組み立てる。再設定URLのクエリが分析サービスに送られるかは未検証。Referrer-Policyの確認とは別の残課題とする。
+## 認証URLとPhase 2の最終確認
+
+共通レイアウトのGA4がクエリ付きの `page_path` を組み立て、認証フッターの別のGA4タグにもURLが渡り得た。認証画面では両方の測定を無効化し、一般画面でもGA4に明示的に渡すURLからクエリとフラグメントを取り除いた。認証画面の応答は `no-referrer`、`private, no-store`。再設定メールのURLを最初に受けた後は必要なコードだけを同一サイト上のフラグメントに移し、ブラウザが取得したらアドレス欄から消す。コードはFirebase Authの再設定リクエストに使い、SDK例外の内容は認証画面のコンソールに出さない。再設定の途中でページを再読込した場合は、メール内のリンクを開き直す。
+
+Firebaseが生成するメールリンクでは、最初のHTTPSリクエストにクエリが含まれるため、アプリ到達前のRender側のHTTPログをコードで隠すことはできない。Renderのログ設定・履歴と、GA4に過去の値が保持されたかは未確認。閲覧権限、保存期間、クエリ除去の可否は運用側で確認する。 [Firebaseのメールアクション仕様](https://firebase.google.com/docs/auth/custom-email-handler/) [RenderのHTTPログ仕様](https://render.com/docs/logging)
+
+Phase 2では依存脆弱性への対応、Firebase設定監査と公開設定の記録、画像アップロード制限、退会・停止との競合防止、公開APIの頻度制限、CSRFとセキュリティヘッダー、認証URLの保護を実施した。保留事項は依存関係監査に記載した警告、旧数値型TTLデータの移行、登録APIの残留する時間差、CSP強制化前の互換性確認、認証URLの既存ログと過去の分析データの確認。

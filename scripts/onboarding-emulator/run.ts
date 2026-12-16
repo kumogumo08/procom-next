@@ -150,6 +150,58 @@ function profileOf(data: Record<string, unknown> | undefined): Record<string, un
   return profile && typeof profile === 'object' ? (profile as Record<string, unknown>) : {};
 }
 
+async function checkResetDelivery(browser: import('playwright').Browser, admin: typeof import('../../app/lib/firebase').admin) {
+  const resetEmail = `reset-private-${suffix}@demo.local`;
+  const resetUser = await admin.auth().createUser({ email: resetEmail, password: PASSWORD });
+  try {
+    const issued = new URL(await admin.auth().generatePasswordResetLink(resetEmail));
+    const code = issued.searchParams.get('oobCode');
+    if (!code) throw new Error('The Auth Emulator did not issue a password reset code');
+    const initial = new URL('/reset', ORIGIN);
+    initial.searchParams.set('oobCode', code);
+    initial.searchParams.set('mode', 'resetPassword');
+    const resetTab = await browser.newPage();
+    let leaked = false;
+    let analytics = false;
+    let redeemed = false;
+    const authEmulator = `http://${EMULATOR.authHost}/`;
+    await resetTab.route(/^https:\/\//, (route) => route.abort());
+    await resetTab.addInitScript(() => {
+      Object.assign(window, { initialResetFragment: location.hash.startsWith('#oobCode=') });
+    });
+    resetTab.on('request', (req) => {
+      const url = req.url();
+      const referer = req.headers().referer ?? '';
+      if (url !== initial.href && (url.includes(code) || referer.includes(code))) leaked = true;
+      if (/google-analytics|googletagmanager/.test(url)) analytics = true;
+      if (url.startsWith(authEmulator) && url.includes('accounts:resetPassword')) {
+        redeemed ||= !!req.postData()?.includes(code);
+      }
+    });
+    const redirect = await fetch(initial, { redirect: 'manual' });
+    const to = new URL(redirect.headers.get('location') ?? '', ORIGIN);
+    const reloadUrl = redirect.status === 303 && !to.search && new URLSearchParams(to.hash.slice(1)).get('oobCode') === code;
+    if (!reloadUrl) throw new Error(`Password reset redirect failed, HTTP ${redirect.status}, fragment=${!!to.hash}`);
+    await resetTab.goto(initial.href);
+    try {
+      await resetTab.getByPlaceholder('新しいパスワード').fill('ResetPass2', { timeout: 10_000 });
+    } catch {
+      const initialFragment = await resetTab.evaluate(() => (window as Window & { initialResetFragment?: boolean }).initialResetFragment);
+      throw new Error(`The browser did not recover the reset code from the redirect (initial fragment: ${initialFragment})`);
+    }
+    await resetTab.getByRole('button', { name: 'パスワードを変更' }).click();
+    await resetTab.getByText('パスワードが変更されました', { exact: false }).waitFor();
+    await resetTab.waitForURL((url) => url.pathname === '/login' && !url.search && !url.hash &&
+      (url.origin === ORIGIN || url.origin === `http://localhost:${EMULATOR.nextPort}`));
+    const newCredential = await signIn(resetEmail, 'ResetPass2');
+    row('再設定コードをFirebase Authだけに送信',
+      reloadUrl && !leaked && !analytics && redeemed && !!newCredential ? 'pass' : 'fail',
+      'Chromium / Auth Emulator / query, Referer and analytics');
+  } finally {
+    await admin.auth().deleteUser(resetUser.uid);
+  }
+}
+
 async function main(): Promise<number> {
   if (!refuseKeyRead()) return 1;
   if (!(await emulatorReady())) {
@@ -251,6 +303,17 @@ async function main(): Promise<number> {
     row('サーバー接続先', 'pass', 'EmulatorのトークンでAuthのみのアカウントを拒否した');
 
     const mainEmail = `main-${suffix}@demo.local`;
+    if (process.argv.includes('--reset-only')) {
+      const { chromium } = await import('playwright');
+      const browser = await chromium.launch();
+      try {
+        await checkResetDelivery(browser, admin);
+        return rows.some((item) => item.status === 'fail') ? 1 : 0;
+      } finally {
+        await browser.close();
+      }
+    }
+
     const mainName = `EmuMain${suffix}`;
     const mainTitle = `Title${suffix}`;
     const mainJar: CookieJar = new Map();
@@ -434,7 +497,7 @@ async function main(): Promise<number> {
     row('リセットの表示と既存サービス認証',
       reset.status === 200 && reset.headers.get('x-frame-options') === 'SAMEORIGIN' &&
       reset.headers.get('x-content-type-options') === 'nosniff' &&
-      reset.headers.get('referrer-policy') === 'strict-origin-when-cross-origin' &&
+      reset.headers.get('referrer-policy') === 'no-referrer' &&
       reset.headers.get('permissions-policy')?.includes('camera=()') &&
       policy.includes('https://www.tiktok.com') && policy.includes('https://platform.twitter.com') &&
       !reset.headers.has('content-security-policy') && !reset.headers.has('x-powered-by') &&
@@ -468,6 +531,8 @@ async function main(): Promise<number> {
       }, embedUrls);
       await Promise.all(embedUrls.map((url) => page.frameLocator(`iframe[src="${url}"]`).getByText('embed mock').waitFor()));
       row('Report-Onlyで外部フレームの表示を維持', 'pass', 'Chromium / mocked providers');
+
+      await checkResetDelivery(browser, admin);
     } finally {
       await browser.close();
     }

@@ -9,9 +9,10 @@ const linkClass: string = "text-white hover:underline mx-1";
 type FooterProps = {
   /** 認証ページだけ、AuthHeader と同じ背景にする。 */
   tone?: 'default' | 'auth';
+  analytics?: boolean;
 };
 
-const Footer: React.FC<FooterProps> = ({ tone = 'default' }) => {
+const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 'auth' }) => {
   const auth = tone === 'auth';
   return (
     <footer
@@ -58,19 +59,25 @@ const Footer: React.FC<FooterProps> = ({ tone = 'default' }) => {
         <Link href="/help"><span className={auth ? styles.link : linkClass}>ヘルプ</span></Link>
       </p>
 
-      {/* ✅ Google Analyticsタグ */}
-      <Script
-        strategy="afterInteractive"
-        src="https://www.googletagmanager.com/gtag/js?id=G-Q35GSFMBR5"
-      />
-      <Script id="google-analytics" strategy="afterInteractive">
-        {`
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', 'G-Q35GSFMBR5');
-        `}
-      </Script>
+      {analytics && (
+        <>
+          <Script
+            strategy="afterInteractive"
+            src="https://www.googletagmanager.com/gtag/js?id=G-Q35GSFMBR5"
+          />
+          <Script id="google-analytics" strategy="afterInteractive">
+            {`
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+              gtag('config', 'G-Q35GSFMBR5', {
+                page_location: window.location.origin + window.location.pathname,
+                page_referrer: document.referrer.split(/[?#]/, 1)[0],
+              });
+            `}
+          </Script>
+        </>
+      )}
     </footer>
   );
 };

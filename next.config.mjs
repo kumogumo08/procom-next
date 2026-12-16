@@ -39,6 +39,13 @@ const nextConfig = {
         { key: 'Content-Security-Policy-Report-Only', value: reportOnlyCsp },
       ],
     }];
+    rules.push({
+      source: '/:page(login|register|forgot-password|reset|profile/setup|account|account/suspended|deleted)',
+      headers: [
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'Cache-Control', value: 'private, no-store' },
+      ],
+    });
     if (process.env.NODE_ENV === 'production') {
       rules.push({
         source: '/:path*',

@@ -1,22 +1,31 @@
 'use client'
 
 import { useEffect } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
+import { isAuthPage } from '@/lib/authPageUrl';
 
-const GA_ID = 'G-P67MF94JZX'; // ← あなたの測定IDに置き換えてください
+const GA_ID = 'G-P67MF94JZX';
+const FOOTER_GA_ID = 'G-Q35GSFMBR5';
 
 export default function Analytics() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const authPage = isAuthPage(pathname);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+    Object.assign(window, {
+      [`ga-disable-${GA_ID}`]: authPage,
+      [`ga-disable-${FOOTER_GA_ID}`]: authPage,
+    });
+    if (authPage || typeof window.gtag !== 'function') return;
+    window.gtag('config', GA_ID, {
+      page_path: pathname,
+      page_location: window.location.origin + pathname,
+      page_referrer: document.referrer ? document.referrer.split(/[?#]/, 1)[0] : '',
+    });
+  }, [authPage, pathname]);
 
-    const query = searchParams.toString();
-    const url = query ? `${pathname}?${query}` : pathname;
-    window.gtag('config', GA_ID, { page_path: url });
-  }, [pathname, searchParams]);
+  if (authPage) return null;
 
   return (
     <>
@@ -34,6 +43,8 @@ export default function Analytics() {
             gtag('js', new Date());
             gtag('config', '${GA_ID}', {
               page_path: window.location.pathname,
+              page_location: window.location.origin + window.location.pathname,
+              page_referrer: document.referrer.split(/[?#]/, 1)[0],
             });
           `,
         }}

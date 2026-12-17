@@ -71,13 +71,9 @@ export default async function TopPage() {
 
   return (
     <main className={styles.page}>
-      <div className={`${styles.heroStrip} ${styles.topHeroBackground}`}>
-        {/* モバイルヒーローの sticky 親を本文だけにし、画像まで追従させない */}
-        <div>
-          <TopLandingHero />
-        </div>
+      <TopLandingHero>
         <TopLandingVisual />
-      </div>
+      </TopLandingHero>
 
       <TopSpotlightUsers
         initialUsers={initialUsers}

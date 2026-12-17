@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
+import pageStyles from './top.module.css';
 import styles from './TopLandingHero.module.css';
 
 type SessionData = {
@@ -13,7 +14,7 @@ type SessionData = {
   isAdmin?: boolean;
 };
 
-export default function TopLandingHero() {
+export default function TopLandingHero({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionData>({ loggedIn: false });
   const [showMenu, setShowMenu] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -53,8 +54,8 @@ export default function TopLandingHero() {
 
   return (
     <>
-      <header className={styles.landingPc}>
-        <div className={styles.topLandingWrap}>
+      <div className={styles.navLayer}>
+        <div className={styles.navPc}>
           <div className={styles.headerBar}>
             <div className={styles.headerInner}>
               <Link href="/top" className={styles.logoLink}>
@@ -125,8 +126,68 @@ export default function TopLandingHero() {
               )}
             </div>
           </div>
+        </div>
+        <div className={styles.navMobile}>
+          <div className={styles.headerBar}>
+            <div className={styles.headerInner}>
+              <Link href="/top" className={styles.logoLink}>
+                <div className={styles.logo}>Procom</div>
+              </Link>
+              <div className={styles.iconButtons}>
+                <button
+                  type="button"
+                  onClick={() => setShowMenu((v) => !v)}
+                  className={styles.icon}
+                  aria-label="メニュー"
+                >
+                  ☰
+                </button>
+              </div>
+            </div>
+          </div>
+          {showMenu && (
+            <nav className={styles.menuBox}>
+              {session.loggedIn ? (
+                <>
+                  <p className={styles.greeting}>ようこそ、{session.name ?? session.username}さん！</p>
+                  <Link href="/mypage" className={styles.menuLink}>
+                    マイページ
+                  </Link>
+                  {session.isAdmin && (
+                    <>
+                      <Link href="/admin/news" className={styles.menuLink} style={{ color: 'orange' }}>
+                        NEWS管理
+                      </Link>
+                      <Link href="/admin/users" className={styles.menuLink} style={{ color: 'orange' }}>
+                        新規登録者
+                      </Link>
+                    </>
+                  )}
+                  <Link href="/account" className={styles.menuLink}>
+                    設定
+                  </Link>
+                  <form action="/api/logout" method="POST">
+                    <button type="submit" className={styles.menuLink}>
+                      ログアウト
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <Link href="/login" className={styles.menuLink}>
+                  ログイン
+                </Link>
+              )}
+            </nav>
+          )}
+        </div>
+      </div>
 
-          <div className={styles.topHeroBody}>
+      <div className={`${pageStyles.heroStrip} ${pageStyles.topHeroBackground}`}>
+        {/* モバイルヒーローの sticky 親を本文だけにし、画像まで追従させない */}
+        <div>
+          <header className={styles.landingPc}>
+            <div className={styles.topLandingWrap}>
+              <div className={styles.topHeroBody}>
             <div className={styles.headlineWrap}>
               <h1 className={styles.heroHeadline}>活動を見つけてもらえる1ページに。</h1>
             </div>
@@ -157,29 +218,11 @@ export default function TopLandingHero() {
                 登録者を見る
               </Link>
             </div>
-          </div>
-        </div>
-      </header>
-
-      <header className={styles.landingMobile}>
-        <div className={styles.headerBar}>
-          <div className={styles.headerInner}>
-            <Link href="/top" className={styles.logoLink}>
-              <div className={styles.logo}>Procom</div>
-            </Link>
-            <div className={styles.iconButtons}>
-              <button
-                type="button"
-                onClick={() => setShowMenu((v) => !v)}
-                className={styles.icon}
-                aria-label="メニュー"
-              >
-                ☰
-              </button>
+              </div>
             </div>
-          </div>
-        </div>
+          </header>
 
+          <header className={styles.landingMobile}>
         <div className={styles.mobileLandingBlock}>
           <div className={styles.headlineWrap}>
             <h1 className={styles.heroHeadline}>
@@ -214,44 +257,10 @@ export default function TopLandingHero() {
             </Link>
           </div>
         </div>
-
-        {showMenu && (
-          <nav className={styles.menuBox}>
-            {session.loggedIn ? (
-              <>
-                <p className={styles.greeting}>ようこそ、{session.name ?? session.username}さん！</p>
-                <Link href="/mypage" className={styles.menuLink}>
-                  マイページ
-                </Link>
-                {session.isAdmin && (
-                  <>
-                    <Link href="/admin/news" className={styles.menuLink} style={{ color: 'orange' }}>
-                      NEWS管理
-                    </Link>
-                    <Link href="/admin/users" className={styles.menuLink} style={{ color: 'orange' }}>
-                      新規登録者
-                    </Link>
-                  </>
-                )}
-                <Link href="/account" className={styles.menuLink}>
-                  設定
-                </Link>
-                <form action="/api/logout" method="POST">
-                  <button type="submit" className={styles.menuLink}>
-                    ログアウト
-                  </button>
-                </form>
-              </>
-            ) : (
-              <>
-                <Link href="/login" className={styles.menuLink}>
-                  ログイン
-                </Link>
-              </>
-            )}
-          </nav>
-        )}
-      </header>
+          </header>
+        </div>
+        {children}
+      </div>
     </>
   );
 }

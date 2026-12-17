@@ -1,5 +1,33 @@
 /* /top LP 専用：細ナビ + コンパクトヒーロー（Header.module.css から分離） */
 
+/* ヒーロー枠の isolation の外。固定ナビとメニューをページ内容より手前に置く */
+.navLayer {
+  position: relative;
+  z-index: var(--z-header);
+  width: 100%;
+}
+
+.navMobile {
+  display: none;
+  position: relative;
+}
+
+@media screen and (max-width: 767px) {
+  .navPc {
+    display: none !important;
+  }
+
+  .navMobile {
+    display: block !important;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .navMobile {
+    display: none !important;
+  }
+}
+
 .landingPc {
   position: relative;
   color: #fff;
@@ -37,7 +65,7 @@
     padding: 0 12px 20px;
     position: sticky;
     top: 0;
-    z-index: 3000;
+    z-index: var(--z-header);
     overflow: visible;
   }
 }
@@ -74,7 +102,7 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  z-index: 100;
+  z-index: var(--z-header);
 }
 
 .headerInner {
@@ -157,7 +185,7 @@
   border-radius: 12px;
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);
   padding: 8px;
-  z-index: 100;
+  z-index: var(--z-header);
 }
 
 .topNavDropdownItem {
@@ -405,6 +433,7 @@
 }
 
 /* モバイル：トップバーは .headerBar / .headerInner と共通 */
+.navMobile .headerBar,
 .landingMobile .headerBar {
   padding: 0 12px;
 }
@@ -458,7 +487,7 @@
   width: 200px;
   border: 1px solid #ccc;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  z-index: 1000;
+  z-index: var(--z-header);
   padding: 10px;
 }
 

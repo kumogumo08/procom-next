@@ -15,6 +15,14 @@ TOPのヒーローとBentoの5素材をNext.jsの静的importに変更した。�
 
 ## Firestore索引と旧TTLデータ
 
-`rateLimits` は文書ID指定で参照し、`expiresAt` を検索やソートに使う箇所は確認できなかった。このフィールドの単一フィールド索引はコード上不要で、TTLポリシーと索引除外は併用できる。本番索引の実設定・旧数値型の残数は未確認。設定の変更は保留した。 [Firestore TTLと索引の仕様](https://firebase.google.com/docs/firestore/ttl)
+`rateLimits` は文書ID指定で参照し、`expiresAt` を検索やソートに使う箇所は確認できなかった。運用者は本番で両スコープの昇順・降順・配列インデックスを無効化済み。本番の自動インデックス画面で対象フィールドの除外行と、コレクショングループ側の既定値がすべて無効であることを確認した。TTL一覧では `rateLimits.expiresAt` と `supportEvents.expiresAt` がともにサービス提供状態だった。リポジトリでは `rateLimits.expiresAt` に `ttl: true` と `indexes: []` を設定した。 [FirestoreのJSON定義](https://firebase.google.com/docs/firestore/query-data/configure-indexes-json)
+
+本番の複合インデックス5件はすべて利用可能。既存定義4件に加え、本番にだけあった `publicProfiles` のコレクションスコープ（`hasPhoto` 昇順、`sortAtMs` 昇順）を収録した。末尾の `__name__` 昇順はFirestoreの既定順序に従う。
 
 旧数値型の整理は、既存のエクスポートがあればそれを優先し、対象を本番 `rateLimits` 内の妥当なUNIXミリ秒値に限定する。調査時点で期限切れのもの、未来の期限、不明な値を分けてドライランで件数を確認する。整理を承認した後は、[Phase 2の手順](security-audit.md#firestore-ttlの有効化手順)に沿い、更新時刻を前提条件として元の期限を保ったTimestampへ小分けで変換し、TTLの削除件数を監視する。条件が競合した文書は再読込し、Timestamp化済みなら除外する。今回は本番文書の走査、移行、削除を実施していない。
+
+## Phase 3の完了項目と残課題
+
+- 完了。規模別の費用試算、運用者確認値と予算の記録、TOP画像5点のキャッシュ最適化と本番確認、複合インデックス5件と `rateLimits.expiresAt` の定義反映。
+- 本番TOPは `7eb119c` の反映後、5点すべてでハッシュ付きURL、HTTP 200、画像のデコード、`Cache-Control: public, max-age=315360000, immutable` を確認した。
+- 残課題。締め済み月の請求額・転送実績による試算の補正、画像のキャッシュ改善効果の計測、旧数値型TTL文書の件数確認と整理。ユーザー画像の配信幅の変更は、転送実績と差し替え・削除・非公開時の要件に基づき再評価する。

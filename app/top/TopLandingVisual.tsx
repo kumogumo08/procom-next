@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import heroProfile from '../../public/images/top/hero-profile.webp';
 
 import styles from './top.module.css';
 
@@ -13,7 +14,7 @@ export default function TopLandingVisual() {
   return (
     <div className={styles.heroVisual}>
       <Image
-        src="/images/top/hero-profile.webp"
+        src={heroProfile}
         alt="スマートフォンとパソコンに表示されたProcomのプロフィール画面。SNS、アプリ、動画、イベントなどを紹介できます"
         width={PROFILE_WIDTH}
         height={PROFILE_HEIGHT}

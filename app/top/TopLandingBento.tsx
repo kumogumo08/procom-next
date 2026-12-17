@@ -1,9 +1,9 @@
-import Image from 'next/image';
+import Image, { type StaticImageData } from 'next/image';
 
 import { BENTO_FEATURES } from './bentoFeatures';
 import styles from './top.module.css';
 
-function BentoCardImage({ src, mediaClassName }: { src: string | null; mediaClassName: string }) {
+function BentoCardImage({ src, mediaClassName }: { src: StaticImageData | null; mediaClassName: string }) {
   if (!src) return null;
   return (
     <div className={`${styles.bentoCardMedia} ${mediaClassName}`.trim()}>

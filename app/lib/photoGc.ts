@@ -102,10 +102,18 @@ export async function retainReplacedPhotos(
  */
 export async function sweepExpiredPhotos(
   now = Date.now()
-): Promise<{ examined: number; deleted: number; kept: number }> {
+): Promise<{ examined: number; deleted: number; kept: number; failed: number; batchFull: boolean; oldestDueAt: number | null }> {
   const snap = await db.collection(PHOTO_GC).where('deleteAfterMs', '<=', now).limit(PHOTO_GC_SWEEP_LIMIT).get();
   let deleted = 0;
   let kept = 0;
+  async function keep(operation: Promise<unknown>) {
+    try {
+      await operation;
+      kept += 1;
+    } catch (err: unknown) {
+      console.error('photo gc reservation update failed:', err instanceof Error ? err.name : 'error');
+    }
+  }
   const referencedCache = new Map<string, { profile: Set<string>; listing: Set<string> } | null>();
   const boardCache = new Map<string, { board: unknown } | null>();
 
@@ -115,8 +123,7 @@ export async function sweepExpiredPhotos(
     const objectPath = data.objectPath;
     if (typeof objectPath === 'string' && objectPath.startsWith(`${PHOTO_BOARD_FOLDER}/`)) {
       if (!isSafePhotoBoardObject(uid, objectPath)) {
-        await doc.ref.delete().catch(() => undefined);
-        kept += 1;
+        await keep(doc.ref.delete());
         continue;
       }
       let board = boardCache.get(uid);
@@ -128,19 +135,16 @@ export async function sweepExpiredPhotos(
         } catch (err: unknown) {
           console.error('photo board gc read failed:', err instanceof Error ? err.name : 'error');
           boardCache.set(uid, null);
-          continue;
         }
       }
       if (board == null) continue;
       const action = photoBoardGcAction(uid, objectPath, board.board, bucket.name);
       if (action === 'referenced') {
-        await doc.ref.delete().catch(() => undefined);
-        kept += 1;
+        await keep(doc.ref.delete());
         continue;
       }
       if (action !== 'orphan') {
-        await doc.ref.update({ deleteAfterMs: now + PHOTO_RETENTION_MS }).catch(() => undefined);
-        kept += 1;
+        await keep(doc.ref.update({ deleteAfterMs: now + PHOTO_RETENTION_MS }));
         continue;
       }
       try {
@@ -153,8 +157,7 @@ export async function sweepExpiredPhotos(
       continue;
     }
     if (!isSafePhotoObject(uid, objectPath)) {
-      await doc.ref.delete().catch(() => undefined);
-      kept += 1;
+      await keep(doc.ref.delete());
       continue;
     }
 
@@ -179,19 +182,16 @@ export async function sweepExpiredPhotos(
       } catch (err: unknown) {
         console.error('photo gc read failed:', err instanceof Error ? err.name : 'error');
         referencedCache.set(uid, null);
-        continue;
       }
     }
     if (referenced == null) continue;
 
     if (referenced.profile.has(objectPath)) {
-      await doc.ref.delete().catch(() => undefined);
-      kept += 1;
+      await keep(doc.ref.delete());
       continue;
     }
     if (referenced.listing.has(objectPath)) {
-      await doc.ref.update({ deleteAfterMs: now + PHOTO_RETENTION_MS }).catch(() => undefined);
-      kept += 1;
+      await keep(doc.ref.update({ deleteAfterMs: now + PHOTO_RETENTION_MS }));
       continue;
     }
 
@@ -204,5 +204,8 @@ export async function sweepExpiredPhotos(
     }
   }
 
-  return { examined: snap.size, deleted, kept };
+  return {
+    examined: snap.size, deleted, kept, failed: snap.size - deleted - kept, batchFull: snap.size === PHOTO_GC_SWEEP_LIMIT,
+    oldestDueAt: snap.docs[0]?.get('deleteAfterMs') ?? null,
+  };
 }

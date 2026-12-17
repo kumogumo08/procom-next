@@ -2,7 +2,7 @@ import 'server-only';
 
 import { FieldValue, db } from '@/lib/firebase-admin';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
-import { calendarSyncEligible, calendarSyncTarget, withCalendarSyncLease } from '@/lib/calendarProSync';
+import { calendarSyncEligible, calendarSyncTarget, withCalendarSyncLease, calendarSyncTransaction, checkCalendarSyncDeadline } from '@/lib/calendarProSync';
 import { twitchIsFresh, TWITCH_FRESH_MS, type CalendarTwitchView } from '@/lib/calendarProTwitch';
 import { assertCalendarTwitchEnabled, CalendarTwitchError, calendarTwitchEnabled, findTwitchChannel, getTwitchSchedule } from '@/lib/calendarProTwitchApi';
 import { mergeTwitchSchedule } from '@/lib/calendarProTwitchSchedule';
@@ -165,23 +165,28 @@ export async function refreshCalendarTwitch(cleanupOnly = !calendarTwitchEnabled
     const now = Date.now();
     const expired = targetUid ? [] :
       (await accounts().where('expiresAt', '<=', now).limit(LINK_LIMIT).get()).docs;
-    await Promise.all(expired.map((doc) => db.runTransaction(async (tx) => {
-      const current = await tx.get(doc.ref);
-      if (current.exists && Number(current.get('expiresAt')) <= now) {
-        const events = (current.data() as Cache).events.filter((event) => twitchIsFresh(event, now));
-        tx.update(doc.ref, { events, expiresAt: expiry(events) });
+    if (expired.length) await calendarSyncTransaction(async (tx) => {
+      const snapshots = await tx.getAll(...expired.map((doc) => doc.ref));
+      for (const current of snapshots) {
+        if (current.exists && Number(current.get("expiresAt")) <= now) {
+          const events = (current.data() as Cache).events.filter((event) => twitchIsFresh(event, now));
+          tx.update(current.ref, { events, expiresAt: expiry(events) });
+        }
       }
-    })));
+    });
 
+    let oldestDueAt: number | null = null;
     let refreshed = 0;
     let failed = 0;
     let more = expired.length === LINK_LIMIT;
     if (!cleanupOnly) {
       const due = targetUid ? await calendarSyncTarget(targetUid, CALENDAR_TWITCH_FIELD, accounts()) :
         (await accounts().where('nextRefreshAt', '<=', now).limit(WORKER_PAGE).get()).docs;
+      oldestDueAt = targetUid ? null : due[0]?.get('nextRefreshAt') ?? null;
       const links = linksFrom(await registry().get());
       more ||= due.length === WORKER_PAGE;
       for (const account of due) {
+        checkCalendarSyncDeadline();
         const refs = links.filter((link) => link.channelId === account.id).map(({ uid }) => db.collection('users').doc(uid));
         const owners = refs.length ? await db.getAll(...refs) : [];
         const eligibleOwners = await Promise.all(owners.map(calendarSyncEligible));
@@ -201,17 +206,17 @@ export async function refreshCalendarTwitch(cleanupOnly = !calendarTwitchEnabled
           }
         }
 
-        const wrote = await db.runTransaction(async (tx) => {
+        const wrote = await calendarSyncTransaction(async (tx) => {
           const [current, block] = await tx.getAll(account.ref, blockEntry(account.id));
           if (!account.updateTime || !current.updateTime?.isEqual(account.updateTime) || isBlocked(block)) return false;
           tx.update(account.ref, update);
           return true;
         });
         if (wrote && succeeded) refreshed++;
-        if (retryAt) return { busy: false, refreshed, failed, purged: expired.length, more, retryAt };
+        if (retryAt) return { busy: false, refreshed, failed, purged: expired.length, oldestDueAt, more, retryAt };
       }
     }
-    return { busy: false, refreshed, failed, purged: expired.length, more };
-  });
+    return { busy: false, refreshed, failed, purged: expired.length, oldestDueAt, more };
+  }, !targetUid);
   return report ?? { busy: true, refreshed: 0, failed: 0, purged: 0, more: false };
 }

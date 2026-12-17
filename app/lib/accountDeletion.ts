@@ -259,6 +259,7 @@ export async function resumeIncompleteAccountDeletions(
   }
 
   try {
+    const startedAt = Date.now();
     const cursorRef = db.collection('accountDeletionMeta').doc('cursor');
     const cursor = (await cursorRef.get()).get('uid');
     const query = db.collection(MARKER).where('status', '==', 'in_progress')
@@ -285,6 +286,11 @@ export async function resumeIncompleteAccountDeletions(
     }
     // 先頭の失敗案件だけで毎回上限に達することを防ぐ。
     await cursorRef.set({ uid: pending.size === SWEEP_LIMIT ? pending.docs[SWEEP_LIMIT - 1].id : null });
+    console.info('account-deletion-sweep', JSON.stringify({
+      startedAt, finishedAt: Date.now(), examined: pending.size, batchFull: pending.size === SWEEP_LIMIT,
+      oldestSampleAt: pending.empty ? null : Math.min(...pending.docs.map(doc => doc.createTime.toMillis())),
+      ...result,
+    }));
     return result;
   } finally {
     await releaseDeletionLock('lock', owner).catch(logLockReleaseFailure);

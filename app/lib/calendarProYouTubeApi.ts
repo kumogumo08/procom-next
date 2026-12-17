@@ -1,4 +1,5 @@
 import 'server-only';
+import { calendarRequestSignal, calendarSyncTransaction } from '@/lib/calendarProSync';
 
 import { db } from '@/lib/firebase-admin';
 import { isCalendarYouTubeVideoId, type CalendarYouTubeEvent } from '@/lib/calendarProYouTube';
@@ -45,7 +46,7 @@ export async function reserveYouTubeLatestBudget() {
 }
 
 async function reserve(feature: 'calendar' | 'latest', channelId?: string) {
-  await db.runTransaction(async (tx) => {
+  await calendarSyncTransaction(async (tx) => {
     const current = await tx.get(budget());
     if (channelId && (await tx.get(db.collection('calendarProYouTubeBlocks').doc(channelId))).get('blocked') === true) {
       throw new CalendarYouTubeError(403, 'このチャンネルは連携できません。');
@@ -71,7 +72,7 @@ async function requestItems(channelId: string | undefined, endpoint: 'channels' 
 
   const response = await fetch(`https://www.googleapis.com/youtube/v3/${endpoint}?${new URLSearchParams(params)}`, {
     headers: { 'X-Goog-Api-Key': key },
-    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(4000),
+    cache: 'no-store', redirect: 'error', signal: calendarRequestSignal(4000),
   }).catch(() => { throw unavailable(); });
   const data = await response.json().catch(() => null);
   const reason = data?.error?.errors?.[0]?.reason;
@@ -79,7 +80,7 @@ async function requestItems(channelId: string | undefined, endpoint: 'channels' 
       reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded') {
     const now = Date.now();
     const until = reason === 'quotaExceeded' || reason === 'dailyLimitExceeded' ? nextPacificDay(now) : now + 30 * MINUTE;
-    await db.runTransaction(async (tx) => {
+    await calendarSyncTransaction(async (tx) => {
       if (Number((await tx.get(budget())).get('blockedUntil') ?? 0) < until) {
         tx.set(budget(), { blockedUntil: until }, { merge: true });
       }

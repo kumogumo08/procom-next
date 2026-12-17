@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { FieldValue, db } from '@/lib/firebase-admin';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
-import { calendarSyncEligible, calendarSyncLocal, calendarSyncTarget, withCalendarSyncLease } from '@/lib/calendarProSync';
+import { calendarSyncEligible, calendarSyncLocal, calendarSyncTarget, withCalendarSyncLease, calendarSyncTransaction, checkCalendarSyncDeadline, calendarRequestSignal } from '@/lib/calendarProSync';
 import {
   TWITCASTING_FRESH_MS, twitcastingIsFresh, twitcastingPageUrl, twitcastingScreenId,
   type CalendarTwitcastingView,
@@ -65,7 +65,7 @@ export async function readCalendarTwitcasting(id: unknown, now = Date.now(), all
 
 async function reserveRequest(registration: boolean, accountId?: string) {
   const ref = control('budget');
-  await db.runTransaction(async (tx) => {
+  await calendarSyncTransaction(async (tx) => {
     const current = await tx.get(ref);
     if (accountId && blocked(await tx.get(blockEntry(accountId)))) throw deniedLink();
     const now = Date.now();
@@ -81,7 +81,7 @@ async function reserveRequest(registration: boolean, accountId?: string) {
 
 async function recordCooldown(until: number) {
   const ref = control('budget');
-  await db.runTransaction(async (tx) => {
+  await calendarSyncTransaction(async (tx) => {
     const current = await tx.get(ref);
     if (Number(current.get('blockedUntil') ?? 0) < until) {
       tx.set(ref, { blockedUntil: until }, { merge: true });
@@ -112,7 +112,7 @@ async function requestTwitcasting(path: string, registration = false, accountId?
       Accept: 'application/json', 'X-Api-Version': '2.0',
       ...(fixture ? {} : { Authorization: `Basic ${Buffer.from(`${client}:${secret}`).toString('base64')}` }),
     },
-    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
+    cache: 'no-store', redirect: 'error', signal: calendarRequestSignal(5000),
   });
   const data = await response.json().catch(() => null);
   const limited = response.status === 429 || (response.status === 403 && data?.error?.code === 2000);
@@ -285,22 +285,26 @@ export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcast
     const now = Date.now();
     const expired = targetUid ? [] :
       (await accounts().where('checkedAt', '<=', now - TWITCASTING_FRESH_MS).limit(WORKER_PAGE).get()).docs;
-    await Promise.all(expired.map((doc) => db.runTransaction(async (tx) => {
-      const current = await tx.get(doc.ref);
-      if (current.exists && Number(current.get('checkedAt')) <= now - TWITCASTING_FRESH_MS) {
-        tx.update(doc.ref, { checkedAt: FieldValue.delete(), events: [] });
+    if (expired.length) await calendarSyncTransaction(async (tx) => {
+      const snapshots = await tx.getAll(...expired.map((doc) => doc.ref));
+      for (const current of snapshots) {
+        if (current.exists && Number(current.get("checkedAt")) <= now - TWITCASTING_FRESH_MS) {
+          tx.update(current.ref, { checkedAt: FieldValue.delete(), events: [] });
+        }
       }
-    })));
+    });
     const due = targetUid ? await calendarSyncTarget(targetUid, CALENDAR_TWITCASTING_FIELD, accounts()) :
       (await accounts().where('nextRefreshAt', '<=', now).limit(WORKER_PAGE).get()).docs;
+    const oldestDueAt = targetUid ? null : due[0]?.get('nextRefreshAt') ?? null;
     let refreshed = 0;
     let failed = 0;
     let retryAt: number | undefined;
     for (const account of due) {
+      checkCalendarSyncDeadline();
       if (blocked(await blockEntry(account.id).get())) continue;
       const users = await subscribers(account.id).get();
       if (users.empty) {
-        await db.runTransaction((tx) => releaseAccount(tx, account.id));
+        await calendarSyncTransaction((tx) => releaseAccount(tx, account.id));
         continue;
       }
       let update: Partial<Cache> = { nextRefreshAt: now + REFRESH_MS };
@@ -316,7 +320,7 @@ export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcast
           failed++;
         }
       }
-      const saved = await db.runTransaction(async (tx) => {
+      const saved = await calendarSyncTransaction(async (tx) => {
         const [current, restriction] = await tx.getAll(account.ref, blockEntry(account.id));
         if (blocked(restriction) || !account.updateTime || !current.updateTime?.isEqual(account.updateTime)) return false;
         tx.update(account.ref, update);
@@ -325,8 +329,8 @@ export async function refreshCalendarTwitcasting(cleanupOnly = !calendarTwitcast
       if (saved && fetched) refreshed++;
       if (retryAt) break;
     }
-    return { busy: false, refreshed, failed, purged: expired.length,
+    return { busy: false, refreshed, failed, purged: expired.length, oldestDueAt,
       more: expired.length === WORKER_PAGE || (!retryAt && due.length === WORKER_PAGE), ...(retryAt ? { retryAt } : {}) };
-  });
+  }, !targetUid);
   return report ?? { busy: true, refreshed: 0, failed: 0, purged: 0, more: false };
 }

@@ -1,10 +1,49 @@
 import 'server-only';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { assertServerEmulator } from '@/lib/firebaseEmulator';
 import { db } from '@/lib/firebase-admin';
 import { calendarProAccess } from '@/lib/calendarProAccess';
 import { isOnboardingBlocked } from '@/lib/onboarding';
+
+const WORK_TIMEOUT_MS = 90_000;
+const LEASE_MS = 120_000;
+const leaseContext = new AsyncLocalStorage<{
+  lock: FirebaseFirestore.DocumentReference;
+  owner: string;
+  deadline: number;
+  signal: AbortSignal;
+}>();
+
+export function checkCalendarSyncDeadline(): void {
+  const context = leaseContext.getStore();
+  if (context && (context.signal.aborted || Date.now() >= context.deadline)) {
+    throw new Error('calendar sync deadline exceeded');
+  }
+}
+
+export function calendarRequestSignal(timeoutMs: number): AbortSignal {
+  checkCalendarSyncDeadline();
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const context = leaseContext.getStore();
+  return context ? AbortSignal.any([timeout, context.signal]) : timeout;
+}
+
+export function calendarSyncTransaction<T>(work: (tx: FirebaseFirestore.Transaction) => Promise<T>): Promise<T> {
+  const context = leaseContext.getStore();
+  if (!context) return db.runTransaction(work);
+  return db.runTransaction(async (tx) => {
+    checkCalendarSyncDeadline();
+    const current = await tx.get(context.lock);
+    if (current.get('lease') !== context.owner || !(Number(current.get('until')) > Date.now())) {
+      throw new Error('calendar sync lease lost');
+    }
+    const result = await work(tx);
+    checkCalendarSyncDeadline();
+    return result;
+  });
+}
 
 export function calendarSyncLocal(): boolean {
   try {
@@ -42,19 +81,42 @@ export async function calendarSyncTarget(
 }
 
 export async function withCalendarSyncLease<T>(
-  lock: FirebaseFirestore.DocumentReference, work: () => Promise<T>,
+  lock: FirebaseFirestore.DocumentReference, work: () => Promise<T>, scheduled = true,
 ): Promise<T | null> {
+  const startedAt = Date.now();
   const lease = randomUUID();
   const acquired = await db.runTransaction(async (tx) => {
     const current = await tx.get(lock);
     const now = Date.now();
-    if (Number(current.get('until') ?? 0) > now) return false;
-    tx.set(lock, { lease, until: now + 5 * 60 * 1000 });
+    if (Number(current.get('until') ?? 0) > now || now >= startedAt + WORK_TIMEOUT_MS) return false;
+    tx.set(lock, { lease, until: now + LEASE_MS });
     return true;
   });
-  if (!acquired) return null;
+  const log = (status: string, result?: T) => {
+    if (scheduled) console.info('calendar-sync', JSON.stringify({
+      job: lock.parent.id, startedAt, finishedAt: Date.now(), status, result,
+    }));
+  };
+  if (!acquired) {
+    log('busy');
+    return null;
+  }
   try {
-    return await work();
+    const context = {
+      lock, owner: lease, deadline: startedAt + WORK_TIMEOUT_MS,
+      signal: AbortSignal.timeout(Math.max(0, startedAt + WORK_TIMEOUT_MS - Date.now())),
+    };
+    const result = await leaseContext.run(context, async () => {
+      checkCalendarSyncDeadline();
+      const value = await work();
+      checkCalendarSyncDeadline();
+      return value;
+    });
+    log('finished', result);
+    return result;
+  } catch (error) {
+    log('failed');
+    throw error;
   } finally {
     await db.runTransaction(async (tx) => {
       if ((await tx.get(lock)).get('lease') === lease) tx.delete(lock);

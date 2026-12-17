@@ -188,6 +188,7 @@ async function recordListingFailure(uid: string, message: string): Promise<void>
 
 /** outbox を最大20件。ロックを取れなければ何もしない。 */
 export async function runListingWorker(owner: string): Promise<{ processed: number; skippedLock: boolean }> {
+  const startedAt = Date.now();
   const lockRef = db.collection(META).doc('lock');
   const now = Date.now();
   const acquired = await db.runTransaction(async (tx) => {
@@ -214,8 +215,12 @@ export async function runListingWorker(owner: string): Promise<{ processed: numb
   let processed = 0;
   let lastError = '';
   let leaseLost = false;
+  let examined = 0;
+  let oldestSampleAt: number | null = null;
   try {
     const pending = await db.collection(OUTBOX).limit(WORKER_BATCH).get();
+    examined = pending.size;
+    oldestSampleAt = pending.empty ? null : Math.min(...pending.docs.map(doc => doc.createTime.toMillis()));
     for (const doc of pending.docs) {
       if (leaseLost) break;
       const uid = doc.id;
@@ -307,7 +312,11 @@ export async function runListingWorker(owner: string): Promise<{ processed: numb
       if (data?.owner !== owner || data?.fence !== fence) return;
       const finishedAt = new Date().toISOString();
       const health: Record<string, unknown> = {
+        lastStartedAt: new Date(startedAt).toISOString(),
         lastFinishedAt: finishedAt,
+        examined,
+        batchFull: examined === WORKER_BATCH,
+        oldestSampleAt,
         lastError,
         processed,
       };
@@ -316,6 +325,10 @@ export async function runListingWorker(owner: string): Promise<{ processed: numb
       tx.delete(lockRef);
     });
   }
+  console.info('listing-sync', JSON.stringify({
+    scheduled: owner.startsWith('cron-'), startedAt, finishedAt: Date.now(), processed, examined,
+    batchFull: examined === WORKER_BATCH, oldestSampleAt, failed: Boolean(lastError) || leaseLost,
+  }));
   return { processed, skippedLock: false };
 }
 

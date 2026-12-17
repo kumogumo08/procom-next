@@ -2,7 +2,7 @@ import 'server-only';
 
 import { FieldValue, db } from '@/lib/firebase-admin';
 import { updateActiveUser } from '@/lib/accountSuspensionGuard';
-import { calendarSyncEligible, calendarSyncTarget, withCalendarSyncLease } from '@/lib/calendarProSync';
+import { calendarSyncEligible, calendarSyncTarget, withCalendarSyncLease, calendarSyncTransaction, checkCalendarSyncDeadline } from '@/lib/calendarProSync';
 import { calendarYouTubeIsFresh, YOUTUBE_CALENDAR_FRESH_MS, type CalendarYouTubeView } from '@/lib/calendarProYouTube';
 import type { CalendarYouTubeChannel } from '@/lib/calendarProYouTubeChannel';
 import {
@@ -229,22 +229,27 @@ export async function refreshCalendarYouTube(cleanupOnly = !calendarYouTubeEnabl
     const now = Date.now();
     const expired = targetUid ? [] :
       (await accounts().where('checkedAt', '<=', now - YOUTUBE_CALENDAR_FRESH_MS).limit(WORKER_PAGE).get()).docs;
-    await Promise.all(expired.map((doc) => db.runTransaction(async (tx) => {
-      const current = await tx.get(doc.ref);
-      if (current.exists && Number(current.get('checkedAt')) <= now - YOUTUBE_CALENDAR_FRESH_MS) {
-        tx.update(doc.ref, { checkedAt: FieldValue.delete(), events: [] });
+    if (expired.length) await calendarSyncTransaction(async (tx) => {
+      const snapshots = await tx.getAll(...expired.map((doc) => doc.ref));
+      for (const current of snapshots) {
+        if (current.exists && Number(current.get("checkedAt")) <= now - YOUTUBE_CALENDAR_FRESH_MS) {
+          tx.update(current.ref, { checkedAt: FieldValue.delete(), events: [] });
+        }
       }
-    })));
+    });
 
+    let oldestDueAt: number | null = null;
     let refreshed = 0;
     let failed = 0;
     let more = expired.length === WORKER_PAGE;
     if (!cleanupOnly) {
       const due = targetUid ? await calendarSyncTarget(targetUid, CALENDAR_YOUTUBE_FIELD, accounts()) :
         (await accounts().where('nextRefreshAt', '<=', now).limit(WORKER_PAGE).get()).docs;
+      oldestDueAt = targetUid ? null : due[0]?.get('nextRefreshAt') ?? null;
       const links = linksFrom(await registry().get());
       more ||= due.length === WORKER_PAGE;
       for (const account of due) {
+        checkCalendarSyncDeadline();
         const refs = links.filter((link) => link.channelId === account.id).map(({ uid }) => db.collection('users').doc(uid));
         const owners = refs.length ? await db.getAll(...refs) : [];
         const eligibleOwners = await Promise.all(owners.map(calendarSyncEligible));
@@ -264,17 +269,17 @@ export async function refreshCalendarYouTube(cleanupOnly = !calendarYouTubeEnabl
           }
         }
 
-        const wrote = await db.runTransaction(async (tx) => {
+        const wrote = await calendarSyncTransaction(async (tx) => {
           const [current, block] = await tx.getAll(account.ref, blockEntry(account.id));
           if (!account.updateTime || !current.updateTime?.isEqual(account.updateTime) || isBlocked(block)) return false;
           tx.update(account.ref, update);
           return true;
         });
         if (wrote && succeeded) refreshed++;
-        if (retryAt) return { busy: false, refreshed, failed, purged: expired.length, more, retryAt };
+        if (retryAt) return { busy: false, refreshed, failed, purged: expired.length, oldestDueAt, more, retryAt };
       }
     }
-    return { busy: false, refreshed, failed, purged: expired.length, more };
-  });
+    return { busy: false, refreshed, failed, purged: expired.length, oldestDueAt, more };
+  }, !targetUid);
   return report ?? { busy: true, refreshed: 0, failed: 0, purged: 0, more: false };
 }

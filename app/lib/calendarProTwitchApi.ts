@@ -1,4 +1,5 @@
 import 'server-only';
+import { calendarRequestSignal, calendarSyncTransaction } from '@/lib/calendarProSync';
 
 import { db } from '@/lib/firebase-admin';
 import { parseTwitchSchedule } from '@/lib/calendarProTwitchSchedule';
@@ -34,7 +35,7 @@ export function assertCalendarTwitchEnabled() {
 }
 
 async function reserve(registration: boolean) {
-  await db.runTransaction(async (tx) => {
+  await calendarSyncTransaction(async (tx) => {
     const snapshot = await tx.get(budget());
     const now = Date.now();
     const timestamps = ((snapshot.get('timestamps') ?? []) as number[]).filter((at) => at > now - MINUTE);
@@ -53,7 +54,7 @@ async function observeLimit(response: Response) {
   const now = Date.now();
   const reset = Number(response.headers.get('Ratelimit-Reset')) * 1000;
   const until = reset > now ? reset : now + MINUTE;
-  await db.runTransaction(async (tx) => {
+  await calendarSyncTransaction(async (tx) => {
     if (Number((await tx.get(budget())).get('blockedUntil') ?? 0) < until) {
       tx.set(budget(), { blockedUntil: until }, { merge: true });
     }
@@ -113,7 +114,7 @@ async function request(endpoint: 'users' | 'schedule', params: URLSearchParams) 
     const current = await getToken(clientId, secret);
     const response = await fetch(`https://api.twitch.tv/helix/${endpoint}?${params}`, {
       headers: { 'Client-Id': clientId, Authorization: `Bearer ${current.value}` },
-      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
+      redirect: 'error', cache: 'no-store', signal: calendarRequestSignal(5000),
     }).catch(() => { throw failure(); });
     await observeLimit(response);
     if (response.status === 401 && attempt === 0) {

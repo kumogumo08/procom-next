@@ -1,0 +1,162 @@
+.block {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.card, .sample {
+  --accent: #6834db;
+  --tile: linear-gradient(#faf8ff, #eee8ff);
+  --edge: #e2d9fc;
+  --cta: linear-gradient(115deg, #7944eb, #5524b9);
+  --ink: #24193f;
+  --button: white;
+  color: var(--ink);
+  background: radial-gradient(ellipse at top right, #eee7ff, transparent 44%), white;
+  border: 1px solid var(--edge);
+  text-align: center;
+}
+
+.block [data-theme="neon"] {
+  --ink: #effaff;
+  --accent: #78ffff;
+  --tile: linear-gradient(135deg, #bfeaff26, #8d7bff0d);
+  --edge: #79eaff66;
+  --cta: linear-gradient(110deg, #70faff, #aea0ff);
+  --button: #101331;
+  background: radial-gradient(ellipse at 85% 0%, #402674, transparent 58%),
+              radial-gradient(ellipse at bottom left, #064760, transparent 55%), #090e27;
+}
+
+.block [data-theme="pop"] {
+  --ink: white;
+  --accent: white;
+  --tile: #40116b59;
+  --edge: #ffffff70;
+  --cta: white;
+  --button: #961c80;
+  background: radial-gradient(circle at 95% 5%, #ffffff30 0 13%, transparent 13.3%),
+              radial-gradient(circle at 0 95%, #ffffff24 0 16%, transparent 16.3%),
+              linear-gradient(125deg, #6224e0, #cf1276 62%, #ff852d);
+  text-shadow: 0 1px 3px #58063e77;
+}
+
+.block [data-theme="elegant"] {
+  --ink: #553a39;
+  --accent: #934557;
+  --edge: #dec1b1;
+  --tile: #fffdf9bf;
+  --cta: #914658;
+  background: linear-gradient(135deg, #fff8ed, #fce5e9 55%, #f8ecda);
+  font-family: Georgia, 'Yu Mincho', serif;
+  box-shadow: inset 0 0 0 5px #fff7, inset 0 0 0 6px #c49e8159;
+}
+
+.card {
+  display: grid;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(8px, 2cqw, 14px);
+  padding: clamp(20px, 5cqw, 36px) 5%;
+  border-radius: 20px;
+  box-shadow: 0 6px 22px #3b20600d;
+  font-size: clamp(14px, 3cqw, 16px);
+}
+.card small {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font: 700 11px/1.5 system-ui;
+  letter-spacing: .22em;
+}
+.card small::before, .card small::after {
+  content: '';
+  width: 6cqw;
+  height: 1px;
+  background: currentColor;
+  opacity: .55;
+}
+.card h2 { font-size: clamp(19px, 5cqw, 30px); font-weight: 700; line-height: 1.35; }
+.card time { font-size: .9em; }
+.card p { white-space: pre-wrap; line-height: 1.7; }
+.card a {
+  max-width: 100%;
+  padding: .75em 2em;
+  background: var(--cta);
+  color: var(--button);
+  border-radius: 2rem;
+  font-weight: 700;
+  text-shadow: none;
+  text-decoration: none;
+}
+.card a:hover { filter: brightness(.94); }
+.clock {
+  display: grid;
+  width: min(100%, 500px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2%;
+  margin: .4em 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.clock div, .sample b {
+  background: var(--tile);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: .7em 0;
+}
+.clock strong {
+  display: block;
+  color: var(--accent);
+  font-size: min(9cqw, 48px);
+  line-height: 1.2;
+  margin-bottom: 3px;
+}
+.clock div:first-child strong { font-size: min(7.6cqw, 42px); line-height: 1.42; }
+.block [data-theme="neon"] strong, .block [data-theme="neon"] b {
+  text-shadow: 0 0 12px #48f7ff99;
+}
+.block [data-theme="neon"] .clock div { box-shadow: inset 0 0 16px #84cfff1a, 0 0 12px #00eaff14; }
+.options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.options button {
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 3px;
+  background: white;
+  color: #423853;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.options button[aria-pressed="true"] { border-color: #7540db; color: #6223cc; background: #f6f1ff; }
+.options button:focus-visible { outline: 2px solid #6230cd; outline-offset: 2px; }
+.sample {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 14% 7%;
+  border-radius: 8px;
+  gap: 3%;
+  margin-bottom: 3px;
+}
+.sample b { color: var(--accent); border-radius: 4px; font-size: clamp(9px, 2cqw, 14px); padding: .4em 0; }
+@container (max-width: 460px) {
+  .options { grid-template-columns: repeat(2, 1fr); }
+  .sample { padding: 8% 10%; }
+  .sample b { font-size: 12px; }
+}
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; text-align: left; font-size: .875rem; }
+.fields input, .fields textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 16px;
+  border: 1px solid #8888;
+  border-radius: 8px;
+  padding: .5rem;
+  background: white;
+  color: #222;
+}

@@ -68,6 +68,7 @@ import { readUserSuspended } from '@/lib/accountSuspension';
 import { suspendedWriteResponse, updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
+import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, keepCalendarProPlacement, withoutCalendarPro } from '@/lib/calendarProAccess';
@@ -91,6 +92,8 @@ function profileUpdateFields(
 ): [FieldPath, unknown][] {
   return Object.entries(profile).flatMap(([key, value]): [FieldPath, unknown][] => {
     const path = [...prefix, key];
+    // 外した枠のデータも消すため、COUNTDOWNは3枠まとめて置き換える。
+    if (prefix.length === 1 && key === 'countdowns') return [[new FieldPath(...path), value]];
     if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype &&
         Object.keys(value).length > 0) {
       return profileUpdateFields(value as Record<string, unknown>, path);
@@ -292,6 +295,7 @@ export async function GET(
             coerceStoresProductsSettings(rawProfile.storesProductsSettings) ?? emptyStoresShopSettings(),
         };
       })(),
+      ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
         ? { photoBoard: rawProfile.photoBoard }
         : {}),
@@ -695,6 +699,15 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
     if (placementMigrated || (Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('CalendarPro'))) {
       mergedSettings.liveCalendarPlacementVersion = CALENDAR_PRO_PLACEMENT_VERSION;
     }
+    const sendsCountdowns = hasOwn(incomingProfileForGallery, 'countdowns');
+    if (sendsCountdowns && !boardAccess.edit) {
+      return NextResponse.json({ error: 'COUNTDOWNにはPRO権限が必要です。' }, { status: 403 });
+    }
+    const countdowns = sendsCountdowns ? incomingProfileForGallery.countdowns : existingProfile.countdowns;
+    if (boardAccess.edit) {
+      const error = validateCountdowns(countdowns, mergedSettings.sectionOrder);
+      if (error) return NextResponse.json({ error }, { status: 400 });
+    }
     const photoBoardTouched =
       hasOwn(incomingProfileForGallery, 'photoBoard') || hasOwn(existingProfile, 'photoBoard');
     let photoBoardForSave: unknown;
@@ -762,6 +775,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       baseProductsSettings: baseProductsSettingsForSave,
       storesProducts: storesProductsForSave,
       storesProductsSettings: storesProductsSettingsForSave,
+      countdowns: sendsCountdowns ? countdowns : undefined,
       photoBoard: photoBoardForSave,
       calendarPro: calendarProForSave,
     });

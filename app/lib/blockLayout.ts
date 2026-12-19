@@ -8,6 +8,8 @@
  *   読み取りだけで version を 1 に書き換えない。未対応形式の並び替え結果は保存側で無視する。
  */
 
+import { COUNTDOWN_IDS } from './countdown';
+
 export const BLOCK_TYPES = [
   'YouTube',
   'X',
@@ -20,6 +22,7 @@ export const BLOCK_TYPES = [
   'SNSButtons',
   'Calendar',
   'CalendarPro',
+  ...COUNTDOWN_IDS,
   'ProductGallery',
   'BaseProducts',
   'StoresProducts',
@@ -43,6 +46,9 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   ProductGallery: '商品ギャラリー',
   BaseProducts: 'BASE商品',
   StoresProducts: 'STORES商品',
+  Countdown: 'COUNTDOWN',
+  Countdown2: 'COUNTDOWN',
+  Countdown3: 'COUNTDOWN',
   PhotoBoard: 'PHOTO BOARD',
 };
 

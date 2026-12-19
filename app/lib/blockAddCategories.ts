@@ -2,6 +2,7 @@
  * ブロック追加画面のカテゴリ。表示専用で、sectionOrder や Firestore には書かない。
  * 分類を増やすときはこの配列に1件足す。ブロックキーは blockLayout の BlockType を使う。
  */
+import { COUNTDOWN_IDS } from './countdown';
 import { BLOCK_TYPES, type BlockType } from '@/lib/blockLayout';
 
 export const BLOCK_ADD_CATEGORIES = [
@@ -21,7 +22,7 @@ export const BLOCK_ADD_CATEGORIES = [
     id: 'events',
     label: 'イベント',
     description: '配信やイベントの予定',
-    blocks: ['Calendar', 'CalendarPro'],
+    blocks: ['Calendar', 'CalendarPro', ...COUNTDOWN_IDS],
   },
   {
     id: 'shop',

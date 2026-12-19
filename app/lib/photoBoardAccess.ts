@@ -9,6 +9,8 @@ import { isAdmin } from '@/lib/isAdmin';
 import { isProfilePublicWithOnboarding } from '@/lib/onboarding';
 import { paidBlockAccess, type PaidBlockAccess, type PaidBlockAccessInput } from '@/lib/proAccess';
 
+import { isCountdown } from './countdown';
+
 const PHOTO_BOARD_BLOCK = 'PhotoBoard';
 const denied: PaidBlockAccess = { edit: false, show: false };
 
@@ -51,12 +53,13 @@ export function photoBoardViewerAccess(
 }
 
 export function withoutPhotoBoardPlacement<T>(order: T[]): T[] {
-  return order.filter((block) => block !== PHOTO_BOARD_BLOCK);
+  return order.filter((block) => block !== PHOTO_BOARD_BLOCK && !isCountdown(block));
 }
 
-export function hidePhotoBoard<T extends { photoBoard?: unknown; settings?: unknown }>(profile: T): T {
+export function hidePhotoBoard<T extends { countdowns?: unknown; photoBoard?: unknown; settings?: unknown }>(profile: T): T {
   const safe = { ...profile };
   delete safe.photoBoard;
+  delete safe.countdowns;
   const settings = profile.settings;
   if (settings && typeof settings === 'object' && 'sectionOrder' in settings && Array.isArray(settings.sectionOrder)) {
     safe.settings = { ...settings, sectionOrder: withoutPhotoBoardPlacement(settings.sectionOrder) };
@@ -73,12 +76,10 @@ export function sectionOrderForPhotoBoardSave(existing: unknown, incoming: unkno
   const existingOrder = Array.isArray(existing) ? existing : null;
   const incomingOrder = Array.isArray(incoming) ? incoming : null;
   if (!existingOrder && !incomingOrder) return incoming;
-  const base = incomingOrder ?? existingOrder ?? [];
-  const had = existingOrder?.includes(PHOTO_BOARD_BLOCK) === true;
-  if (!had) return base.filter((item) => item !== PHOTO_BOARD_BLOCK);
-  if (base.includes(PHOTO_BOARD_BLOCK)) return base;
-  const index = existingOrder ? existingOrder.indexOf(PHOTO_BOARD_BLOCK) : base.length;
-  const next = base.filter((item) => item !== PHOTO_BOARD_BLOCK);
-  next.splice(Math.min(Math.max(index, 0), next.length), 0, PHOTO_BOARD_BLOCK);
-  return next;
+  // 解約中も非表示の有料ブロックの位置を維持する。
+  const base = withoutPhotoBoardPlacement(incomingOrder ?? existingOrder ?? []);
+  existingOrder?.forEach((id, index) => {
+    if (id === PHOTO_BOARD_BLOCK || isCountdown(id)) base.splice(index, 0, id);
+  });
+  return base;
 }

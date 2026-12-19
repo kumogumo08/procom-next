@@ -107,6 +107,9 @@ import {
 const ProductGalleryBlock = dynamic(() => import('@/components/ProductGalleryBlock'));
 const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock'));
 const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
+import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
+import CountdownBlock from './CountdownBlock';
+
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
 const CalendarProBlock = dynamic(() => import('@/components/CalendarProBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
@@ -139,6 +142,7 @@ type Profile = {
   baseProductsSettings?: BaseProductsSettings;
   storesProducts?: StoresProduct[];
   storesProductsSettings?: StoresProductsSettings;
+  countdowns?: Countdowns;
   photoBoard?: PhotoBoard;
   calendarPro?: CalendarProEvent[];
   bannerLinks?: BannerLink[];
@@ -273,6 +277,7 @@ function buildDraftSavePayload(
   if (Object.prototype.hasOwnProperty.call(draft, 'storesProductsSettings')) {
     payload.storesProductsSettings = draft.storesProductsSettings ?? { description: '', shopUrl: '' };
   }
+  if (includePhotoBoard && draft.countdowns) payload.countdowns = draft.countdowns;
   if (includePhotoBoard && Object.prototype.hasOwnProperty.call(draft, 'photoBoard')) {
     payload.photoBoard = draft.photoBoard ?? { items: [] };
   }
@@ -715,7 +720,7 @@ export default function UserPageSectionsClient({
 
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {
-      if (!photoBoardEnabled && edit.op === 'add' && edit.block === 'PhotoBoard') return false;
+      if (!photoBoardEnabled && edit.op === 'add' && (edit.block === 'PhotoBoard' || isCountdown(edit.block))) return false;
       if (!calendarProEnabled && edit.op === 'add' && edit.block === 'CalendarPro') return false;
       const current = draftProfileRef.current.settings;
       const version = current?.blockLayoutVersion;
@@ -730,6 +735,11 @@ export default function UserPageSectionsClient({
       const sameBio =
         next.bioDismissed === undefined || next.bioDismissed === (current?.bioDismissed === true);
       if (sameOrder && sameVersion && sameBio) return false;
+      if (edit.op === 'remove' && isCountdown(edit.block)) {
+        const countdowns = { ...draftProfileRef.current.countdowns };
+        delete countdowns[edit.block];
+        updateDraftProfile({ countdowns });
+      }
       setSectionOrder(next.sectionOrder);
       updateDraftSettings({
         sectionOrder: next.sectionOrder,
@@ -740,7 +750,7 @@ export default function UserPageSectionsClient({
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
       return true;
     },
-    [calendarProEnabled, photoBoardEnabled, updateDraftSettings]
+    [calendarProEnabled, photoBoardEnabled, updateDraftProfile, updateDraftSettings]
   );
 
   useEffect(() => {
@@ -993,6 +1003,8 @@ export default function UserPageSectionsClient({
     try {
       const draft = draftProfileRef.current;
       const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
+      const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
+      if (countdownError) throw new Error(countdownError);
       const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
       const normalizedEmail = normalizeContactEmail(rawEmail);
       if (normalizedEmail == null) {
@@ -1088,6 +1100,7 @@ export default function UserPageSectionsClient({
         savedProfile.photoBoard =
           returned && Array.isArray(returned.items) ? returned : (profilePayload.photoBoard as PhotoBoard);
       }
+      if (draft.countdowns) savedProfile.countdowns = draft.countdowns;
       if (data.calendarPro) savedProfile.calendarPro = data.calendarPro;
 
       setProfile(savedProfile);
@@ -1284,6 +1297,13 @@ export default function UserPageSectionsClient({
           onSettingsChange={isEditable ? onStoresProductsSettingsChange : undefined}
         />
       ),
+      ...Object.fromEntries(COUNTDOWN_IDS.map(id => [id, photoBoardVisible ? (
+        <CountdownBlock
+          item={draftProfile.countdowns?.[id]}
+          editable={isEditable && photoBoardEnabled}
+          onChange={item => updateDraftProfile({ countdowns: { ...draftProfile.countdowns, [id]: item } })}
+        />
+      ) : null])),
       PhotoBoard: photoBoardVisible ? (
         <PhotoBoardBlock
           isEditable={isEditable && photoBoardEnabled}
@@ -1308,6 +1328,7 @@ export default function UserPageSectionsClient({
       onBaseProductsSettingsChange,
       onStoresProductsDraftChange,
       onStoresProductsSettingsChange,
+      updateDraftProfile,
       onPhotoBoardDraftChange,
       onCalendarProDraftChange,
       calendarProEnabled,
@@ -1465,9 +1486,11 @@ export default function UserPageSectionsClient({
   );
 
   const visibleSectionIds = visibleOrder.filter((key) => Boolean(sectionMap[key]));
-  const unplacedBlocks = availableBlocks(visibleOrder);
+  const remaining = availableBlocks(visibleOrder);
+  const nextCountdown = remaining.find(isCountdown);
+  const unplacedBlocks = remaining.filter(id => !isCountdown(id) || id === nextCountdown);
   const lockedBlocks = unplacedBlocks.filter((block) =>
-    (block === 'PhotoBoard' && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
+    ((block === 'PhotoBoard' || isCountdown(block)) && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
   );
 
   const renderedSections = useMemo(() => {

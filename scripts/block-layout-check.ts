@@ -184,12 +184,12 @@ assert(!isBlockPlaced(['YouTube'], 'X'), '未配置を判定できる');
 assert(!isBlockPlaced(['YouTube', 'Foo'], 'Foo'), '不明なキーは配置済みにしない');
 same(
   availableBlocks(['YouTube', 'X']),
-  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
+  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
   '未配置の種類だけを返す'
 );
 same(
   availableBlocks(HISTORICAL_DEFAULT),
-  ['Bio', 'Calendar', 'CalendarPro', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
+  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
   '従来の8件が配置済みでも自己紹介とカレンダーと商品系は明示追加できる'
 );
 
@@ -226,7 +226,7 @@ same(
 );
 same(
   availableBlocksInCategory(BLOCK_ADD_CATEGORIES[2].blocks, availableBlocks(['Calendar'])),
-  ['CalendarPro'],
+  ['CalendarPro', 'Countdown', 'Countdown2', 'Countdown3'],
   '配置済みの旧カレンダーを維持し、追加候補に LIVE CALENDAR を表示する'
 );
 

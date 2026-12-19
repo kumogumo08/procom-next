@@ -488,6 +488,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   ProductGallery: '品',
   BaseProducts: 'B',
   StoresProducts: 'S',
+  Countdown: '⏳', Countdown2: '⏳', Countdown3: '⏳',
   PhotoBoard: '📌',
 };
 

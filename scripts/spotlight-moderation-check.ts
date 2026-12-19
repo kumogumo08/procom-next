@@ -200,9 +200,21 @@ const allowed = new Set([
   'app/api/admin/users/[uid]/suspension/route.ts',
 ]);
 const offenders: string[] = [];
+// 型注釈と読み取り用フィールドマスクの既知の参照だけを除く。
+const readOnlyModerationLines = new Map([
+  ['app/lib/calendarProAccess.ts', '  user: { deletionPending?: unknown; accountKind?: unknown; moderation?: unknown } | undefined,'],
+  ['app/lib/fanManagement.ts', "  'moderation.suspended',"],
+  ['app/lib/publicFanActivityServer.ts', "  'moderation.suspended',"],
+]);
 for (const file of walk(join(root, 'app'))) {
   const rel = relative(root, file).replaceAll('\\', '/');
-  const text = readFileSync(file, 'utf8');
+  const knownRead = readOnlyModerationLines.get(rel);
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+  if (knownRead) {
+    const index = lines.indexOf(knownRead);
+    if (index !== -1) lines.splice(index, 1);
+  }
+  const text = lines.join('\n');
   if (text.includes('moderation') && !allowed.has(rel)) offenders.push(rel);
 }
 assert(offenders.length === 0, `6. moderation を書くファイルが増えた: ${offenders.join(',')}`);

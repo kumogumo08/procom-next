@@ -25,7 +25,7 @@ import {
 import { publicHealth, sanitizeHealthError } from './health';
 import { LISTING_CACHE_TAG, LISTING_PAGES_CACHE_TAG } from './listingCache';
 import { pageCountFromNextSeq } from './links';
-import { categorySlugsForTitle, searchTokensFor } from './searchText';
+import { bigrams, categorySlugsForTitle, SEARCH_READ_BUDGET, searchTokensFor } from './searchText';
 
 const PROFILES = 'publicProfiles';
 const OUTBOX = 'listingOutbox';
@@ -417,11 +417,40 @@ export const getCachedListingPageCount = unstable_cache(
 );
 
 export async function searchListed(
-  token: string,
-  budget: number
+  query: string
 ): Promise<{ rows: Array<ListedCard & { searchName: string; searchTitle: string }>; truncated: boolean }> {
-  const snap = await db.collection(PROFILES).where('searchTokens', 'array-contains', token).limit(budget).get();
-  const rows = snap.docs.map((doc) => {
+  const tokens = bigrams(query);
+  const first = tokens[0];
+  if (!first) return { rows: [], truncated: false };
+  const alternate = tokens.length > 1 ? tokens.at(-1) : undefined;
+  const profiles = db.collection(PROFILES);
+  const primary = profiles.where('searchTokens', 'array-contains', first);
+  const primaryLimit = alternate ? 120 : SEARCH_READ_BUDGET;
+  const initial = await primary.limit(primaryLimit).get();
+  const docs = [...initial.docs];
+  let truncated = initial.size === primaryLimit;
+
+  if (alternate && truncated) {
+    const alternateQuery = profiles.where('searchTokens', 'array-contains', alternate);
+    // 上限付きの集計1件分を予約し、後半のトークンが絞り込みに使える場合だけ取得する。
+    const alternateBudget = SEARCH_READ_BUDGET - primaryLimit - 1;
+    const count = (await alternateQuery.limit(alternateBudget + 1).count().get()).data().count;
+    let remaining = alternateBudget;
+    if (count > 0 && count <= alternateBudget) {
+      const secondary = await alternateQuery.limit(alternateBudget).get();
+      docs.push(...secondary.docs);
+      remaining -= Math.max(1, secondary.size);
+    }
+    if (remaining > 0) {
+      const rest = await primary.startAfter(initial.docs[initial.size - 1]).limit(remaining).get();
+      docs.push(...rest.docs);
+      truncated = rest.size === remaining;
+    }
+  }
+
+  const unique = [...new Map(docs.map((doc) => [doc.id, doc])).values()];
+  unique.sort((left, right) => Buffer.compare(Buffer.from(left.id), Buffer.from(right.id)));
+  const rows = unique.map((doc) => {
     const data = doc.data();
     return {
       ...toCard(data, doc.id),
@@ -429,7 +458,7 @@ export async function searchListed(
       searchTitle: typeof data.title === 'string' ? data.title : '',
     };
   });
-  return { rows, truncated: snap.size >= budget };
+  return { rows, truncated };
 }
 
 export async function categoryListed(slug: string): Promise<ListedCard[]> {

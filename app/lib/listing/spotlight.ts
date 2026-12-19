@@ -16,6 +16,13 @@ export const SPOTLIGHT_LIMIT = 12;
 export const SPOTLIGHT_POOL_BAND = 30;
 export const SPOTLIGHT_POOL_MAX = SPOTLIGHT_POOL_BAND * 3;
 export const SPOTLIGHT_SOURCE_MAX = 2000;
+const SPOTLIGHT_SOURCE_STEP = 1000;
+
+/** 一覧の連番に沿って、隣の時間帯と重なる範囲を巡回する。 */
+export function spotlightSourceStart(hour: number, upperSeq: number): number | null {
+  if (upperSeq <= SPOTLIGHT_SOURCE_MAX) return null;
+  return (hour % Math.ceil(upperSeq / SPOTLIGHT_SOURCE_STEP)) * SPOTLIGHT_SOURCE_STEP + 1;
+}
 export const SPOTLIGHT_SOURCE_REVALIDATE_SECONDS = 60 * 60;
 
 export type SpotlightRng = () => number;

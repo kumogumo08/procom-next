@@ -10,11 +10,14 @@ import { positiveMillis } from '@/lib/profileContent';
 import { isSpotlightExcluded } from '@/lib/spotlightModeration';
 
 import { readLegacyDirectory } from './legacyDirectory';
+import { getCachedListingPageCount } from './firestoreListing';
+import { LISTING_PAGE_SIZE } from './engine';
 import { LISTING_CACHE_TAG } from './listingCache';
 import { isListingDirectoryReady } from './readiness';
 import {
   SPOTLIGHT_SOURCE_MAX,
   SPOTLIGHT_SOURCE_REVALIDATE_SECONDS,
+  spotlightSourceStart,
   toSpotlightCandidate,
   type SpotlightCandidate,
 } from './spotlight';
@@ -34,15 +37,24 @@ function listedCandidate(uid: string, data: DocumentData): SpotlightCandidate | 
   });
 }
 
-async function readListedSpotlightSource(): Promise<SpotlightCandidate[]> {
-  const snap = await db.collection(PROFILES).where('hasPhoto', '==', true).limit(SPOTLIGHT_SOURCE_MAX).get();
-  if (snap.size >= SPOTLIGHT_SOURCE_MAX) {
-    console.warn(
-      `spotlight source reached ${SPOTLIGHT_SOURCE_MAX}. Switch to banded queries before the photo-public set grows further.`
-    );
+async function readListedSpotlightSource(hour: number): Promise<SpotlightCandidate[]> {
+  const upperSeq = (await getCachedListingPageCount()) * LISTING_PAGE_SIZE;
+  const start = spotlightSourceStart(hour, upperSeq);
+  const photos = db.collection(PROFILES).where('hasPhoto', '==', true);
+  let docs;
+  if (start === null) {
+    docs = (await photos.limit(SPOTLIGHT_SOURCE_MAX).get()).docs;
+  } else {
+    const ordered = photos.orderBy('seq');
+    docs = (await ordered.startAt(start).limit(SPOTLIGHT_SOURCE_MAX).get()).docs;
+    const remaining = SPOTLIGHT_SOURCE_MAX - docs.length;
+    if (remaining > 0) {
+      const wrapped = await ordered.startAt(1).endBefore(start).limit(remaining).get();
+      docs = [...docs, ...wrapped.docs];
+    }
   }
   const candidates: SpotlightCandidate[] = [];
-  for (const doc of snap.docs) {
+  for (const doc of docs) {
     if (isSpotlightExcluded(doc.get('spotlightOff'))) continue;
     const candidate = listedCandidate(doc.id, doc.data());
     if (candidate) candidates.push(candidate);
@@ -69,7 +81,7 @@ export async function readLegacySpotlightSource(): Promise<SpotlightCandidate[]>
   return candidates;
 }
 
-const getListedSpotlightSource = unstable_cache(readListedSpotlightSource, ['spotlight-source-listed-v2'], {
+const getListedSpotlightSource = unstable_cache(readListedSpotlightSource, ['spotlight-source-listed-v3'], {
   revalidate: SPOTLIGHT_SOURCE_REVALIDATE_SECONDS,
   tags: [LISTING_CACHE_TAG],
 });
@@ -82,5 +94,5 @@ const getLegacySpotlightSource = unstable_cache(readLegacySpotlightSource, ['spo
 /** 画像ありの公開プロフィール。ページ表示のたびに Firestore は読まない。 */
 export async function getSpotlightSource(): Promise<SpotlightCandidate[]> {
   if (!isListingDirectoryReady()) return getLegacySpotlightSource();
-  return getListedSpotlightSource();
+  return getListedSpotlightSource(Math.floor(Date.now() / (SPOTLIGHT_SOURCE_REVALIDATE_SECONDS * 1000)));
 }

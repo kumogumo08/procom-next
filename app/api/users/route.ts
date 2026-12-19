@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { filterLegacySearch, getLegacyDirectory } from '@/lib/listing/legacyDirectory';
 import { searchListed } from '@/lib/listing/firestoreListing';
 import { isListingDirectoryReady } from '@/lib/listing/readiness';
-import { SEARCH_READ_BUDGET, matchesSubstring, queryToken } from '@/lib/listing/searchText';
+import { matchesSubstring, queryToken } from '@/lib/listing/searchText';
 import { clientKey } from '@/lib/rateLimit';
 import { allowDistributed } from '@/lib/rateLimitStore';
 
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     if (!token) {
       return NextResponse.json({ error: '2文字以上で検索してください' }, { status: 400, headers: PRIVATE });
     }
-    const found = await searchListed(token, SEARCH_READ_BUDGET);
+    const found = await searchListed(qRaw);
     const users = found.rows
       .filter((row) => matchesSubstring(row.searchName, row.searchTitle, qRaw))
       .map((row) => toUser(row.uid, row.name, row.title, row.photoUrl));

@@ -14,6 +14,7 @@ export const BASE_DNS_OK_CACHE_MS = 60_000;
 export const BASE_DNS_FAIL_CACHE_MS = 15_000;
 export const BASE_DNS_TIMEOUT_MS = 2_500;
 export const BASE_DNS_MAX_IN_FLIGHT = 4;
+export const BASE_DNS_CACHE_MAX_ENTRIES = 1024;
 export const BASE_DNS_QUEUE_WAIT_MS = 1_000;
 
 export type BaseCnameLookup = (hostname: string) => Promise<readonly string[]>;
@@ -134,7 +135,13 @@ async function lookupHost(hostname: string, options: BaseDnsCheckOptions): Promi
   const now = options.now ?? Date.now();
   if (useCache) {
     const hit = cache.get(hostname);
-    if (hit && hit.expiresAt > now) return hit.ok;
+    if (hit) {
+      cache.delete(hostname);
+      if (hit.expiresAt > now) {
+        cache.set(hostname, hit);
+        return hit.ok;
+      }
+    }
   }
   const acquired = await acquireSlot(options.queueWaitMs ?? BASE_DNS_QUEUE_WAIT_MS);
   if (!acquired) return false;
@@ -151,6 +158,13 @@ async function lookupHost(hostname: string, options: BaseDnsCheckOptions): Promi
     }
     if (useCache && cacheable) {
       const storedAt = options.now ?? Date.now();
+      for (const [host, entry] of cache) {
+        if (entry.expiresAt <= storedAt) cache.delete(host);
+      }
+      if (cache.size >= BASE_DNS_CACHE_MAX_ENTRIES) {
+        const oldest = cache.keys().next();
+        if (!oldest.done) cache.delete(oldest.value);
+      }
       cache.set(hostname, {
         ok,
         expiresAt: storedAt + (ok ? BASE_DNS_OK_CACHE_MS : BASE_DNS_FAIL_CACHE_MS),

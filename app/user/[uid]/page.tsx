@@ -16,7 +16,7 @@ import UserPageSectionsClient from '@/components/UserPageSectionsClient';
 import { photoForClient, type ClientPhoto } from '@/lib/photoPosition';
 import { resolveSectionOrder } from '@/lib/blockLayout';
 import { FAN_ACCOUNT_KIND } from '@/lib/accountKind';
-import { isOnboardingBlocked, readOnboardingGate } from '@/lib/onboarding';
+import { isOnboardingBlocked, isProfilePublicWithOnboarding, readOnboardingGate } from '@/lib/onboarding';
 import {
   buildProfileDocumentTitle,
   buildProfileMetaDescription,
@@ -24,8 +24,8 @@ import {
   visibleProfileBio,
 } from '@/lib/userSeo';
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
-import { withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
-import { photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
+import { photoBoardViewerAccess, withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
+import { memberPhotoBoardEnabled, photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
 import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
 import { calendarYouTubeEnabled } from '@/lib/calendarProYouTubeApi';
@@ -107,8 +107,10 @@ export async function generateMetadata({
 }
 
 export default async function UserPage({
+  searchParams,
   params,
 }: {
+  searchParams: Promise<{ preview?: string | string[] }>;
   params: Promise<{ uid: string }>;
 }) {
   const { uid } = await params;
@@ -118,12 +120,12 @@ export default async function UserPage({
   } catch (err: unknown) {
     if (!isAuthUnavailable(err)) throw err;
   }
-  const isEditable = loggedInUid === uid;
+  const isOwner = loggedInUid === uid;
   const profile = await getProfileFromFirestore(uid);
   if (profile == null) notFound();
 
   if (isSuspendedProfile(profile)) {
-    if (isEditable) redirect(ACCOUNT_SUSPENDED_PATH);
+    if (isOwner) redirect(ACCOUNT_SUSPENDED_PATH);
     return (
       <>
         <Header
@@ -140,13 +142,13 @@ export default async function UserPage({
     );
   }
 
-  if (isEditable) {
+  if (isOwner) {
     const accountKind = await getAccountKindFromFirestore(uid);
     if (accountKind === FAN_ACCOUNT_KIND) redirect('/mypage');
   }
 
   if (isWithdrawingProfile(profile) || isOnboardingBlocked(profile)) {
-    if (!isWithdrawingProfile(profile) && readOnboardingGate(profile) === 'required' && isEditable) {
+    if (!isWithdrawingProfile(profile) && readOnboardingGate(profile) === 'required' && isOwner) {
       redirect('/profile/setup');
     }
     return (
@@ -165,6 +167,12 @@ export default async function UserPage({
     );
   }
 
+  const preview = (await searchParams).preview === '1';
+  if (preview && !isOwner) redirect(`/user/${encodeURIComponent(uid)}`);
+
+  // 公開範囲の判定だけを訪問者と同じ条件にする。
+  const viewerUid = preview ? null : loggedInUid;
+  const isEditable = isOwner && !preview;
   const rawPhotos: unknown[] = Array.isArray(profile?.photos) ? profile.photos : [];
   const photos = rawPhotos
     .map((item) => photoForClient(item))
@@ -177,7 +185,7 @@ export default async function UserPage({
 
   const appProjectsInitial = coerceAppsFromFirestore(profile?.apps);
   const userDoc = await readUserDoc(uid);
-  const calendarAccess = calendarProAccess(profile, uid, loggedInUid, userDoc.data());
+  const calendarAccess = calendarProAccess(profile, uid, viewerUid, userDoc.data());
   const calendarNow = Date.now();
   const twitcastingEnabled = calendarTwitcastingEnabled();
   const youtubeEnabled = calendarYouTubeEnabled();
@@ -185,7 +193,7 @@ export default async function UserPage({
   const [verifiedBaseProducts, verifiedBaseShopUrl, showVisitorActivity, twitcasting, twitch, youtube, board] = await Promise.all([
     resolveVerifiedBaseProducts(profile?.baseProducts),
     resolveVerifiedBaseShopUrl(profile?.baseProductsSettings),
-    !isEditable && isPublicFanActivityPage(uid),
+    isPublicFanActivityPage(uid),
     calendarAccess.show && (twitcastingEnabled || calendarAccess.edit)
       ? readCalendarTwitcasting(userDoc.get(CALENDAR_TWITCASTING_FIELD), calendarNow, calendarAccess.edit).catch(() => null)
       : null,
@@ -195,7 +203,7 @@ export default async function UserPage({
     calendarAccess.show && (youtubeEnabled || calendarAccess.edit)
       ? readCalendarYouTube(userDoc.get(CALENDAR_YOUTUBE_FIELD), calendarAccess.edit).catch(() => null)
       : null,
-    photoBoardProfileForViewer(profile, uid, loggedInUid),
+    photoBoardProfileForViewer(profile, uid, viewerUid),
   ]);
   const { profile: boardProfile, access: boardAccess } = board;
   const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
@@ -218,6 +226,15 @@ export default async function UserPage({
       />
 
       <UserPageSectionsClient
+        key={preview ? 'preview' : 'profile'}
+        isOwner={isOwner}
+        draftPreview={isEditable ? {
+          photos: photos.slice(0, 5),
+          showVisitorActivity,
+          photoBoardVisible: photoBoardViewerAccess(uid, null, boardAccess, memberPhotoBoardEnabled(), profile).show,
+          // 配置の有無は、保存前の並び順で判定する。
+          calendarProVisible: calendarAccess.show && isProfilePublicWithOnboarding(profile),
+        } : undefined}
         uid={uid}
         isEditable={isEditable}
         photoBoardEnabled={photoBoardEnabled}
@@ -238,7 +255,7 @@ export default async function UserPage({
         verifiedBaseShopUrl={verifiedBaseShopUrl}
       />
 
-      <Footer />
+      <Footer analytics={!preview} />
 
       <Script src="https://platform.twitter.com/widgets.js" strategy="afterInteractive" />
     </>

@@ -426,7 +426,8 @@ export function SortableProfileBlock({
   };
 
   useLayoutEffect(() => {
-    const next = frameRef.current?.querySelector<HTMLElement>('[data-block-title]') ?? null;
+    const title = frameRef.current?.querySelector<HTMLElement>('[data-block-title]');
+    const next = title?.querySelector<HTMLElement>('[data-block-handle-slot]') ?? title ?? null;
     setTitleNode((current) => (current === next ? current : next));
     setPlaced(true);
   });

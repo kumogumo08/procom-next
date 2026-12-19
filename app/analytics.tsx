@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import { isAuthPage } from '@/lib/authPageUrl';
 
@@ -10,22 +10,24 @@ const FOOTER_GA_ID = 'G-Q35GSFMBR5';
 
 export default function Analytics() {
   const pathname = usePathname();
-  const authPage = isAuthPage(pathname);
+  const previewParams = useSearchParams().getAll('preview');
+  const preview = /^\/user\/[^/]+\/?$/.test(pathname) && previewParams.length === 1 && previewParams[0] === '1';
+  const disabled = isAuthPage(pathname) || preview;
 
   useEffect(() => {
     Object.assign(window, {
-      [`ga-disable-${GA_ID}`]: authPage,
-      [`ga-disable-${FOOTER_GA_ID}`]: authPage,
+      [`ga-disable-${GA_ID}`]: disabled,
+      [`ga-disable-${FOOTER_GA_ID}`]: disabled,
     });
-    if (authPage || typeof window.gtag !== 'function') return;
+    if (disabled || typeof window.gtag !== 'function') return;
     window.gtag('config', GA_ID, {
       page_path: pathname,
       page_location: window.location.origin + pathname,
       page_referrer: document.referrer ? document.referrer.split(/[?#]/, 1)[0] : '',
     });
-  }, [authPage, pathname]);
+  }, [disabled, pathname]);
 
-  if (authPage) return null;
+  if (disabled) return null;
 
   return (
     <>

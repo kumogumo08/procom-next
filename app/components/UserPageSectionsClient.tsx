@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import CalendarProBlock from '@/components/CalendarProBlock';
 import {
   DndContext,
   DragOverlay,
@@ -27,6 +28,8 @@ import {
 } from '@dnd-kit/sortable';
 import { buttonPrimary } from '@/components/ui/cardStyles';
 import OshiButton from '@/components/OshiButton';
+import DraftProfilePreview, { type DraftPreviewOptions } from './DraftProfilePreview';
+import { PreviewIcon } from './PublicProfilePreviewLink';
 import ContactButtonBlock, { WorkRequestButton } from '@/components/ContactButtonBlock';
 import { CONTACT_EMAIL_ERROR, normalizeContactEmail } from '@/lib/contactEmail';
 import XShareButton from '@/components/XShareButton';
@@ -111,7 +114,6 @@ import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from 
 import CountdownBlock from './CountdownBlock';
 
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
-const CalendarProBlock = dynamic(() => import('@/components/CalendarProBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
 
 type Photo = { url: string; position?: number };
@@ -625,6 +627,8 @@ function isDraftDirty(
 }
 
 export default function UserPageSectionsClient({
+  draftPreview,
+  isOwner,
   uid,
   isEditable,
   initialProfile,
@@ -645,6 +649,8 @@ export default function UserPageSectionsClient({
   initialCalendarProTwitch,
 }: {
   uid: string;
+  draftPreview?: DraftPreviewOptions;
+  isOwner: boolean;
   isEditable: boolean;
   photoBoardEnabled: boolean;
   photoBoardVisible: boolean;
@@ -682,6 +688,7 @@ export default function UserPageSectionsClient({
     resolveSectionOrder(initialSectionOrder, initialProfile?.settings?.blockLayoutVersion)
   );
   const [apps, setApps] = useState<AppProject[]>(initialApps);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formEpoch, setFormEpoch] = useState(0);
   const savingLockRef = useRef(false);
@@ -1154,8 +1161,8 @@ export default function UserPageSectionsClient({
 
   const showSaveBar = isEditable && (isDirty || isSaving || Boolean(saveMessage));
 
-  const sectionMap: Record<string, JSX.Element | null> = useMemo(
-    () => ({
+  const buildSectionMap = useCallback(
+    (isEditable: boolean, preview?: DraftPreviewOptions): Record<string, JSX.Element | null> => ({
       YouTube: (
         <YouTubeEmbedBlock
           uid={uid}
@@ -1211,7 +1218,7 @@ export default function UserPageSectionsClient({
       ),
       Bio: (
         <BioBlock
-          bio={profile.bio ?? ''}
+          bio={(preview ? draftProfile : profile).bio ?? ''}
           isEditable={isEditable}
           isSaving={isSaving}
           onDraftChange={isEditable ? onBioDraftChange : undefined}
@@ -1250,19 +1257,19 @@ export default function UserPageSectionsClient({
         />
       ),
       Calendar: <CalendarBlock isEditable={isEditable} uid={uid} />,
-      CalendarPro: calendarProVisible ? (
+      CalendarPro: (preview?.calendarProVisible ?? calendarProVisible) ? (
         <CalendarProBlock
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
           onChange={isEditable && calendarProEnabled ? onCalendarProDraftChange : undefined}
           isSaving={isSaving}
           initialNow={calendarProInitialNow}
-          twitcasting={calendarProTwitcasting}
+          twitcasting={preview && !calendarProTwitcastingEnabled ? null : calendarProTwitcasting}
           twitcastingEnabled={calendarProTwitcastingEnabled}
           onTwitcastingChange={isEditable && calendarProEnabled ? setCalendarProTwitcasting : undefined}
-          youtube={calendarProYouTube}
+          youtube={preview && !calendarProYouTubeEnabled ? null : calendarProYouTube}
           youtubeEnabled={calendarProYouTubeEnabled}
           onYouTubeChange={isEditable && calendarProEnabled ? setCalendarProYouTube : undefined}
-          twitch={calendarProTwitch}
+          twitch={preview && !calendarProTwitchEnabled ? null : calendarProTwitch}
           twitchEnabled={calendarProTwitchEnabled}
           onTwitchChange={isEditable && calendarProEnabled ? setCalendarProTwitch : undefined}
         />
@@ -1297,25 +1304,24 @@ export default function UserPageSectionsClient({
           onSettingsChange={isEditable ? onStoresProductsSettingsChange : undefined}
         />
       ),
-      ...Object.fromEntries(COUNTDOWN_IDS.map(id => [id, photoBoardVisible ? (
+      ...Object.fromEntries(COUNTDOWN_IDS.map(id => [id, (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <CountdownBlock
           item={draftProfile.countdowns?.[id]}
           editable={isEditable && photoBoardEnabled}
           onChange={item => updateDraftProfile({ countdowns: { ...draftProfile.countdowns, [id]: item } })}
         />
       ) : null])),
-      PhotoBoard: photoBoardVisible ? (
+      PhotoBoard: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <PhotoBoardBlock
           isEditable={isEditable && photoBoardEnabled}
           initialItems={draftProfile.photoBoard?.items}
           initialTheme={draftProfile.photoBoard?.theme}
-          onDraftChange={photoBoardEnabled ? onPhotoBoardDraftChange : undefined}
+          onDraftChange={isEditable && photoBoardEnabled ? onPhotoBoardDraftChange : undefined}
         />
       ) : null,
     }),
     [
       apps,
-      isEditable,
       onAppsDraftChange,
       onBannerDraftChange,
       onCustomLinksDraftChange,
@@ -1485,6 +1491,7 @@ export default function UserPageSectionsClient({
     [applyBlockEdit, clearDragVisual, onSectionOrderDraftChange, visibleOrder]
   );
 
+  const sectionMap = useMemo(() => buildSectionMap(isEditable), [buildSectionMap, isEditable]);
   const visibleSectionIds = visibleOrder.filter((key) => Boolean(sectionMap[key]));
   const remaining = availableBlocks(visibleOrder);
   const nextCountdown = remaining.find(isCountdown);
@@ -1493,15 +1500,15 @@ export default function UserPageSectionsClient({
     ((block === 'PhotoBoard' || isCountdown(block)) && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
   );
 
-  const renderedSections = useMemo(() => {
+  function renderSections(sections: ReturnType<typeof buildSectionMap>, editable: boolean) {
     return visibleOrder.map((key) => {
-      const node = sectionMap[key];
+      const node = sections[key];
       if (!node) return null;
-      if (key === 'Bio' && !isEditable && !(draftProfile.bio ?? '').trim()) return null;
+      if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
         <div className="user-page-section" key={`${key}-${formEpoch}`}>
-          {canEditBlocks ? (
+          {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}
               label={label}
@@ -1517,7 +1524,106 @@ export default function UserPageSectionsClient({
         </div>
       );
     });
-  }, [applyBlockEdit, canEditBlocks, draftProfile.bio, formEpoch, insertGuide, isEditable, justAddedBlockId, sectionMap, visibleOrder]);
+  }
+
+  function renderProfile(preview?: DraftPreviewOptions) {
+    const editable = isEditable && !preview;
+    const display = preview ? draftProfile : profile;
+    const renderedSections = renderSections(preview ? buildSectionMap(false, preview) : sectionMap, editable);
+    return (
+      <>
+        <ProfileHeader
+          key={formEpoch}
+          name={display.name ?? ''}
+          title={display.title ?? ''}
+          isEditable={editable}
+          isSaving={isSaving}
+          onChange={onHeaderDraftChange}
+          onSave={saveDraftProfile}
+          readSaveError={() => saveErrorRef.current}
+        />
+
+        <main>
+          <div className="profile-action-row">
+            <OshiButton uid={uid} readOnly={isOwner} />
+            {editable ? (
+              <ContactButtonBlock
+                key={`contact-${formEpoch}`}
+                uid={uid}
+                isEditable
+                initialEmail={display.emailForContact ?? undefined}
+                savedEmail={display.emailForContact ?? ''}
+                onDraftChange={onContactDraftChange}
+              />
+            ) : typeof display.emailForContact === 'string' && display.emailForContact.trim() ? (
+              <WorkRequestButton email={display.emailForContact} />
+            ) : null}
+          </div>
+          <XShareButton uid={uid} name={display.name} />
+
+          <UserProfileSection
+            key={`profile-${formEpoch}`}
+            uid={uid}
+            isEditable={editable}
+            showFixedCalendar={showsFixedCalendar(draftProfile.settings?.calendarLayout, visibleOrder)}
+          />
+
+          {!preview && (
+            <UserPageClient
+              key={`effects-${formEpoch}`}
+              uid={uid}
+              profile={profile}
+              isEditable={editable}
+            />
+          )}
+
+          {editable && canEditBlocks ? (
+            <DndContext
+              id="profile-block-placement"
+              sensors={sensors}
+              collisionDetection={sectionCollisionDetection}
+              modifiers={[restrictPlacedBlockAxis]}
+              onDragStart={handleSectionDragStart}
+              onDragMove={publishInsertGuide}
+              onDragCancel={handleSectionDragCancel}
+              onDragEnd={handleSectionDragEnd}
+            >
+              <ProfileInsertColumn
+                empty={visibleSectionIds.length === 0}
+                highlighted={insertGuide?.lineId === '__empty__'}
+              >
+                <SortableContext items={visibleSectionIds} strategy={sectionSortingStrategy}>
+                  {renderedSections}
+                </SortableContext>
+              </ProfileInsertColumn>
+              <DragOverlay
+                adjustScale={false}
+                dropAnimation={null}
+                modifiers={[restrictPlacedBlockAxis, anchorDragPreviewToPointer]}
+                zIndex={paletteDrag ? 1080 : 900}
+                style={BLOCK_DRAG_PREVIEW_STYLE}
+              >
+                {draggingBlockId ? <BlockDragPreview id={draggingBlockId} /> : null}
+              </DragOverlay>
+              <BlockAddControl
+                available={unplacedBlocks.filter((block) => !lockedBlocks.includes(block))}
+                locked={lockedBlocks}
+                closeTick={addPanelCloseTick}
+                dragActive={paletteDrag}
+                onAdd={(block) => applyBlockEdit({ op: 'add', block })}
+              />
+            </DndContext>
+          ) : (
+            renderedSections
+          )}
+
+          <div className="user-page-section">
+            <QRCodeBlock uid={uid} initialName={display.name} />
+          </div>
+        </main>
+      </>
+    );
+  }
 
   return (
     <div
@@ -1527,93 +1633,23 @@ export default function UserPageSectionsClient({
           : undefined
       }
     >
-      <ProfileHeader
-        key={formEpoch}
-        name={profile.name ?? ''}
-        title={profile.title ?? ''}
-        isEditable={isEditable}
-        isSaving={isSaving}
-        onChange={onHeaderDraftChange}
-        onSave={saveDraftProfile}
-        readSaveError={() => saveErrorRef.current}
-      />
+      {/* 入力途中のフォームを保持し、プレビューでは同じ描画処理に下書きを渡す。 */}
+      {renderProfile()}
 
-      <main>
-        <div className="profile-action-row">
-          <OshiButton uid={uid} />
-          {isEditable ? (
-            <ContactButtonBlock
-              key={`contact-${formEpoch}`}
-              uid={uid}
-              isEditable
-              initialEmail={profile.emailForContact ?? undefined}
-              savedEmail={profile.emailForContact ?? ''}
-              onDraftChange={onContactDraftChange}
-            />
-          ) : typeof profile.emailForContact === 'string' && profile.emailForContact.trim() ? (
-            <WorkRequestButton email={profile.emailForContact} />
-          ) : null}
-        </div>
-        <XShareButton uid={uid} name={profile?.name} />
-
-        <UserProfileSection
-          key={`profile-${formEpoch}`}
+      {previewOpen && draftPreview && (
+        <DraftProfilePreview
           uid={uid}
-          isEditable={isEditable}
-          showFixedCalendar={showsFixedCalendar(draftProfile.settings?.calendarLayout, visibleOrder)}
-        />
-
-        <UserPageClient
-          key={`effects-${formEpoch}`}
-          uid={uid}
-          profile={profile}
-          isEditable={isEditable}
-        />
-
-        {canEditBlocks ? (
-          <DndContext
-            id="profile-block-placement"
-            sensors={sensors}
-            collisionDetection={sectionCollisionDetection}
-            modifiers={[restrictPlacedBlockAxis]}
-            onDragStart={handleSectionDragStart}
-            onDragMove={publishInsertGuide}
-            onDragCancel={handleSectionDragCancel}
-            onDragEnd={handleSectionDragEnd}
-          >
-            <ProfileInsertColumn
-              empty={visibleSectionIds.length === 0}
-              highlighted={insertGuide?.lineId === '__empty__'}
-            >
-              <SortableContext items={visibleSectionIds} strategy={sectionSortingStrategy}>
-                {renderedSections}
-              </SortableContext>
-            </ProfileInsertColumn>
-            <DragOverlay
-              adjustScale={false}
-              dropAnimation={null}
-              modifiers={[restrictPlacedBlockAxis, anchorDragPreviewToPointer]}
-              zIndex={paletteDrag ? 1080 : 900}
-              style={BLOCK_DRAG_PREVIEW_STYLE}
-            >
-              {draggingBlockId ? <BlockDragPreview id={draggingBlockId} /> : null}
-            </DragOverlay>
-            <BlockAddControl
-              available={unplacedBlocks.filter((block) => !lockedBlocks.includes(block))}
-              locked={lockedBlocks}
-              closeTick={addPanelCloseTick}
-              dragActive={paletteDrag}
-              onAdd={(block) => applyBlockEdit({ op: 'add', block })}
-            />
-          </DndContext>
-        ) : (
-          renderedSections
-        )}
-
-        <div className="user-page-section">
-          <QRCodeBlock uid={uid} initialName={profile?.name} />
-        </div>
-      </main>
+          options={draftPreview}
+          saving={isSaving}
+          error={saveMessageTone === 'error' ? saveMessage : null}
+          onReturn={() => setPreviewOpen(false)}
+          onSave={async () => {
+            if (await saveDraftProfile()) setPreviewOpen(false);
+          }}
+        >
+          {renderProfile(draftPreview)}
+        </DraftProfilePreview>
+      )}
 
       {isEditable ? (
         <UnsavedChangesLeaveGuard
@@ -1623,11 +1659,13 @@ export default function UserPageSectionsClient({
         />
       ) : null}
 
-      {showSaveBar ? (
+      {showSaveBar && !previewOpen ? (
         <div className="profile-save-bar" role="status">
           {isDirty || isSaving ? (
             <>
-              <p className="profile-save-bar__label">未保存の変更があります</p>
+              <p className="profile-save-bar__label">
+                未保存の変更があります
+              </p>
               <button
                 type="button"
                 onClick={() => void saveDraftProfile()}
@@ -1638,6 +1676,15 @@ export default function UserPageSectionsClient({
                 }}
               >
                 {isSaving ? '保存中...' : '変更を保存'}
+              </button>
+              <button
+                type="button"
+                className="profile-save-bar__preview"
+                disabled={isSaving}
+                onClick={() => setPreviewOpen(true)}
+              >
+                <PreviewIcon />
+                プレビュー
               </button>
               <button
                 type="button"

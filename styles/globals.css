@@ -2175,6 +2175,68 @@ body {
   color: #0f172a;
 }
 
+.draft-profile-preview[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #f7f7f7;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+}
+
+html:has(.draft-profile-preview[open]) {
+  overflow: hidden;
+}
+
+.draft-profile-preview__scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+
+.draft-profile-preview__scroll [inert] * {
+  pointer-events: none;
+}
+
+.draft-profile-preview .profile-save-bar {
+  position: static;
+  transform: none;
+  margin: 8px auto max(8px, env(safe-area-inset-bottom));
+  flex-shrink: 0;
+  grid-template-columns: 1fr 1fr;
+  max-height: 45dvh;
+  overflow: auto;
+}
+
+.profile-save-bar__preview {
+  display: flex;
+  gap: 6px;
+  background: #fff;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #2563eb;
+  border-radius: 10px;
+  color: #1d4ed8;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profile-save-bar__preview:hover {
+  background: #eff6ff;
+}
+
 .profile-save-bar__status {
   margin: 0;
   font-size: 13px;
@@ -2185,19 +2247,36 @@ body {
   padding-bottom: 96px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 800px) {
   .profile-save-bar {
     bottom: max(12px, env(safe-area-inset-bottom, 0px));
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    padding: 10px;
+    gap: 6px;
+    width: calc(100% - 16px);
+  }
+
+  .profile-save-bar__label,
+  .profile-save-bar__status,
+  .profile-save-bar .block-placement-btn {
+    grid-column: 1 / -1;
+  }
+
+  .profile-save-bar__preview {
+    padding: 0 4px;
   }
 
   .profile-save-bar button {
-    width: 100%;
+    font-size: 14px;
   }
 
-  .profile-edit-with-save-bar {
-    padding-bottom: 120px;
+  .profile-save-bar-open {
+    padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .profile-save-bar-open .block-add-fab {
+    bottom: calc(184px + env(safe-area-inset-bottom, 0px));
   }
 }
 

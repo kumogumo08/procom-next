@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import PublicProfilePreviewLink from './PublicProfilePreviewLink';
 import { FAN_ACCOUNT_KIND, readAccountKind } from '@/lib/accountKind';
 import styles from './UserPageNavHeader.module.css';
 
@@ -119,6 +120,11 @@ export default function UserPageNavHeader() {
                       >
                         公開プロフィールを編集
                       </Link>
+                      <PublicProfilePreviewLink
+                        uid={uid}
+                        className={styles.dropdownItem}
+                        onMenuClose={() => setDropdownOpen(false)}
+                      />
                       <Link
                         href="/mypage/fans"
                         className={styles.dropdownItem}

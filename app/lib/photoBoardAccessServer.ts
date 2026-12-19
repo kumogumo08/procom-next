@@ -14,7 +14,7 @@ import { readProBillingRecord } from '@/lib/proBillingServer';
 import { proEntitlementPriceIds } from '@/lib/proBilling';
 import { proBillingEnvFrom, proReleaseAllowed } from '@/lib/proCheckout';
 
-function memberPhotoBoardEnabled(): boolean {
+export function memberPhotoBoardEnabled(): boolean {
   return photoBoardUsesContract(
     process.env.PRO_PHOTO_BOARD_MEMBER_ACCESS,
     proReleaseAllowed(proBillingEnvFrom(process.env)),

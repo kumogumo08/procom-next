@@ -21,7 +21,7 @@ function readCount(value: unknown): number | null {
   return Math.floor(value);
 }
 
-export default function OshiButton({ uid }: { uid: string }) {
+export default function OshiButton({ uid, readOnly = false }: { uid: string; readOnly?: boolean }) {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [todayCount, setTodayCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,11 +100,11 @@ export default function OshiButton({ uid }: { uid: string }) {
   }, [refreshCounts]);
 
   const reached = todayCount !== null && todayCount >= MAX_OSHI_PER_DAY;
-  const disabled = todayCount === null || posting || reached;
+  const disabled = readOnly || todayCount === null || posting || reached;
   const unknownCount = loading ? '取得中…' : '取得できません';
 
   const handleOshi = async () => {
-    if (postingRef.current || todayCount === null) return;
+    if (readOnly || postingRef.current || todayCount === null) return;
     if (todayCount >= MAX_OSHI_PER_DAY) {
       alert(LIMIT_MESSAGE);
       return;

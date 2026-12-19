@@ -254,7 +254,10 @@ export default function CalendarProBlock({
 
   return (
     <section className={styles.block} aria-label="LIVE CALENDAR">
-      <h2 style={cardTitle} data-block-title="">LIVE CALENDAR</h2>
+      <h2 style={cardTitle} data-block-title="">
+        <span data-block-handle-slot="" style={{ display: 'contents' }} />
+        <span>LIVE CALENDAR</span>
+      </h2>
       {services.length > 0 && (
         <section className={styles.services} aria-label="配信サービス連携">
           <header className={styles.serviceIntro}>

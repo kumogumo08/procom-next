@@ -1,10 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import UserPageNavHeader from '@/components/UserPageNavHeader';
 import UserPageTopGallery from '@/components/UserPageTopGallery';
-import UserPhotoSliderClient from '@/components/UserPhotoSliderClient';
 import ProfileActivityTabs from '@/components/ProfileActivityTabs';
 import type { Photo } from '@/components/PhotoSliderBlock';
+
+const UserPhotoSliderClient = dynamic(() => import('@/components/UserPhotoSliderClient'));
 
 type HeaderloginProps = {
   /** SSR から渡す写真（上部ギャラリー用・最大5枚） */

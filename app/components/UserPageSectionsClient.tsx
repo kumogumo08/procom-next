@@ -2,6 +2,7 @@
 
 import type { JSX } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   DndContext,
   DragOverlay,
@@ -42,17 +43,11 @@ import QRCodeBlock from '@/components/QRCodeBlock';
 import BannerLinksBlock from '@/components/BannerLinksBlock';
 import UserPageClientWrapper from '@/components/UserPageClientWrapper';
 import AppProjectBlock from '@/components/AppProjectBlock';
-import ProductGalleryBlock from '@/components/ProductGalleryBlock';
-import BaseProductsBlock from '@/components/BaseProductsBlock';
-import StoresProductsBlock from '@/components/StoresProductsBlock';
-import PhotoBoardBlock from '@/components/PhotoBoardBlock';
 import CalendarBlock from '@/components/CalendarBlock';
-import CalendarProBlock from '@/components/CalendarProBlock';
 import { CALENDAR_PRO_PLACEMENT_VERSION, EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
 import type { CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import type { CalendarYouTubeView } from '@/lib/calendarProYouTube';
 import type { CalendarTwitchView } from '@/lib/calendarProTwitch';
-import UnsavedChangesLeaveGuard from '@/components/UnsavedChangesLeaveGuard';
 import {
   BlockAddControl,
   BlockDragPreview,
@@ -107,6 +102,14 @@ import {
   showsFixedCalendar,
   type BlockPlacementEdit,
 } from '@/lib/blockLayout';
+
+// 配置されているブロックはSSRし、未配置のブロックのコードは読み込まない。
+const ProductGalleryBlock = dynamic(() => import('@/components/ProductGalleryBlock'));
+const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock'));
+const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
+const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
+const CalendarProBlock = dynamic(() => import('@/components/CalendarProBlock'));
+const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
 
 type Photo = { url: string; position?: number };
 

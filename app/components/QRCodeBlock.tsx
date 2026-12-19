@@ -2,7 +2,6 @@
 
 import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import QRCodeLib from 'qrcode';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import { buttonPrimary, cardBase } from '@/components/ui/cardStyles';
 
@@ -72,6 +71,7 @@ export default function QRCodeBlock({
 
     setGenerating(true);
     try {
+      const { default: QRCodeLib } = await import('qrcode');
       await QRCodeLib.toCanvas(canvas, resolveUrl(), {
         width: QR_SIZE,
         margin: 2,

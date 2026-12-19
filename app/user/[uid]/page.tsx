@@ -176,30 +176,28 @@ export default async function UserPage({
   );
 
   const appProjectsInitial = coerceAppsFromFirestore(profile?.apps);
-  const [verifiedBaseProducts, verifiedBaseShopUrl] = await Promise.all([
-    resolveVerifiedBaseProducts(profile?.baseProducts),
-    resolveVerifiedBaseShopUrl(profile?.baseProductsSettings),
-  ]);
-  const showProfileActivityTabs =
-    isEditable && (await getAccountKindFromFirestore(uid)) !== FAN_ACCOUNT_KIND;
-  const visitorActivityHref =
-    !isEditable && (await isPublicFanActivityPage(uid)) ? `/user/${uid}/activity` : undefined;
   const userDoc = await readUserDoc(uid);
   const calendarAccess = calendarProAccess(profile, uid, loggedInUid, userDoc.data());
   const calendarNow = Date.now();
   const twitcastingEnabled = calendarTwitcastingEnabled();
-  const twitcasting = calendarAccess.show && (twitcastingEnabled || calendarAccess.edit)
-    ? await readCalendarTwitcasting(userDoc.get(CALENDAR_TWITCASTING_FIELD), calendarNow, calendarAccess.edit).catch(() => null)
-    : null;
   const youtubeEnabled = calendarYouTubeEnabled();
   const twitchEnabled = calendarTwitchEnabled();
-  const twitch = calendarAccess.show && (twitchEnabled || calendarAccess.edit)
-    ? await readCalendarTwitch(userDoc.get(CALENDAR_TWITCH_FIELD), calendarAccess.edit).catch(() => null)
-    : null;
-  const youtube = calendarAccess.show && (youtubeEnabled || calendarAccess.edit)
-    ? await readCalendarYouTube(userDoc.get(CALENDAR_YOUTUBE_FIELD), calendarAccess.edit).catch(() => null)
-    : null;
-  const { profile: boardProfile, access: boardAccess } = await photoBoardProfileForViewer(profile, uid, loggedInUid);
+  const [verifiedBaseProducts, verifiedBaseShopUrl, showVisitorActivity, twitcasting, twitch, youtube, board] = await Promise.all([
+    resolveVerifiedBaseProducts(profile?.baseProducts),
+    resolveVerifiedBaseShopUrl(profile?.baseProductsSettings),
+    !isEditable && isPublicFanActivityPage(uid),
+    calendarAccess.show && (twitcastingEnabled || calendarAccess.edit)
+      ? readCalendarTwitcasting(userDoc.get(CALENDAR_TWITCASTING_FIELD), calendarNow, calendarAccess.edit).catch(() => null)
+      : null,
+    calendarAccess.show && (twitchEnabled || calendarAccess.edit)
+      ? readCalendarTwitch(userDoc.get(CALENDAR_TWITCH_FIELD), calendarAccess.edit).catch(() => null)
+      : null,
+    calendarAccess.show && (youtubeEnabled || calendarAccess.edit)
+      ? readCalendarYouTube(userDoc.get(CALENDAR_YOUTUBE_FIELD), calendarAccess.edit).catch(() => null)
+      : null,
+    photoBoardProfileForViewer(profile, uid, loggedInUid),
+  ]);
+  const { profile: boardProfile, access: boardAccess } = board;
   const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
   const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
     ? clientProfile
@@ -215,8 +213,8 @@ export default async function UserPage({
         showPhotoEditor={isEditable}
         photoEditorUid={uid}
         photoEditorPhotos={photos}
-        showProfileActivityTabs={showProfileActivityTabs}
-        visitorActivityHref={visitorActivityHref}
+        showProfileActivityTabs={isEditable}
+        visitorActivityHref={showVisitorActivity ? `/user/${uid}/activity` : undefined}
       />
 
       <UserPageSectionsClient
@@ -242,10 +240,6 @@ export default async function UserPage({
 
       <Footer />
 
-      <Script
-        src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
-        strategy="afterInteractive"
-      />
       <Script src="https://platform.twitter.com/widgets.js" strategy="afterInteractive" />
     </>
   );

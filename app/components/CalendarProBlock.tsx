@@ -262,12 +262,14 @@ export default function CalendarProBlock({
         <section className={styles.services} aria-label="配信サービス連携">
           <header className={styles.serviceIntro}>
             <h3>配信サービス連携</h3>
-            <p>連携先の公開配信予定を自動で表示します。</p>
+            {(twitcastingEnabled || youtubeEnabled || twitchEnabled) && (
+              <p>連携後、配信予定が表示されるまで時間がかかる場合があります。初回取得は30〜40分程度が目安です。その後は約6時間ごとに自動更新されます。</p>
+            )}
             <button type="button" className={styles.serviceHelp} popoverTarget={`${serviceId}-help`}>
               自動連携について
             </button>
             <div id={`${serviceId}-help`} popover="auto" className={styles.servicePopover}>
-              <p>公開予定は約6時間ごとに更新されます。直前の変更は各サービスでご確認ください。</p>
+              <p>直前の変更は各サービスでご確認ください。</p>
               <button type="button" popoverTarget={`${serviceId}-help`} popoverTargetAction="hide">閉じる</button>
             </div>
           </header>

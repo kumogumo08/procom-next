@@ -96,6 +96,7 @@
 .providerForm input { width: 100%; min-width: 0; }
 .providerForm .providerConsent { grid-template-columns: auto 1fr; align-items: start; }
 .providerForm .providerConsent input { width: auto; }
+.providerPanel .twitchError { color: #b42318; font-weight: 600; }
 
 .today {
   display: grid;

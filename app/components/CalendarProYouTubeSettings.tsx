@@ -76,9 +76,7 @@ export default function CalendarProYouTubeSettings({ account, enabled, onChange 
       ) : form)}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <p className={styles.empty}>{enabled
-        ? '公開予定は約6時間ごとに更新されます。'
-        : '自動更新は停止中です。連携の解除はできます。'}</p>
+      {!enabled && <p className={styles.empty}>自動更新は停止中です。連携の解除はできます。</p>}
       {account && <p className={styles.empty}>解除してもYouTube上の配信には影響しません。</p>}
     </section>
   );

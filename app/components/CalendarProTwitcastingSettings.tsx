@@ -55,7 +55,7 @@ export default function CalendarProTwitcastingSettings({ account, enabled, onCha
       )}
       {error && <p role="alert">{error}</p>}
       <p className={styles.empty}>{enabled
-        ? '連携・解除はすぐに保存され、公開予定は約6時間ごとに更新されます。'
+        ? '連携・解除はすぐに保存されます。'
         : '自動更新は停止中です。連携の解除はできます。'}</p>
     </section>
   );

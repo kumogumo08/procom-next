@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { twitchChannelUrl, type CalendarTwitchView } from '@/lib/calendarProTwitch';
+import { useId, useState } from 'react';
+import { twitchChannelUrl, twitchLogin, type CalendarTwitchView } from '@/lib/calendarProTwitch';
 import styles from './CalendarProBlock.module.css';
 
 export default function CalendarProTwitchSettings({ account, enabled, onChange }: {
@@ -13,9 +13,14 @@ export default function CalendarProTwitchSettings({ account, enabled, onChange }
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const errorId = useId();
 
   async function update(method: 'POST' | 'DELETE') {
     if (busy) return;
+    if (method === 'POST' && !twitchLogin(url)) {
+      setError('Twitchの公開チャンネルURLまたはユーザー名を入力してください。');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -48,9 +53,11 @@ export default function CalendarProTwitchSettings({ account, enabled, onChange }
           e.preventDefault();
           void update('POST');
         }}>
-          <label>TwitchチャンネルのURLまたはユーザー名
-            <input type="text" required maxLength={400} placeholder="https://twitch.tv/…" value={url}
-              onChange={(e) => setUrl(e.target.value)} disabled={busy} />
+          <label>Twitchの公開チャンネルURLまたはユーザー名
+            <input type="text" required maxLength={400} placeholder="例：https://www.twitch.tv/example_channel" value={url}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(e) => { setUrl(e.target.value); setError(''); }} disabled={busy} />
+            {error && <span id={errorId} className={styles.twitchError} role="alert">{error}</span>}
           </label>
           <label className={styles.providerConsent}>
             <input type="checkbox" checked={consent} required disabled={busy} onChange={(e) => setConsent(e.target.checked)} />
@@ -59,9 +66,9 @@ export default function CalendarProTwitchSettings({ account, enabled, onChange }
           <button type="submit" disabled={busy}>Twitchを連携</button>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
+      {account && error && <p className={styles.twitchError} role="alert">{error}</p>}
       <p className={styles.empty}>{enabled
-        ? '連携・解除はすぐに保存され、公開予定は約6時間ごとに更新されます。'
+        ? '連携・解除はすぐに保存されます。'
         : '自動更新は停止中です。連携の解除はできます。'}</p>
     </section>
   );

@@ -113,6 +113,8 @@ const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlo
 import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
 import { isProBlock } from '@/lib/proBlocks';
 import { validateFaq, type Faq } from '@/lib/faq';
+import { validateWorks, type Works } from '@/lib/works';
+import WorksBlock from './WorksBlock';
 import FaqBlock from './FaqBlock';
 import CountdownBlock from './CountdownBlock';
 
@@ -147,6 +149,7 @@ type Profile = {
   baseProductsSettings?: BaseProductsSettings;
   storesProducts?: StoresProduct[];
   storesProductsSettings?: StoresProductsSettings;
+  works?: Works;
   faq?: Faq;
   countdowns?: Countdowns;
   photoBoard?: PhotoBoard;
@@ -283,6 +286,7 @@ function buildDraftSavePayload(
   if (Object.prototype.hasOwnProperty.call(draft, 'storesProductsSettings')) {
     payload.storesProductsSettings = draft.storesProductsSettings ?? { description: '', shopUrl: '' };
   }
+  if (draft.works) payload.works = draft.works;
   if (includePhotoBoard && draft.faq) payload.faq = draft.faq;
   if (includePhotoBoard && draft.countdowns) payload.countdowns = draft.countdowns;
   if (includePhotoBoard && Object.prototype.hasOwnProperty.call(draft, 'photoBoard')) {
@@ -747,6 +751,9 @@ export default function UserPageSectionsClient({
       const sameBio =
         next.bioDismissed === undefined || next.bioDismissed === (current?.bioDismissed === true);
       if (sameOrder && sameVersion && sameBio) return false;
+      if (edit.op === 'remove' && edit.block === 'WORKS') {
+        updateDraftProfile({ works: { theme: 'modern', items: [] } });
+      }
       if (edit.op === 'remove' && edit.block === 'FAQ') {
         updateDraftProfile({ faq: { theme: 'modern', items: [] } });
       }
@@ -1018,6 +1025,8 @@ export default function UserPageSectionsClient({
     try {
       const draft = draftProfileRef.current;
       const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
+      const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
+      if (worksError) throw new Error(worksError);
       const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
       if (faqError) throw new Error(faqError);
       const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
@@ -1117,6 +1126,7 @@ export default function UserPageSectionsClient({
         savedProfile.photoBoard =
           returned && Array.isArray(returned.items) ? returned : (profilePayload.photoBoard as PhotoBoard);
       }
+      if (draft.works) savedProfile.works = draft.works;
       if (draft.faq) savedProfile.faq = draft.faq;
       if (draft.countdowns) savedProfile.countdowns = draft.countdowns;
       if (data.calendarPro) savedProfile.calendarPro = data.calendarPro;
@@ -1322,6 +1332,10 @@ export default function UserPageSectionsClient({
           onChange={item => updateDraftProfile({ countdowns: { ...draftProfile.countdowns, [id]: item } })}
         />
       ) : null])),
+      WORKS: (
+        <WorksBlock value={draftProfile.works} editable={isEditable}
+          onChange={works => updateDraftProfile({ works })} />
+      ),
       FAQ: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <FaqBlock value={draftProfile.faq} editable={isEditable && photoBoardEnabled}
           onChange={faq => updateDraftProfile({ faq })} />

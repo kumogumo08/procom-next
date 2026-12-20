@@ -22,7 +22,7 @@ function development() {
 const fixture = () => development() && process.env.TWITCH_FIXTURE === '1';
 export function calendarTwitchEnabled() {
   return process.env.CALENDAR_PRO_TWITCH_ENABLED === '1' &&
-    (development() || (process.env.NODE_ENV === 'production' && process.env.CALENDAR_PRO_TWITCH_PUBLICATION_APPROVED === '1'));
+    (development() || (process.env.NODE_ENV === 'production' && process.env.CALENDAR_PRO_TWITCH_OPERATOR_APPROVED === '1'));
 }
 
 export function calendarTwitchCanFetch() {

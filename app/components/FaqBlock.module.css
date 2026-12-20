@@ -1,0 +1,149 @@
+.root, .editor, .view, .fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.root { container-type: inline-size; }
+.modern {
+  --bg: linear-gradient(135deg, #fff, #f1edff);
+  --ink: #262039;
+  --accent: #6631c6;
+  --line: #ded5f9;
+  --paper: white;
+  --radius: 14px;
+}
+.neon {
+  --bg: radial-gradient(ellipse at top right, #303275, transparent 70%), #07132b;
+  --ink: #f1f6ff;
+  --accent: #6cfaf6;
+  --line: #64faff55;
+  --paper: #a2cdff12;
+  --radius: 14px;
+}
+.neon b, .neon h2, .neon i { text-shadow: 0 0 12px #31faff99; }
+.neon .card { backdrop-filter: blur(10px); box-shadow: inset 0 0 16px #78f3ff10; }
+.pop {
+  --bg: linear-gradient(120deg, #ffe0f3, #e6dbff);
+  --ink: #381558;
+  --accent: #ac1463;
+  --line: #7332b9;
+  --paper: #fffafd;
+  --radius: 22px;
+}
+.pop .card { border-width: 2px; box-shadow: 3px 3px #7332b9; }
+.elegant {
+  --bg: linear-gradient(145deg, #faf3e6, #fae5e7);
+  --ink: #493338;
+  --accent: #884558;
+  --line: #dec5b9;
+  --paper: #fffdf9;
+  --radius: 6px;
+  font-family: Georgia, 'Yu Mincho', serif;
+}
+.view, .choices span {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.view { padding: clamp(12px, 5cqi, 26px); }
+.view h2 {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 26px;
+  letter-spacing: .08em;
+}
+.view small { font-size: 13px; color: var(--ink); }
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px #39136508;
+}
+.card button, .answer {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 14px;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.card button {
+  width: 100%;
+  font-weight: 700;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.card span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
+.card b, .choices b {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  line-height: 26px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.card i {
+  color: var(--accent);
+  font: 22px/1 sans-serif;
+  transition: transform .24s;
+}
+.card button[aria-expanded=true] i { transform: rotate(45deg); }
+.panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .26s ease, opacity .22s;
+}
+.panel[aria-hidden=false] { grid-template-rows: 1fr; opacity: 1; }
+.panel > div { overflow: hidden; min-height: 0; }
+.answer { border-top: 1px solid var(--line); line-height: 1.9; }
+.answer b { color: var(--ink); background: transparent; }
+.editor {
+  background: white;
+  color: #302641;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.fields { padding: 10px; border: 1px solid #ddd6eb; border-radius: 10px; }
+.tabs { display: flex; gap: 8px; overflow-x: auto; padding: 5px; scrollbar-width: thin; }
+.tabs button { flex: 0 0 68px; }
+.tabs button[aria-selected=true] {
+  border-color: #7134cf;
+  color: #56229e;
+  background: #f1edff;
+  font-weight: 700;
+}
+.editor input, .editor textarea, .editor button {
+  box-sizing: border-box;
+  border: 1px solid #bcb4ce;
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+  padding: 8px;
+  min-height: 44px;
+}
+.editor input, .editor textarea { display: block; width: 100%; font-size: 16px; resize: vertical; }
+.editor button { cursor: pointer; }
+.editor button:disabled { opacity: .45; cursor: default; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.actions button:last-child { margin-left: auto; color: #b21c45; }
+.choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.choices button { padding: 4px; font-size: 13px; }
+.choices span { display: block; padding: 10px 0; margin-bottom: 4px; font-size: 11px; }
+.choices button[aria-pressed=true] { box-shadow: 0 0 0 2px #7134cf; }
+.root button:focus-visible { outline: 3px solid var(--accent, #6631c6); outline-offset: 2px; }
+@container (max-width: 370px) {
+  .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card button, .answer { gap: 6px; padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel, .card i { transition: none; }
+}

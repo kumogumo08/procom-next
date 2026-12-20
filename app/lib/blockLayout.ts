@@ -26,6 +26,7 @@ export const BLOCK_TYPES = [
   'ProductGallery',
   'BaseProducts',
   'StoresProducts',
+  'FAQ',
   'PhotoBoard',
 ] as const;
 
@@ -49,6 +50,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   Countdown: 'COUNTDOWN',
   Countdown2: 'COUNTDOWN',
   Countdown3: 'COUNTDOWN',
+  FAQ: 'FAQ',
   PhotoBoard: 'PHOTO BOARD',
 };
 

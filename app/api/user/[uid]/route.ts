@@ -68,6 +68,7 @@ import { readUserSuspended } from '@/lib/accountSuspension';
 import { suspendedWriteResponse, updateActiveUser } from '@/lib/accountSuspensionGuard';
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
+import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
 import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
@@ -295,6 +296,7 @@ export async function GET(
             coerceStoresProductsSettings(rawProfile.storesProductsSettings) ?? emptyStoresShopSettings(),
         };
       })(),
+      ...(rawProfile.faq ? { faq: rawProfile.faq } : {}),
       ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
         ? { photoBoard: rawProfile.photoBoard }
@@ -699,6 +701,16 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
     if (placementMigrated || (Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('CalendarPro'))) {
       mergedSettings.liveCalendarPlacementVersion = CALENDAR_PRO_PLACEMENT_VERSION;
     }
+    const sendsFaq = hasOwn(incomingProfileForGallery, 'faq');
+    const requestedOrder = profile.settings?.sectionOrder;
+    if (!boardAccess.edit && (sendsFaq || (Array.isArray(requestedOrder) && requestedOrder.includes('FAQ')))) {
+      return NextResponse.json({ error: 'FAQにはPRO権限が必要です。' }, { status: 403 });
+    }
+    const faq = sendsFaq ? incomingProfileForGallery.faq : existingProfile.faq;
+    if (boardAccess.edit) {
+      const error = validateFaq(faq, Array.isArray(requestedOrder) ? requestedOrder : mergedSettings.sectionOrder);
+      if (error) return NextResponse.json({ error }, { status: 400 });
+    }
     const sendsCountdowns = hasOwn(incomingProfileForGallery, 'countdowns');
     if (sendsCountdowns && !boardAccess.edit) {
       return NextResponse.json({ error: 'COUNTDOWNにはPRO権限が必要です。' }, { status: 403 });
@@ -775,6 +787,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       baseProductsSettings: baseProductsSettingsForSave,
       storesProducts: storesProductsForSave,
       storesProductsSettings: storesProductsSettingsForSave,
+      faq: sendsFaq ? faq : undefined,
       countdowns: sendsCountdowns ? countdowns : undefined,
       photoBoard: photoBoardForSave,
       calendarPro: calendarProForSave,

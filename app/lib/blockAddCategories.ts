@@ -16,7 +16,7 @@ export const BLOCK_ADD_CATEGORIES = [
     id: 'links',
     label: 'リンク・紹介',
     description: '自己紹介、バナー、アプリ、SNSボタン',
-    blocks: ['Bio', 'BannerLinks', 'AppProjects', 'SNSButtons'],
+    blocks: ['Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'FAQ'],
   },
   {
     id: 'events',

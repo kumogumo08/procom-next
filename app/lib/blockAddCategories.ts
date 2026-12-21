@@ -5,11 +5,36 @@
 import { COUNTDOWN_IDS } from './countdown';
 import { BLOCK_TYPES, type BlockType } from '@/lib/blockLayout';
 
+const countdownDescription = '指定日時までの残り時間を表示し、配信開始や発売が近づく様子を伝えられます。';
+
+export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
+  YouTube: '動画を埋め込み、ページを離れずに活動の様子を見てもらえます。',
+  X: 'Xのアカウントへのリンクを掲載できます。',
+  Instagram: 'Instagramのアカウントへのリンクを掲載できます。',
+  TikTok: 'ショート動画を掲載し、短い時間で見どころを伝えられます。',
+  Facebook: 'Facebookのアカウントへのリンクを掲載できます。',
+  Bio: 'プロフィールを文章で紹介し、初めて訪れた人に活動内容や人柄を伝えられます。',
+  BannerLinks: '画像付きのリンクで、告知や予約ページを目立たせられます。',
+  AppProjects: 'アプリの特徴を紹介し、興味を持った人をダウンロード先へ案内できます。',
+  SNSButtons: '各SNSへのリンクをボタンにまとめ、好きなサービスでフォローしてもらえます。',
+  Calendar: 'イベントの予定をカレンダーにまとめ、参加できる日を探しやすくします。',
+  CalendarPro: 'YouTube・ツイキャス・Twitchの配信予定を自動連携し、1つのカレンダーにまとめて表示できます。ファンが次の配信予定を簡単に確認できます。',
+  ProductGallery: '商品を画像で一覧表示し、気になる商品を見つけやすくします。',
+  BaseProducts: 'BASEの商品を紹介し、購入ページへスムーズに案内できます。',
+  StoresProducts: 'STORESの商品を紹介し、気になる商品をショップで確認してもらえます。',
+  WORKS: 'これまでの活動実績をまとめ、仕事を依頼したい人に得意分野を伝えられます。',
+  FAQ: 'よくある質問と回答を掲載し、同じ内容の問い合わせを減らせます。',
+  Countdown: countdownDescription,
+  Countdown2: countdownDescription,
+  Countdown3: countdownDescription,
+  PhotoBoard: '写真をテーマに合わせて並べ、作品や思い出を一つのボードで見せられます。',
+};
+
 export const BLOCK_ADD_CATEGORIES = [
   {
     id: 'sns',
     label: 'SNS',
-    description: '動画やSNSの投稿を表示',
+    description: '動画やSNSアカウントへのリンクを掲載',
     blocks: ['YouTube', 'X', 'Instagram', 'TikTok', 'Facebook'],
   },
   {

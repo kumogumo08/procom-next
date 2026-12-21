@@ -10,6 +10,7 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   availableBlocksInCategory,
   BLOCK_ADD_CATEGORIES,
+  BLOCK_DESCRIPTIONS,
   type BlockAddCategoryId,
 } from '@/lib/blockAddCategories';
 import { BLOCK_LABELS, isKnownBlockType, type BlockType } from '@/lib/blockLayout';
@@ -63,6 +64,126 @@ export function ProfileInsertColumn({
   );
 }
 
+function positionBlockTooltip(button: HTMLElement, tip: HTMLElement) {
+  const anchor = button.getBoundingClientRect();
+  const { width, height } = tip.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const edge = 8;
+  const gap = 4;
+  let x = anchor.left - width - gap;
+  let y = anchor.top + (anchor.height - height) / 2;
+
+  if (x < edge) {
+    if (anchor.right + gap + width <= viewport.clientWidth - edge) {
+      x = anchor.right + gap;
+    } else {
+      x = anchor.right - width;
+      y = anchor.bottom + gap + height <= viewport.clientHeight - edge
+        ? anchor.bottom + gap
+        : anchor.top - height - gap;
+    }
+  }
+  tip.style.left = `${Math.max(edge, Math.min(x, viewport.clientWidth - width - edge))}px`;
+  tip.style.top = `${Math.max(edge, Math.min(y, viewport.clientHeight - height - edge))}px`;
+}
+
+function BlockInfo({ block }: { block: BlockType }) {
+  const id = useId();
+  const label = BLOCK_LABELS[block];
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLSpanElement>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const [tooltip, setTooltip] = useState(false);
+
+  const cancelHover = () => window.clearTimeout(hoverTimer.current);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const tip = popup.current;
+    if (!tooltip || !button || !tip) return;
+    tip.showPopover();
+    const update = () => positionBlockTooltip(button, tip);
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+      tip.style.removeProperty('top');
+      tip.style.removeProperty('left');
+    };
+  }, [tooltip]);
+
+  function handleLeave(event: React.PointerEvent) {
+    if (event.pointerType !== 'mouse') return;
+    cancelHover();
+    // アイコンと説明の間を移動する時間を確保する。
+    if (tooltip && !trigger.current?.matches(':focus-visible')) {
+      hoverTimer.current = window.setTimeout(() => popup.current?.hidePopover(), 150);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        className="block-info-trigger"
+        aria-label={`${label}の説明`}
+        aria-describedby={id}
+        popoverTarget={id}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== 'mouse' || event.buttons) return;
+          cancelHover();
+          hoverTimer.current = window.setTimeout(() => setTooltip(true), 200);
+        }}
+        onPointerLeave={handleLeave}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) setTooltip(true);
+        }}
+        onBlur={() => {
+          cancelHover();
+          popup.current?.hidePopover();
+        }}
+        onPointerDown={(event) => {
+          cancelHover();
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          // タッチは標準のポップオーバー開閉に任せる。
+          if ((event.nativeEvent as PointerEvent).pointerType === 'mouse') {
+            event.preventDefault();
+            setTooltip(true);
+          }
+        }}
+      >
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" />
+          <path d="M10 9v5M10 6v.2" strokeLinecap="round" />
+        </svg>
+      </button>
+      <span
+        ref={popup}
+        id={id}
+        popover="auto"
+        className="block-info-popup"
+        role={tooltip ? 'tooltip' : undefined}
+        style={tooltip ? { margin: 0, right: 'auto', bottom: 'auto' } : undefined}
+        onToggle={(event) => {
+          if (!event.currentTarget.matches(':popover-open')) setTooltip(false);
+        }}
+        onPointerEnter={cancelHover}
+        onPointerLeave={handleLeave}
+      >
+        <strong>{label}</strong>
+        {BLOCK_DESCRIPTIONS[block]}
+      </span>
+    </>
+  );
+}
+
 function PaletteAddOption({
   block,
   onAdd,
@@ -105,9 +226,9 @@ function PaletteAddOption({
           onAdd(block);
         }}
       >
-        {block === 'Calendar' ? '📅 ' : ''}
         {label}
       </button>
+      <BlockInfo block={block} />
     </div>
   );
 }
@@ -140,6 +261,7 @@ function CategoryBlocks({
             <span className="block-add-pro">PRO</span>
             <span>{BLOCK_LABELS[block]}</span>
             <span aria-hidden="true">🔒</span>
+            <BlockInfo block={block} />
           </p>
           <p className="block-placement-note">{PRO_BLOCK_SUMMARY[block]}</p>
           <p className="block-placement-note">無料会員は追加できません。説明はここから確認できます。</p>
@@ -232,6 +354,7 @@ export function BlockAddControl({
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (panelRef.current?.querySelector('.block-info-popup:popover-open')) return;
         event.preventDefault();
         closePanel();
         return;

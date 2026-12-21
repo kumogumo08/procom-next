@@ -226,6 +226,7 @@ function PaletteAddOption({
           onAdd(block);
         }}
       >
+        {isProBlock(block) ? <span className="block-add-pro">PRO</span> : null}
         {label}
       </button>
       <BlockInfo block={block} />

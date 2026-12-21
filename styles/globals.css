@@ -1368,6 +1368,11 @@ body {
   letter-spacing: 0.04em;
 }
 
+.block-add-option .block-add-pro {
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+}
+
 .block-add-locked {
   display: grid;
   gap: 8px;

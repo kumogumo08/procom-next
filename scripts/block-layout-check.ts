@@ -184,12 +184,12 @@ assert(!isBlockPlaced(['YouTube'], 'X'), '未配置を判定できる');
 assert(!isBlockPlaced(['YouTube', 'Foo'], 'Foo'), '不明なキーは配置済みにしない');
 same(
   availableBlocks(['YouTube', 'X']),
-  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
+  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
   '未配置の種類だけを返す'
 );
 same(
   availableBlocks(HISTORICAL_DEFAULT),
-  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'PhotoBoard'],
+  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
   '従来の8件が配置済みでも自己紹介とカレンダーと商品系は明示追加できる'
 );
 
@@ -211,8 +211,9 @@ assert(
 );
 same(
   BLOCK_ADD_CATEGORIES.flatMap((category) => [...category.blocks]),
-  [...BLOCK_TYPES],
-  'カテゴリ内のブロックキーは既存の定義順'
+  [...BLOCK_TYPES.filter(id => id !== 'WORKS' && id !== 'FAQ')].flatMap(id =>
+    id === 'SNSButtons' ? [id, 'WORKS', 'FAQ'] : [id]),
+  '活動実績とFAQはリンク・紹介に並べ、他のブロックは定義順'
 );
 same(
   availableBlocksInCategory(BLOCK_ADD_CATEGORIES[0].blocks, availableBlocks(['YouTube', 'X'])),

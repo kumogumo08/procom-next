@@ -32,6 +32,9 @@ const imageUrl = canonicalPhotoBoardImageUrl(
 assert(imageUrl != null, '参照確認用の画像URLを作れない');
 
 const saved = { items: [{ imageUrl }] };
+assert(photoBoardGcAction(uid, objectPath, undefined, bucketName, saved) === 'referenced', 'GALLERY PROだけの参照も保護');
+assert(photoBoardGcAction(uid, objectPath, saved, bucketName, { items: [] }) === 'referenced', 'ボードだけの参照も保護');
+assert(photoBoardGcAction(uid, objectPath, { items: [] }, bucketName, { items: [] }) === 'orphan', '両方から外れた画像を回収');
 assert(photoBoardGcAction(uid, objectPath, saved, bucketName) === 'referenced', '保存済み参照は消さない');
 assert(photoBoardGcAction(uid, objectPath, { items: [] }, bucketName) === 'orphan', '未参照だけ削除候補');
 assert(photoBoardGcAction(uid, objectPath, undefined, bucketName) === 'orphan', 'ボード未保存は未参照');
@@ -75,7 +78,7 @@ assert(userRoute.includes('readPhotoBoardAccess'), '保存APIはサーバー側�
 assert(userRoute.includes('photoBoardForSave = existingProfile.photoBoard'), '無権限の保存は既存ボードを残す');
 assert(userRoute.includes('sectionOrderForPhotoBoardSave'), '無権限では並びへPHOTO BOARDを足さない');
 assert(userRoute.includes('photoBoardProfileForViewer'), '取得APIは閲覧者と所有者の権限に応じて返す');
-assert(page.includes('photoBoardProfileForViewer(profile, uid, loggedInUid)'), '表示は所有者と認証済み閲覧者の権限を確認する');
+assert(page.includes('photoBoardProfileForViewer(profile, uid, viewerUid)'), '表示は所有者と認証済み閲覧者の権限を確認する');
 assert(read('app/lib/photoBoardAccessServer.ts').includes('hidePhotoBoard(profile)'), '非公開時は共通処理で初期データからボードを外す');
 assert(deletion.includes("deleteOwnedStoragePrefix(uid, 'photo-board')"), '退会時のフォルダ削除は維持');
 assert(access.includes('paidBlockAccess('), 'PHOTO BOARDは共通権限を使う');

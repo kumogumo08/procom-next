@@ -111,6 +111,7 @@ const ProductGalleryBlock = dynamic(() => import('@/components/ProductGalleryBlo
 const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock'));
 const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
 import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
+import { EMPTY_GALLERY, type GalleryPro } from '@/lib/galleryPro';
 import { isProBlock } from '@/lib/proBlocks';
 import { validateFaq, type Faq } from '@/lib/faq';
 import { validateWorks, type Works } from '@/lib/works';
@@ -118,6 +119,7 @@ import WorksBlock from './WorksBlock';
 import FaqBlock from './FaqBlock';
 import CountdownBlock from './CountdownBlock';
 
+const GalleryProBlock = dynamic(() => import('@/components/GalleryProBlock'));
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
 
@@ -152,6 +154,7 @@ type Profile = {
   works?: Works;
   faq?: Faq;
   countdowns?: Countdowns;
+  galleryPro?: GalleryPro;
   photoBoard?: PhotoBoard;
   calendarPro?: CalendarProEvent[];
   bannerLinks?: BannerLink[];
@@ -287,6 +290,7 @@ function buildDraftSavePayload(
     payload.storesProductsSettings = draft.storesProductsSettings ?? { description: '', shopUrl: '' };
   }
   if (draft.works) payload.works = draft.works;
+  if (includePhotoBoard && draft.galleryPro) payload.galleryPro = draft.galleryPro;
   if (includePhotoBoard && draft.faq) payload.faq = draft.faq;
   if (includePhotoBoard && draft.countdowns) payload.countdowns = draft.countdowns;
   if (includePhotoBoard && Object.prototype.hasOwnProperty.call(draft, 'photoBoard')) {
@@ -698,6 +702,7 @@ export default function UserPageSectionsClient({
   );
   const [apps, setApps] = useState<AppProject[]>(initialApps);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [galleryUploading, setGalleryUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formEpoch, setFormEpoch] = useState(0);
   const savingLockRef = useRef(false);
@@ -753,6 +758,9 @@ export default function UserPageSectionsClient({
       if (sameOrder && sameVersion && sameBio) return false;
       if (edit.op === 'remove' && edit.block === 'WORKS') {
         updateDraftProfile({ works: { theme: 'modern', items: [] } });
+      }
+      if (edit.block === 'GalleryPro') {
+        updateDraftProfile({ galleryPro: edit.op === 'add' ? EMPTY_GALLERY : undefined });
       }
       if (edit.op === 'remove' && edit.block === 'FAQ') {
         updateDraftProfile({ faq: { theme: 'modern', items: [] } });
@@ -1017,7 +1025,7 @@ export default function UserPageSectionsClient({
   );
 
   const saveDraftProfile = useCallback(async (): Promise<boolean> => {
-    if (savingLockRef.current) return false;
+    if (savingLockRef.current || galleryUploading) return false;
     savingLockRef.current = true;
     saveErrorRef.current = '';
     setIsSaving(true);
@@ -1058,6 +1066,7 @@ export default function UserPageSectionsClient({
         baseProductsSettings?: BaseProductsSettings;
         storesProducts?: StoresProduct[];
         storesProductsSettings?: StoresProductsSettings;
+        galleryPro?: GalleryPro;
         photoBoard?: PhotoBoard;
         calendarPro?: CalendarProEvent[];
       };
@@ -1127,6 +1136,8 @@ export default function UserPageSectionsClient({
           returned && Array.isArray(returned.items) ? returned : (profilePayload.photoBoard as PhotoBoard);
       }
       if (draft.works) savedProfile.works = draft.works;
+      if (data.galleryPro) savedProfile.galleryPro = data.galleryPro;
+      else if (!draft.galleryPro) delete savedProfile.galleryPro;
       if (draft.faq) savedProfile.faq = draft.faq;
       if (draft.countdowns) savedProfile.countdowns = draft.countdowns;
       if (data.calendarPro) savedProfile.calendarPro = data.calendarPro;
@@ -1153,7 +1164,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [apps, calendarProEnabled, photoBoardEnabled, profile, sectionOrder, uid]);
+  }, [apps, calendarProEnabled, galleryUploading, photoBoardEnabled, profile, sectionOrder, uid]);
 
   const payloadFallbacks = useMemo(
     () => ({ apps, sectionOrder }),
@@ -1339,6 +1350,11 @@ export default function UserPageSectionsClient({
       FAQ: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <FaqBlock value={draftProfile.faq} editable={isEditable && photoBoardEnabled}
           onChange={faq => updateDraftProfile({ faq })} />
+      ) : null,
+      GalleryPro: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
+        <GalleryProBlock value={draftProfile.galleryPro} preview={!!preview} editable={isEditable && photoBoardEnabled}
+          saving={isSaving} onUploading={setGalleryUploading}
+          onChange={galleryPro => updateDraftProfile({ galleryPro })} />
       ) : null,
       PhotoBoard: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <PhotoBoardBlock
@@ -1529,14 +1545,14 @@ export default function UserPageSectionsClient({
     (isProBlock(block) && !photoBoardEnabled) || (block === 'CalendarPro' && !calendarProEnabled)
   );
 
-  function renderSections(sections: ReturnType<typeof buildSectionMap>, editable: boolean) {
+  function renderSections(sections: ReturnType<typeof buildSectionMap>, editable: boolean, preview: boolean) {
     return visibleOrder.map((key) => {
       const node = sections[key];
       if (!node) return null;
       if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
-        <div className="user-page-section" key={`${key}-${formEpoch}`}>
+        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro'}>
           {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}
@@ -1558,10 +1574,12 @@ export default function UserPageSectionsClient({
   function renderProfile(preview?: DraftPreviewOptions) {
     const editable = isEditable && !preview;
     const display = preview ? draftProfile : profile;
-    const renderedSections = renderSections(preview ? buildSectionMap(false, preview) : sectionMap, editable);
+    const staticPreview = (content: React.ReactNode) =>
+      preview ? <div inert style={{ display: 'contents' }}>{content}</div> : content;
+    const renderedSections = renderSections(preview ? buildSectionMap(false, preview) : sectionMap, editable, !!preview);
     return (
       <>
-        <ProfileHeader
+        {staticPreview(<ProfileHeader
           key={formEpoch}
           name={display.name ?? ''}
           title={display.title ?? ''}
@@ -1570,32 +1588,34 @@ export default function UserPageSectionsClient({
           onChange={onHeaderDraftChange}
           onSave={saveDraftProfile}
           readSaveError={() => saveErrorRef.current}
-        />
+        />)}
 
         <main>
-          <div className="profile-action-row">
-            <OshiButton uid={uid} readOnly={isOwner} />
-            {editable ? (
-              <ContactButtonBlock
-                key={`contact-${formEpoch}`}
-                uid={uid}
-                isEditable
-                initialEmail={display.emailForContact ?? undefined}
-                savedEmail={display.emailForContact ?? ''}
-                onDraftChange={onContactDraftChange}
-              />
-            ) : typeof display.emailForContact === 'string' && display.emailForContact.trim() ? (
-              <WorkRequestButton email={display.emailForContact} />
-            ) : null}
-          </div>
-          <XShareButton uid={uid} name={display.name} />
+          {staticPreview(<>
+            <div className="profile-action-row">
+              <OshiButton uid={uid} readOnly={isOwner} />
+              {editable ? (
+                <ContactButtonBlock
+                  key={`contact-${formEpoch}`}
+                  uid={uid}
+                  isEditable
+                  initialEmail={display.emailForContact ?? undefined}
+                  savedEmail={display.emailForContact ?? ''}
+                  onDraftChange={onContactDraftChange}
+                />
+              ) : typeof display.emailForContact === 'string' && display.emailForContact.trim() ? (
+                <WorkRequestButton email={display.emailForContact} />
+              ) : null}
+            </div>
+            <XShareButton uid={uid} name={display.name} />
 
-          <UserProfileSection
-            key={`profile-${formEpoch}`}
-            uid={uid}
-            isEditable={editable}
-            showFixedCalendar={showsFixedCalendar(draftProfile.settings?.calendarLayout, visibleOrder)}
-          />
+            <UserProfileSection
+              key={`profile-${formEpoch}`}
+              uid={uid}
+              isEditable={editable}
+              showFixedCalendar={showsFixedCalendar(draftProfile.settings?.calendarLayout, visibleOrder)}
+            />
+          </>)}
 
           {!preview && (
             <UserPageClient
@@ -1646,7 +1666,7 @@ export default function UserPageSectionsClient({
             renderedSections
           )}
 
-          <div className="user-page-section">
+          <div className="user-page-section" inert={!!preview}>
             <QRCodeBlock uid={uid} initialName={display.name} />
           </div>
         </main>
@@ -1698,18 +1718,18 @@ export default function UserPageSectionsClient({
               <button
                 type="button"
                 onClick={() => void saveDraftProfile()}
-                disabled={isSaving}
+                disabled={isSaving || galleryUploading}
                 style={{
                   ...buttonPrimary,
                   ...(isSaving ? { opacity: 0.65, cursor: 'wait' } : {}),
                 }}
               >
-                {isSaving ? '保存中...' : '変更を保存'}
+                {galleryUploading ? '画像を追加中...' : isSaving ? '保存中...' : '変更を保存'}
               </button>
               <button
                 type="button"
                 className="profile-save-bar__preview"
-                disabled={isSaving}
+                disabled={isSaving || galleryUploading}
                 onClick={() => setPreviewOpen(true)}
               >
                 <PreviewIcon />
@@ -1719,7 +1739,7 @@ export default function UserPageSectionsClient({
                 type="button"
                 className="block-placement-btn"
                 onClick={discardDraft}
-                disabled={isSaving}
+                disabled={isSaving || galleryUploading}
               >
                 変更を破棄
               </button>

@@ -281,8 +281,14 @@ export function photoBoardGcAction(
   uid: unknown,
   objectPath: unknown,
   photoBoard: unknown,
-  bucketName: string
+  bucketName: string,
+  galleryPro?: unknown
 ): PhotoBoardGcAction {
+  // 同じアップロード先を使うため、両方から外れた画像だけを削除する。
+  if (galleryPro != null) {
+    const action = photoBoardGcAction(uid, objectPath, galleryPro, bucketName);
+    if (action !== 'orphan') return action;
+  }
   if (typeof uid !== 'string' || !isSafePhotoBoardObject(uid, objectPath)) return 'unsafe';
   if (photoBoard == null) return 'orphan';
   if (typeof photoBoard !== 'object' || Array.isArray(photoBoard)) return 'uncertain';

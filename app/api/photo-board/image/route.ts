@@ -13,7 +13,7 @@ import {
   isSafePhotoBoardObject,
   parseOwnedPhotoBoardImage,
   PHOTO_BOARD_FOLDER,
-  photoBoardImagePaths,
+  photoBoardGcAction,
 } from '@/lib/photoBoard';
 import { readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
 import { schedulePhotoBoardRetention } from '@/lib/photoGc';
@@ -109,8 +109,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   const snap = await db.collection('users').doc(uid).get();
-  const referenced = photoBoardImagePaths(snap.get('profile.photoBoard'), uid, bucket.name);
-  if (referenced.includes(parsed.objectPath)) {
+  const action = photoBoardGcAction(uid, parsed.objectPath, snap.get('profile.photoBoard'), bucket.name, snap.get('profile.galleryPro'));
+  if (action !== 'orphan') {
     return NextResponse.json({ kept: true });
   }
 

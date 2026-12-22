@@ -27,6 +27,7 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
   Countdown: countdownDescription,
   Countdown2: countdownDescription,
   Countdown3: countdownDescription,
+  GalleryPro: '最大20枚の作品を4種類のレイアウトで紹介でき、タップで細部まで見てもらえます。',
   PhotoBoard: '写真をテーマに合わせて並べ、作品や思い出を一つのボードで見せられます。',
 };
 
@@ -59,8 +60,8 @@ export const BLOCK_ADD_CATEGORIES = [
   {
     id: 'works',
     label: '画像・作品',
-    description: '写真をボードに並べて表示',
-    blocks: ['PhotoBoard'],
+    description: '写真や作品をボードやギャラリーで紹介',
+    blocks: ['PhotoBoard', 'GalleryPro'],
   },
 ] as const satisfies readonly {
   id: string;

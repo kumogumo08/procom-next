@@ -39,6 +39,7 @@ export default function DraftProfilePreview({
       className="draft-profile-preview"
       aria-label="プレビューモード"
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         if (!saving) onReturn();
       }}
@@ -50,7 +51,9 @@ export default function DraftProfilePreview({
             photoEditorUid={uid}
             visitorActivityHref={options.showVisitorActivity ? `/user/${uid}/activity` : undefined}
           />
-          {children}
+        </div>
+        {children}
+        <div inert>
           <Footer analytics={false} />
         </div>
       </div>

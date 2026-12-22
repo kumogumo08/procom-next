@@ -7,6 +7,7 @@ import 'server-only';
 
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { bucket, db } from '@/lib/firebase-admin';
+import { sanitizeGalleryPro } from '@/lib/galleryPro';
 import { coercePhotoBoard } from '@/lib/photoBoard';
 import { hidePhotoBoard, photoBoardAccess, photoBoardBilling, photoBoardUsesContract, photoBoardViewerAccess, type PhotoBoardAccessInput } from '@/lib/photoBoardAccess';
 import { readPastDueGraceSeconds, type PaidBlockAccess } from '@/lib/proAccess';
@@ -47,7 +48,7 @@ async function readOwnerAccess(uid: string | null | undefined, useContract: bool
   return photoBoardAccess(input);
 }
 
-export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; settings?: unknown }>(
+export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; settings?: unknown }>(
   profile: T,
   ownerUid: string,
   viewerUid: string | null,
@@ -59,6 +60,10 @@ export async function photoBoardProfileForViewer<T extends { photoBoard?: unknow
   const ownerAccess = await readOwnerAccess(ownerUid, memberAccess, Math.floor(Date.now() / 1000));
   const access = photoBoardViewerAccess(ownerUid, viewerUid, ownerAccess, memberAccess, profile);
   if (!access.show) return { profile: hidePhotoBoard(profile), access };
+  if (profile.galleryPro !== undefined) {
+    const gallery = sanitizeGalleryPro(profile.galleryPro, ownerUid, bucket.name);
+    profile = { ...profile, galleryPro: gallery.ok ? gallery.value : undefined };
+  }
   if (!Object.prototype.hasOwnProperty.call(profile, 'photoBoard')) return { profile, access };
   return {
     profile: { ...profile, photoBoard: coercePhotoBoard(profile.photoBoard, ownerUid, bucket.name) },

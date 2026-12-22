@@ -617,6 +617,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   FAQ: '💬',
   Countdown: '⏳', Countdown2: '⏳', Countdown3: '⏳',
   PhotoBoard: '📌',
+  GalleryPro: '🖼️',
 };
 
 export function BlockDragPreview({ id }: { id: string }) {

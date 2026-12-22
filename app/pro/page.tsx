@@ -17,7 +17,7 @@ import styles from './pro.module.css';
 export const dynamic = 'force-dynamic';
 
 const title = 'Procom PRO';
-const description = 'Procom PROの月額料金、初期会員、PHOTO BOARD、解約と返金の条件です。';
+const description = 'Procom PROの月額料金、初期会員、PHOTO BOARD、GALLERY PRO、解約と返金の条件です。';
 
 export const metadata: Metadata = {
   title,
@@ -148,6 +148,16 @@ export default async function ProPage() {
           </h2>
           <p className={styles.note}>
             利用資格のあるPRO会員は、PHOTO BOARDに写真を最大10枚、7種類のテーマで並べられます。公開プロフィールに掲載したボードは、ログインしていない訪問者も閲覧できます。契約終了で利用資格を失うとプロフィール上の公開と編集は停止し、ボードのデータは残ります。
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.sectionTitle}>
+            GALLERY PRO
+            <span className={styles.badge}>PRO</span>
+          </h2>
+          <p className={styles.note}>
+            作品を最大20枚まで掲載し、ART GALLERY・MASONRY・SLIDE・CARDの4形式から表示方法を選べます。訪問者は画像を拡大して作品の説明を読んだり、ギャラリー下部のリンクから外部サイトに移動したりできます。
           </p>
         </section>
 

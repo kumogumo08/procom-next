@@ -16,7 +16,7 @@ import { normalizeInstagramUrl } from '@/lib/sns';
 import { invalidateListingAfterPhotoChange } from '@/lib/listing/listingCache';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { listingPhotoChanged } from '@/lib/ownedPhotoPath';
-import { missingNewOwnedPhoto, retainReplacedPhotos, schedulePhotoRetention } from '@/lib/photoGc';
+import { missingNewOwnedPhoto, retainReplacedPhotos, schedulePhotoRetention, schedulePhotoBoardRetention } from '@/lib/photoGc';
 import { nextContentStamp, readContentUpdatedAtMs } from '@/lib/profileContent';
 import {
   coerceAppsFromFirestore,
@@ -44,6 +44,8 @@ import {
   isSafePhotoBoardObject,
   MISSING_PHOTO_BOARD_IMAGE_MESSAGE,
   photoBoardImagePaths,
+  photoBoardGcAction,
+  parseOwnedPhotoBoardImage,
   removedPhotoBoardImagePaths,
   sanitizePhotoBoard,
 } from '@/lib/photoBoard';
@@ -69,6 +71,7 @@ import { suspendedWriteResponse, updateActiveUser } from '@/lib/accountSuspensio
 import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { validateWorks } from '@/lib/works';
+import { sanitizeGalleryPro, type GalleryPro } from '@/lib/galleryPro';
 import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
@@ -298,6 +301,7 @@ export async function GET(
         };
       })(),
       ...(rawProfile.works ? { works: rawProfile.works } : {}),
+      ...(rawProfile.galleryPro ? { galleryPro: rawProfile.galleryPro } : {}),
       ...(rawProfile.faq ? { faq: rawProfile.faq } : {}),
       ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
@@ -727,6 +731,39 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       const error = validateCountdowns(countdowns, mergedSettings.sectionOrder);
       if (error) return NextResponse.json({ error }, { status: 400 });
     }
+    const sendsGallery = hasOwn(incomingProfileForGallery, 'galleryPro');
+    const placements = Array.isArray(requestedOrder) ? requestedOrder.filter((key: unknown) => key === 'GalleryPro').length : 0;
+    if (!boardAccess.edit && (sendsGallery || placements)) {
+      return NextResponse.json({ error: 'GALLERY PROにはPRO権限が必要です。' }, { status: 403 });
+    }
+    const placed = Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('GalleryPro');
+    if (placements > 1 || (sendsGallery && !placed)) {
+      return NextResponse.json({ error: 'GALLERY PROの配置を確認してください。' }, { status: 400 });
+    }
+    const removeGallery = boardAccess.edit && !placed && Array.isArray(requestedOrder) &&
+      Array.isArray(existingPlacement.sectionOrder) && existingPlacement.sectionOrder.includes('GalleryPro');
+    let galleryPro: GalleryPro | undefined;
+    if (sendsGallery) {
+      const result = sanitizeGalleryPro(incomingProfileForGallery.galleryPro, uid, bucket.name);
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+      galleryPro = result.value;
+      const previous = new Set(existingProfile.galleryPro?.items?.map((item: GalleryPro['items'][number]) => item.imageUrl));
+      const valid = await Promise.all(galleryPro.items.map(async ({ imageUrl }) => {
+        if (previous.has(imageUrl)) return true;
+        const parsed = parseOwnedPhotoBoardImage(imageUrl, uid, bucket.name);
+        if (!parsed) return false;
+        try {
+          const [metadata] = await bucket.file(parsed.objectPath).getMetadata();
+          return metadata.metadata?.firebaseStorageDownloadTokens === parsed.token;
+        } catch (error) {
+          if ((error as { code?: number }).code === 404) return false;
+          throw error;
+        }
+      }));
+      if (valid.includes(false)) {
+        return NextResponse.json({ error: MISSING_PHOTO_BOARD_IMAGE_MESSAGE }, { status: 400 });
+      }
+    }
     const photoBoardTouched =
       hasOwn(incomingProfileForGallery, 'photoBoard') || hasOwn(existingProfile, 'photoBoard');
     let photoBoardForSave: unknown;
@@ -797,6 +834,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       works: sendsWorks ? works : undefined,
       faq: sendsFaq ? faq : undefined,
       countdowns: sendsCountdowns ? countdowns : undefined,
+      galleryPro,
       photoBoard: photoBoardForSave,
       calendarPro: calendarProForSave,
     });
@@ -828,6 +866,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       if (isDeepStrictEqual(cleanedProfile.calendarEvents, existingProfile.calendarEvents)) delete cleanedProfile.calendarEvents;
       delete cleanedProfile.calendarPerformances;
       updateProfileFields(tx, current.ref, cleanedProfile);
+      if (removeGallery) tx.update(current.ref, 'profile.galleryPro', FieldValue.delete());
       if (hasOwn(existingProfile.settings ?? {}, 'showLiveCalendar')) {
         tx.update(current.ref, 'profile.settings.showLiveCalendar', FieldValue.delete());
       }
@@ -853,30 +892,25 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
         })
       );
     }
-    if (prunePhotoBoardImages) {
-      const removedBoardImages = removedPhotoBoardImagePaths(
-        existingProfile.photoBoard,
-        photoBoardForSave,
-        uid,
-        bucket.name
-      );
+    if (prunePhotoBoardImages || galleryPro || removeGallery) {
+      const removedBoardImages = [
+        ...(prunePhotoBoardImages ? removedPhotoBoardImagePaths(existingProfile.photoBoard, photoBoardForSave, uid, bucket.name) : []),
+        ...(galleryPro || removeGallery ? removedPhotoBoardImagePaths(existingProfile.galleryPro, galleryPro, uid, bucket.name) : []),
+      ];
       if (removedBoardImages.length > 0) {
         try {
           const fresh = await userRef.get();
-          const stillUsed = new Set(photoBoardImagePaths(fresh.get('profile.photoBoard'), uid, bucket.name));
+          const board = fresh.get('profile.photoBoard');
+          const gallery = fresh.get('profile.galleryPro');
           await Promise.all(
             removedBoardImages.map(async (objectPath) => {
-              if (!isSafePhotoBoardObject(uid, objectPath) || stillUsed.has(objectPath)) return;
-              await bucket.file(objectPath).delete({ ignoreNotFound: true }).catch((deleteErr: unknown) => {
-                console.error(
-                  'photo board image delete failed:',
-                  deleteErr instanceof Error ? deleteErr.name : 'error'
-                );
-              });
+              if (photoBoardGcAction(uid, objectPath, board, bucket.name, gallery) !== 'orphan') return;
+              await bucket.file(objectPath).delete({ ignoreNotFound: true });
             })
           );
         } catch (deleteErr: unknown) {
           console.error('photo board image delete failed:', deleteErr instanceof Error ? deleteErr.name : 'error');
+          await Promise.allSettled(removedBoardImages.map(path => schedulePhotoBoardRetention(uid, path)));
         }
       }
     }
@@ -894,6 +928,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       ...(baseProductsSettingsForSave ? { baseProductsSettings: baseProductsSettingsForSave } : {}),
       ...(storesProductsForSave ? { storesProducts: storesProductsForSave } : {}),
       ...(storesProductsSettingsForSave ? { storesProductsSettings: storesProductsSettingsForSave } : {}),
+      ...(galleryPro ? { galleryPro } : {}),
       ...(prunePhotoBoardImages ? { photoBoard: photoBoardForSave } : {}),
       ...(calendarProForSave ? { calendarPro: calendarProForSave } : {}),
     });

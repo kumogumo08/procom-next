@@ -55,9 +55,10 @@ export function withoutPhotoBoardPlacement<T>(order: T[]): T[] {
   return order.filter((block) => typeof block !== 'string' || !isProBlock(block));
 }
 
-export function hidePhotoBoard<T extends { faq?: unknown; countdowns?: unknown; photoBoard?: unknown; settings?: unknown }>(profile: T): T {
+export function hidePhotoBoard<T extends { faq?: unknown; countdowns?: unknown; photoBoard?: unknown; galleryPro?: unknown; settings?: unknown }>(profile: T): T {
   const safe = { ...profile };
   delete safe.photoBoard;
+  delete safe.galleryPro;
   delete safe.countdowns;
   delete safe.faq;
   const settings = profile.settings;

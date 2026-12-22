@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { cardBase, cardTitle } from '@/components/ui/cardStyles';
-import { PRODUCT_IMAGE_MAX_BYTES } from '@/lib/productGallery';
+import { releaseIfOrphan, uploadBoardPhoto } from '@/lib/photoBoardUpload';
 import {
   MAX_PHOTO_BOARD_ITEMS,
   MAX_PHOTO_BOARD_MEMO,
@@ -17,8 +17,6 @@ import {
 } from '@/lib/photoBoard';
 import styles from './PhotoBoardBlock.module.css';
 
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_EDGE = 1600;
 const PIN_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#7c3aed', '#db2777', '#ea580c', '#0f766e', '#b91c1c', '#1d4ed8'];
 const THEME_LABELS: Record<PhotoBoardTheme, string> = {
   simple: 'シンプル',
@@ -194,60 +192,6 @@ type Props = {
   onDraftChange?: (items: PhotoBoardItem[], theme: PhotoBoardTheme) => void;
 };
 
-function loadImage(file: File): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('画像を読み込めませんでした'));
-    };
-    image.src = url;
-  });
-}
-
-async function renderImage(image: HTMLImageElement, edge: number, type: string, quality: number): Promise<Blob> {
-  const scale = Math.min(1, edge / Math.max(image.width, image.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('画像を処理できませんでした');
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
-  if (!blob) throw new Error('画像を処理できませんでした');
-  return blob;
-}
-
-/** 長い辺が1600pxを超える画像、または3MBを超える画像を縮小する。 */
-async function preparePhoto(file: File): Promise<File> {
-  if (!IMAGE_TYPES.includes(file.type)) {
-    throw new Error('画像はJPEG、PNG、WebPにしてください');
-  }
-  const image = await loadImage(file);
-  const tooWide = Math.max(image.width, image.height) > MAX_EDGE;
-  if (!tooWide && file.size <= PRODUCT_IMAGE_MAX_BYTES) return file;
-
-  const outputType = file.type === 'image/png' ? 'image/png' : file.type;
-  let edge = MAX_EDGE;
-  let quality = 0.85;
-  let blob = await renderImage(image, edge, outputType, quality);
-  while (blob.size > PRODUCT_IMAGE_MAX_BYTES && edge > 480) {
-    if (outputType !== 'image/png' && quality > 0.55) quality -= 0.1;
-    else edge = Math.round(edge * 0.8);
-    blob = await renderImage(image, edge, outputType, quality);
-  }
-  if (blob.size > PRODUCT_IMAGE_MAX_BYTES) {
-    throw new Error('ファイルサイズが大きすぎます（3MB以下にしてください）');
-  }
-  const ext = outputType === 'image/png' ? 'png' : outputType === 'image/webp' ? 'webp' : 'jpg';
-  return new File([blob], `photo.${ext}`, { type: blob.type || outputType });
-}
-
 export default function PhotoBoardBlock({ isEditable, initialItems, initialTheme, onDraftChange }: Props) {
   const [items, setItems] = useState<PhotoBoardItem[]>(initialItems ?? EMPTY_ITEMS);
   const [theme, setTheme] = useState<PhotoBoardTheme>(initialTheme ?? 'simple');
@@ -349,30 +293,10 @@ export default function PhotoBoardBlock({ isEditable, initialItems, initialTheme
     onDraftChange?.(next, nextTheme);
   };
 
-  const releaseIfOrphan = async (url: string | undefined, nextItems: readonly PhotoBoardItem[]) => {
-    if (!url || nextItems.some((item) => item.imageUrl === url)) return;
-    await fetch('/api/photo-board/image', {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageUrl: url }),
-    }).catch(() => undefined);
-  };
-
   const uploadOne = async (file: File): Promise<boolean> => {
     let imageUrl: string | undefined;
     try {
-      const prepared = await preparePhoto(file);
-      const body = new FormData();
-      body.append('file', prepared);
-      const res = await fetch('/api/photo-board/image', {
-        method: 'POST',
-        credentials: 'include',
-        body,
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; imageUrl?: string };
-      if (!res.ok || typeof data.imageUrl !== 'string') return false;
-      imageUrl = data.imageUrl;
+      imageUrl = await uploadBoardPhoto(file);
       const slot = nextPhotoBoardPlacement(itemsRef.current);
       if (!slot) {
         void releaseIfOrphan(imageUrl, itemsRef.current);

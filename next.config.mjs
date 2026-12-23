@@ -16,12 +16,12 @@ const reportOnlyCsp = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
+  "script-src 'self' https://accounts.google.com/gsi/ 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
   "style-src 'self' 'unsafe-inline' https:",
   "img-src 'self' https: data: blob:",
   "font-src 'self' https: data:",
   "connect-src 'self' https: wss:",
-  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://platform.twitter.com https://syndication.twitter.com https://platform.x.com https://www.instagram.com https://*.firebaseapp.com https://js.stripe.com https://hooks.stripe.com https://*.thebase.in https://*.base.shop",
+  "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://platform.twitter.com https://syndication.twitter.com https://platform.x.com https://www.instagram.com https://*.firebaseapp.com https://js.stripe.com https://hooks.stripe.com https://*.thebase.in https://*.base.shop",
 ].join('; ');
 
 /** @type {import('next').NextConfig} */
@@ -40,7 +40,14 @@ const nextConfig = {
       ],
     }];
     rules.push({
-      source: '/:page(login|register|forgot-password|reset|profile/setup|account|account/suspended|deleted)',
+      source: '/:page(login|register|account|account/suspended)',
+      headers: [
+        { key: 'Referrer-Policy', value: process.env.NODE_ENV === 'development' ? 'no-referrer-when-downgrade' : 'strict-origin-when-cross-origin' },
+        { key: 'Cache-Control', value: 'private, no-store' },
+      ],
+    });
+    rules.push({
+      source: '/:page(forgot-password|reset|profile/setup|deleted)',
       headers: [
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'Cache-Control', value: 'private, no-store' },
@@ -72,7 +79,7 @@ const nextConfig = {
   experimental: {
     // 必要があればここに書く
   },
-  serverExternalPackages: ['sharp', 'stripe'],
+  serverExternalPackages: ['sharp', 'stripe', 'google-auth-library'],
   // revalidate が60秒のページは s-maxage=60, stale-while-revalidate=60 になる。
   expireTime: 120,
   /**

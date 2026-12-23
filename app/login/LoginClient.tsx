@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, useRef, useTransition, FormEvent } from 'react';
 import Head from 'next/head';
 import AuthPageShell from '@/components/AuthPageShell';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link'
 import { FirebaseError } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithEmailAndPassword, type User } from 'firebase/auth';
+import GoogleButton from '@/components/GoogleButton';
 import { firebaseApp } from '@/lib/firebaseClient';
 import { readFanName, type AccountKind } from '@/lib/accountKind';
 import { safeLoginRedirect } from '@/lib/onboarding';
@@ -15,6 +16,11 @@ import { safeLoginRedirect } from '@/lib/onboarding';
 const LOGIN_FAIL_TITLE = 'ログインに失敗しました';
 const LOGIN_FAIL_CREDENTIAL_DETAIL = 'メールアドレスまたはパスワードをご確認ください';
 const LOGIN_FAIL_GENERIC_DETAIL = 'しばらく時間をおいて再度お試しください';
+const PROGRESS = {
+  google: 'Googleアカウントを確認しています。',
+  register: 'アカウントを作成しています。処理が完了するまで、そのままお待ちください。',
+  login: 'ログインしています。処理が完了するまで、そのままお待ちください。',
+};
 
 /** メール／パスワード誤り等に寄せる（レート制限・内部エラーは含めない） */
 function isFirebaseAuthCredentialError(code: string): boolean {
@@ -36,9 +42,14 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode ?? 'login');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const submitting = useRef(false);
+  const [requestPending, setRequestPending] = useState(false);
+  const [navigating, startNavigation] = useTransition();
+  const [progress, setProgress] = useState<keyof typeof PROGRESS>('login');
+  const isLoading = requestPending || navigating;
   const [loginError, setLoginError] = useState<{ title: string; detail: string } | null>(null);
   const [accountKind, setAccountKind] = useState<AccountKind | null>(null);
+  const [google, setGoogle] = useState<{ credential: string; email: string } | null>(null);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -50,7 +61,24 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     }
   }, [searchParams]);
 
+  function beginRequest(action: keyof typeof PROGRESS) {
+    // 同一フレーム内での連打や認証コールバックの重複も防ぐ。
+    if (submitting.current || isLoading) return false;
+    submitting.current = true;
+    setProgress(action);
+    setRequestPending(true);
+    setLoginError(null);
+    return true;
+  }
+
+  function endRequest() {
+    submitting.current = false;
+    setRequestPending(false);
+  }
+
   const toggleMode = () => {
+    if (isLoading) return;
+    setGoogle(null);
     setLoginError(null);
     setMode(mode === 'login' ? 'register' : 'login');
   };
@@ -64,12 +92,64 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     return null;
   };
 
+  async function startSession(user: User) {
+    const res = await fetch('/api/session/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: await user.getIdToken() }),
+    });
+    if (!res.ok) throw new Error('session-login-failed');
+    const result = await res.json();
+    if (result.uid !== user.uid) throw new Error('session-user-mismatch');
+    // push 自体は同期的に戻るため、遷移中も処理中表示を維持する。
+    startNavigation(() => router.push(safeLoginRedirect(user.uid, result.redirectTo)));
+  }
+
+  async function handleGoogle(credential: string, registration?: { username: string; accountKind: AccountKind }) {
+    if (!beginRequest(registration ? 'register' : 'google')) return;
+    try {
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ googleCredential: credential, ...registration }),
+      });
+      if (!res.ok) {
+        const detail = res.status < 500 ? await res.text() : LOGIN_FAIL_GENERIC_DETAIL;
+        if (res.status === 401) setGoogle(null);
+        setLoginError({ title: 'Google認証を完了できませんでした', detail });
+        return;
+      }
+      const result = await res.json();
+      if (result.registrationRequired) {
+        setGoogle({ credential, email: result.email });
+        setMode('register');
+        return;
+      }
+      if (!result.uid) throw new Error('missing-uid');
+      if (!registration) setProgress('login');
+      const auth = getAuth(firebaseApp);
+      const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(credential));
+      if (user.uid !== result.uid) {
+        await auth.signOut();
+        throw new Error('user-mismatch');
+      }
+      await startSession(user);
+    } catch (error) {
+      setGoogle(null);
+      const conflict = error instanceof FirebaseError && ['auth/account-exists-with-different-credential', 'auth/credential-already-in-use', 'auth/email-already-in-use'].includes(error.code);
+      setLoginError({ title: LOGIN_FAIL_TITLE, detail: conflict
+        ? '以前の方法でログインし、アカウント設定からGoogleアカウントを連携してください。'
+        : 'Googleで再度ログインしてください。' });
+    } finally {
+      endRequest();
+    }
+  }
+
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoading) return;
     const form = e.currentTarget;
     const username = (form.username as HTMLInputElement).value.trim();
-    const email = (form.email as HTMLInputElement).value.trim();
-    const password = (form.password as HTMLInputElement).value;
     if (accountKind !== 'fan' && accountKind !== 'creator') {
       return alert('ファンまたはクリエイターを選択してください');
     }
@@ -79,9 +159,13 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     } else if (!username) {
       return alert('ユーザー名を入力してください');
     }
+    if (google) return handleGoogle(google.credential, { username, accountKind });
+    const email = (form.email as HTMLInputElement).value.trim();
+    const password = (form.password as HTMLInputElement).value;
     const error = validatePassword(password);
     if (error) return alert(error);
 
+    if (!beginRequest('register')) return;
     try {
       const res = await fetch('/api/register', {
         method: 'POST',
@@ -92,17 +176,10 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       if (res.ok) {
         try {
           const credential = await signInWithEmailAndPassword(getAuth(firebaseApp), email, password);
-          const session = await fetch('/api/session/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken: await credential.user.getIdToken() }),
-          });
-          if (!session.ok) throw new Error('session-login-failed');
-          const result = await session.json();
-          router.push(result.redirectTo);
+          await startSession(credential.user);
         } catch {
           setMode('login');
-          setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時のメールアドレスとパスワードでログインしてください。' });
+          setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時の方法でログインしてください。Googleで登録した方はGoogleログインをご利用ください。' });
         }
       } else {
         const msg = await res.text();
@@ -110,15 +187,14 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       }
     } catch {
       alert('通信エラーが発生しました');
+    } finally {
+      endRequest();
     }
   };
 
   const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isLoading) return;
-
-    setLoginError(null);
-    setIsLoading(true);
+    if (!beginRequest('login')) return;
   
     const form = e.currentTarget;
     const email = (form.email as HTMLInputElement).value.trim();
@@ -135,35 +211,8 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       loginStep = 'signInWithEmailAndPassword';
       const cred = await signInWithEmailAndPassword(auth, email, password);
 
-      // ② IDトークン取得
-      loginStep = 'getIdToken';
-      const idToken = await cred.user.getIdToken();
-
-      // ③ サーバでセッション発行（iron-session）
-      loginStep = 'fetch /api/session/login';
-      const res = await fetch('/api/session/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-        credentials: 'include',
-      });
-
-      if (!res.ok) {
-        console.error('[LOGIN] session request failed', { status: res.status });
-        setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
-        return;
-      }
-
-      loginStep = 'res.json() session response';
-      const data: { uid?: string; ok?: boolean; redirectTo?: string } = await res.json();
-
-      loginStep = 'router.push';
-      if (!data?.uid) {
-        console.error('[LOGIN] missing uid in session response');
-        setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
-        return;
-      }
-      router.push(safeLoginRedirect(data.uid, data.redirectTo));
+      loginStep = 'session';
+      await startSession(cred.user);
     } catch (e: unknown) {
       console.error('[LOGIN] failed', { step: loginStep, code: e instanceof FirebaseError ? e.code : 'unexpected' });
 
@@ -177,7 +226,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
         setLoginError({ title: LOGIN_FAIL_TITLE, detail: LOGIN_FAIL_GENERIC_DETAIL });
       }
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
   };
 
@@ -192,20 +241,45 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       </Head>
 
       <AuthPageShell>
-        <div className="w-full max-w-md rounded-2xl border border-white/70 bg-white p-6 shadow-xl sm:p-8">
+        {isLoading && (
+          <div className="fixed inset-0 z-[9999] grid place-items-center bg-slate-950/30 px-5">
+            <div role="status" aria-live="polite" className="flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center text-sm font-medium leading-6 text-slate-800 shadow-xl">
+              <span aria-hidden="true" className="h-7 w-7 animate-spin rounded-full border-[3px] border-blue-100 border-t-blue-600 motion-reduce:animate-none" />
+              <p>{PROGRESS[progress]}</p>
+            </div>
+          </div>
+        )}
+        <div inert={isLoading} aria-busy={isLoading} className="w-full max-w-[400px] bg-white">
+          <h2 className="mb-6 text-center text-2xl font-bold tracking-tight text-gray-900">{mode === 'login' ? 'ログイン' : '新規登録'}</h2>
+          {loginError && (
+            <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+              <p className="font-semibold">{loginError.title}</p>
+              <p className="mt-1 leading-snug">{loginError.detail}</p>
+            </div>
+          )}
+          {google ? (
+            <div className="mb-4 break-all text-sm">
+              <p>{google.email} で登録します。</p>
+              <button type="button" disabled={isLoading} className="underline" onClick={() => {
+                setGoogle(null);
+                setLoginError(null);
+              }}>登録方法を変更</button>
+            </div>
+          ) : process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+            <>
+              <div className="grid grid-cols-1 gap-3">
+                <GoogleButton mode={mode} disabled={isLoading} onCredential={handleGoogle} />
+              </div>
+              <div className="my-5 flex items-center gap-4 text-xs font-medium text-gray-500">
+                <span className="h-px flex-1 bg-gray-200" />
+                または
+                <span className="h-px flex-1 bg-gray-200" />
+              </div>
+            </>
+          )}
           {mode === 'login' ? (
             <div id="loginForm">
-              <h2 className="text-xl font-bold text-center mb-4">ログイン</h2>
               <form onSubmit={handleLogin} className="space-y-4">
-                {loginError && (
-                  <div
-                    role="alert"
-                    className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"
-                  >
-                    <p className="font-semibold">{loginError.title}</p>
-                    <p className="mt-1 leading-snug">{loginError.detail}</p>
-                  </div>
-                )}
                 <input
                   type="email"
                   name="email"
@@ -229,23 +303,12 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
                   ></i>
                 </div>
                 <button
-                type="submit"
-                disabled={isLoading}
-                className={`w-full py-2 rounded font-bold transition
-                  ${isLoading
-                    ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white'
-                  }`}
-              >
-                {isLoading ? (
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    ログイン中...
-                  </div>
-                ) : (
-                  'ログイン'
-                )}
-              </button>
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full rounded bg-blue-600 py-2 font-bold text-white transition hover:bg-blue-700 disabled:bg-gray-400"
+                >
+                  ログイン
+                </button>
               </form>
               <div
                 className={`text-center mt-4 text-blue-600 cursor-pointer ${isLoading ? 'opacity-50 pointer-events-none' : ''}`}
@@ -261,7 +324,6 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
             </div>
           ) : (
             <div id="registerForm">
-              <h2 className="text-xl font-bold text-center mb-4">新規登録</h2>
               <form
                 id="registerFormEl"
                 className="space-y-4"
@@ -317,30 +379,35 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
                     表示名は他の人と重複できます。公開プロフィールはあとから作れます。
                   </small>
                 ) : null}
-                <input
-                  type="email"
-                  name="email"
-                  placeholder="メールアドレス"
-                  required
-                  className="w-full p-2 border rounded"
-                />
-                <div className="relative">
-                  <input
-                    type={showRegisterPassword ? 'text' : 'password'}
-                    name="password"
-                    placeholder="パスワード"
-                    required
-                    className="w-full p-2 border rounded"
-                  />
-                  <i
-                    className={`fa-solid ${showRegisterPassword ? 'fa-eye-slash' : 'fa-eye'} absolute right-3 top-3 cursor-pointer`}
-                    onClick={() => setShowRegisterPassword((v) => !v)}
-                  ></i>
-                </div>
-                <small className="text-red-600 font-bold block">
-                  ※ パスワードは8～32文字で、大文字・小文字・数字を含み、記号は使えません。
-                </small>
+                {!google && (
+                  <>
+                    <input
+                      type="email"
+                      name="email"
+                      placeholder="メールアドレス"
+                      required
+                      className="w-full p-2 border rounded"
+                    />
+                    <div className="relative">
+                      <input
+                        type={showRegisterPassword ? 'text' : 'password'}
+                        name="password"
+                        placeholder="パスワード"
+                        required
+                        className="w-full p-2 border rounded"
+                      />
+                      <i
+                        className={`fa-solid ${showRegisterPassword ? 'fa-eye-slash' : 'fa-eye'} absolute right-3 top-3 cursor-pointer`}
+                        onClick={() => setShowRegisterPassword((v) => !v)}
+                      ></i>
+                    </div>
+                    <small className="text-red-600 font-bold block">
+                      ※ パスワードは8～32文字で、大文字・小文字・数字を含み、記号は使えません。
+                    </small>
+                  </>
+                )}
                 <button
+                  disabled={isLoading}
                   type="submit"
                   className="w-full bg-blue-600 text-white py-2 rounded font-bold"
                 >

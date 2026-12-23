@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readFanName, readUserAccountKind, sessionDisplayName } from '@/lib/accountKind';
 import { admin } from '@/lib/firebase';
+import { canUnlinkProvider } from '@/lib/authProviders';
 import { noteUserListing } from '@/lib/listing/firestoreListing';
 import { nextContentStamp } from '@/lib/profileContent';
 import { rejectIfSuspended, updateActiveUser } from '@/lib/accountSuspensionGuard';
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     const { action, idToken } = input;
     const name = typeof input.newUsername === 'string' ? input.newUsername.trim() : '';
 
-    if (action === 'authorizeCredentials') {
+    if (action === 'authorizeCredentials' || action === 'authorizeUnlink') {
       let token;
       try {
         if (typeof idToken === 'string') token = await admin.auth().verifyIdToken(idToken, true);
@@ -37,8 +38,24 @@ export async function POST(req: NextRequest) {
         if (code === 'auth/internal-error' || code === 'app/network-error') throw err;
       }
       const now = Math.floor(Date.now() / 1000);
-      if (!token || token.uid !== uid || token.auth_time < now - RECENT_AUTH_SECONDS) {
+      if (!token || token.uid !== uid || !Number.isInteger(token.auth_time) ||
+          token.auth_time < now - RECENT_AUTH_SECONDS || token.auth_time > now) {
         return NextResponse.json({ error: '再ログインしてから、もう一度お試しください' }, { status: 403 });
+      }
+
+      if (action === 'authorizeUnlink') {
+        const { providerId, providerUid } = input;
+        if (typeof providerId !== 'string' || typeof providerUid !== 'string' || !providerUid) {
+          return NextResponse.json({ error: '連携先を確認してください。' }, { status: 400 });
+        }
+        // 別タブで連携先が変わった場合も、確認したアカウント以外は解除しない。
+        const current = await admin.auth().getUser(uid);
+        const providers = current.providerData.map(p => p.providerId);
+        if (current.disabled || !current.providerData.some(p => p.providerId === providerId && p.uid === providerUid) ||
+            !canUnlinkProvider(providers, providerId, token.firebase.sign_in_provider)) {
+          return NextResponse.json({ error: '連携状態と、解除後に使えるログイン方法を確認してください。' }, { status: 403 });
+        }
+        return NextResponse.json({ ok: true });
       }
 
       if (input.newEmail !== undefined) {

@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { EmailAuthProvider, getAuth, reauthenticateWithCredential, updatePassword, verifyBeforeUpdateEmail } from 'firebase/auth';
+import {
+  EmailAuthProvider, getAuth, GoogleAuthProvider, linkWithCredential, onAuthStateChanged,
+  reauthenticateWithCredential, unlink, updatePassword, verifyBeforeUpdateEmail, type User,
+} from 'firebase/auth';
 import { firebaseApp } from '@/lib/firebaseClient';
+import { canUnlinkProvider } from '@/lib/authProviders';
+import GoogleButton from '@/components/GoogleButton';
 import cardStyles from '@/mypage/mypage.module.css';
 import styles from './account.module.css';
 import WithdrawForm from './WithdrawForm';
@@ -30,6 +35,89 @@ export default function AccountSettingsForm() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [providers, setProviders] = useState<string[] | null>(null);
+  const [linkTarget, setLinkTarget] = useState<{ user: User; expires: number } | null>(null);
+  const [linkMessage, setLinkMessage] = useState('');
+  const hasGoogle = providers?.includes(GoogleAuthProvider.PROVIDER_ID);
+  const hasPassword = providers?.includes(EmailAuthProvider.PROVIDER_ID);
+  const canUnlinkGoogle = canUnlinkProvider(providers ?? [], GoogleAuthProvider.PROVIDER_ID, EmailAuthProvider.PROVIDER_ID);
+
+  useEffect(() => onAuthStateChanged(getAuth(firebaseApp), user => {
+    setProviders(user?.providerData.map(p => p.providerId) ?? []);
+    setLinkTarget(null);
+    setLinkMessage('');
+  }), []);
+
+  async function manageProvider(event: React.FormEvent<HTMLFormElement>, providerId: string, providerName: string, removing: boolean) {
+    event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
+    const user = getAuth(firebaseApp).currentUser;
+    if (!user?.email) return setLinkMessage('再ログインしてください。');
+    const provider = user.providerData.find(p => p.providerId === providerId);
+    if (removing && (!provider || !canUnlinkProvider(user.providerData.map(p => p.providerId), providerId, EmailAuthProvider.PROVIDER_ID))) {
+      return setLinkMessage('連携状態と、解除後に使えるログイン方法を確認してください。');
+    }
+    if (removing && !confirm(`${providerName}連携を解除しますか？解除後はメールアドレスとパスワードでログインしてください。アカウントや登録データは残ります。`)) {
+      form.reset();
+      return;
+    }
+    const password = String(new FormData(form).get('password') ?? '');
+    form.reset();
+    setSaving(true);
+    setLinkMessage('');
+    try {
+      try {
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+      } catch {
+        return setLinkMessage('現在のパスワードで本人確認できませんでした。');
+      }
+      if (getAuth(firebaseApp).currentUser !== user) return setLinkMessage('再ログインしてください。');
+      const idToken = await user.getIdToken();
+      if (removing && provider) {
+        const error = await accountUpdate({ action: 'authorizeUnlink', idToken, providerId, providerUid: provider.uid });
+        if (error) return setLinkMessage(error);
+        if (getAuth(firebaseApp).currentUser !== user) return setLinkMessage('再ログインしてください。');
+        // SDK の unlink で端末に保存されたログイン方法も同時に更新する。
+        const updated = await unlink(user, providerId);
+        setProviders(updated.providerData.map(p => p.providerId));
+        setLinkMessage(`${providerName}連携を解除しました。メールアドレスとパスワードでログインできます。`);
+        return;
+      }
+      const error = await accountUpdate({ action: 'authorizeCredentials', idToken });
+      if (error) return setLinkMessage(error);
+      setLinkTarget({ user, expires: Date.now() + 5 * 60_000 });
+    } catch {
+      setLinkMessage('連携状態を確認できませんでした。ページを再読み込みしてください。');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function linkGoogle(credential: string) {
+    if (!linkTarget || saving) return;
+    setLinkTarget(null);
+    if (getAuth(firebaseApp).currentUser !== linkTarget.user || Date.now() >= linkTarget.expires) {
+      return setLinkMessage('もう一度本人確認してください。');
+    }
+    setSaving(true);
+    try {
+      const { user } = await linkWithCredential(linkTarget.user, GoogleAuthProvider.credential(credential));
+      setProviders(user.providerData.map(p => p.providerId));
+      setLinkMessage('Googleアカウントを連携しました。従来のパスワードも使用できます。');
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+        setLinkMessage('別のアカウントで使用中のため連携できません。');
+      } else if (code === 'auth/provider-already-linked') {
+        setLinkMessage('すでにGoogleアカウントを連携しています。');
+      } else {
+        setLinkMessage('連携を完了できませんでした。もう一度本人確認してください。');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,47 +219,84 @@ export default function AccountSettingsForm() {
             placeholder="変更しない場合は空欄"
           />
 
-          <label htmlFor="newEmail">新しいメールアドレス</label>
-          <input
-            type="email"
-            id="newEmail"
-            autoComplete="email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="変更しない場合は空欄"
-          />
+          {(!hasGoogle || hasPassword) && (
+            <>
+              <label htmlFor="newEmail">新しいメールアドレス</label>
+              <input
+                type="email"
+                id="newEmail"
+                autoComplete="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="変更しない場合は空欄"
+              />
 
-          <label htmlFor="newPassword">新しいパスワード</label>
-          <div className={styles.passwordField}>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              id="newPassword"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="変更しない場合は空欄"
-            />
-            <button
-              type="button"
-              className={styles.passwordToggle}
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? '新しいパスワードを隠す' : '新しいパスワードを表示する'}
-            >
-              <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
-            </button>
-          </div>
+              <label htmlFor="newPassword">新しいパスワード</label>
+              <div className={styles.passwordField}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  id="newPassword"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="変更しない場合は空欄"
+                />
+                <button
+                  type="button"
+                  className={styles.passwordToggle}
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? '新しいパスワードを隠す' : '新しいパスワードを表示する'}
+                >
+                  <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
+                </button>
+              </div>
 
-          <label htmlFor="currentPassword">現在のパスワード（メール・パスワード変更時）</label>
-          <input
-            type="password"
-            id="currentPassword"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-          />
+              <label htmlFor="currentPassword">現在のパスワード（メール・パスワード変更時）</label>
+              <input
+                type="password"
+                id="currentPassword"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </>
+          )}
           <button type="submit" className={cardStyles.proButton} disabled={saving}>{saving ? '処理中…' : '保存する'}</button>
         </form>
       </details>
+
+      {(hasGoogle || (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && hasPassword)) && (
+        <details className={`${cardStyles.card} ${styles.disclosure}`} onToggle={e => {
+          if (!e.currentTarget.open) setLinkTarget(null);
+        }}>
+          <summary className={styles.summary}>
+            Googleアカウント連携
+            <span className={`ml-2 text-sm ${hasGoogle ? 'text-emerald-700' : 'text-gray-500'}`}>
+              {hasGoogle ? '連携済み' : '未連携'}
+            </span>
+          </summary>
+          <div className={styles.content}>
+            {linkMessage && <p role="status" className={styles.notice}>{linkMessage}</p>}
+            {hasGoogle && !canUnlinkGoogle ? (
+              <p className={styles.notice}>Googleが唯一のログイン方法です。解除するとログインできなくなるため、連携を解除できません。</p>
+            ) : linkTarget && !hasGoogle ? (
+              <>
+                <p className="mb-3">連携するGoogleアカウントを選択してください。</p>
+                <GoogleButton mode="link" disabled={saving} onCredential={linkGoogle} />
+              </>
+            ) : (
+              <form onSubmit={event => manageProvider(event, GoogleAuthProvider.PROVIDER_ID, 'Google', !!hasGoogle)} className={styles.form}>
+                {hasGoogle && <p>解除後はメールアドレスとパスワードでログインできます。</p>}
+                <label htmlFor="linkPassword">{hasGoogle ? '連携解除のための現在のパスワード' : '連携前に現在のパスワードを確認します'}</label>
+                <input id="linkPassword" name="password" autoComplete="current-password" type="password" required disabled={saving} />
+                <button className={cardStyles.proButton} disabled={saving}>
+                  {saving ? '処理中…' : hasGoogle ? 'Google連携を解除する' : '本人確認する'}
+                </button>
+              </form>
+            )}
+          </div>
+        </details>
+      )}
 
       <details className={`${cardStyles.card} ${styles.disclosure}`}>
         <summary className={styles.summary}>規約・プライバシー・特商法</summary>

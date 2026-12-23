@@ -30,6 +30,7 @@
     "dotenv": "^17.0.0",
     "firebase": "^11.10.0",
     "firebase-admin": "^13.4.0",
+    "google-auth-library": "10.6.2",
     "iron-session": "^8.0.4",
     "next": "15.5.29",
     "next-sitemap": "^4.2.3",

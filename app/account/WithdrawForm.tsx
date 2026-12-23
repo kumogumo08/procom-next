@@ -2,21 +2,9 @@
 
 import { useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { EmailAuthProvider, getAuth, reauthenticateWithCredential, type User } from 'firebase/auth';
+import { EmailAuthProvider, getAuth, GoogleAuthProvider, reauthenticateWithCredential, type User } from 'firebase/auth';
+import GoogleButton from '@/components/GoogleButton';
 import { firebaseApp } from '@/lib/firebaseClient';
-
-async function reauthenticate(user: User, password: string): Promise<string> {
-  if (!user.email || !user.providerData.some(({ providerId }) => providerId === EmailAuthProvider.PROVIDER_ID)) {
-    throw new Error('このログイン方法での退会時の本人確認には対応していません。');
-  }
-  try {
-    const credential = EmailAuthProvider.credential(user.email, password);
-    const result = await reauthenticateWithCredential(user, credential);
-    return await result.user.getIdToken(true);
-  } catch {
-    throw new Error('現在のパスワードで本人確認できませんでした。');
-  }
-}
 
 export default function WithdrawForm({ buttonClassName, buttonLabel, confirmation, successMessage }: {
   buttonClassName: string;
@@ -26,29 +14,39 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
 }) {
   const router = useRouter();
   const passwordId = useId();
-  const [requiresPassword, setRequiresPassword] = useState(false);
+  const [reauthUser, setReauthUser] = useState<User | null>(null);
+  const hasPassword = reauthUser?.providerData.some(p => p.providerId === EmailAuthProvider.PROVIDER_ID);
+  const hasGoogle = reauthUser?.providerData.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || (!requiresPassword && !confirm(confirmation))) return;
+  async function submit(googleCredential?: string) {
+    if (busy || (googleCredential && !hasGoogle) || (!reauthUser && !confirm(confirmation))) return;
     setBusy(true);
     setMessage('');
     try {
       const headers = new Headers();
-      if (requiresPassword) {
-        const auth = getAuth(firebaseApp);
-        await auth.authStateReady();
-        if (!auth.currentUser) {
+      if (reauthUser) {
+        if (getAuth(firebaseApp).currentUser !== reauthUser) {
+          setReauthUser(null);
           setMessage('再ログインしてから、もう一度お試しください。');
           return;
         }
         try {
-          headers.set('Authorization', `Bearer ${await reauthenticate(auth.currentUser, password)}`);
-        } catch (err) {
-          setMessage(err instanceof Error ? err.message : '本人確認に失敗しました。');
+          const credential = googleCredential
+            ? GoogleAuthProvider.credential(googleCredential)
+            : EmailAuthProvider.credential(reauthUser.email ?? '', password);
+          const { user } = await reauthenticateWithCredential(reauthUser, credential);
+          if (googleCredential && !confirm(confirmation)) {
+            setReauthUser(null);
+            return;
+          }
+          headers.set('Authorization', `Bearer ${await user.getIdToken()}`);
+        } catch {
+          setMessage(googleCredential
+            ? '本人確認できませんでした。連携中のGoogleアカウントを選択してください。'
+            : '現在のパスワードで本人確認できませんでした。');
           return;
         }
       }
@@ -60,7 +58,14 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
         return;
       }
       const result = await response.json().catch(() => null);
-      setRequiresPassword(response.status === 403 && result?.code === 'reauth_required');
+      if (response.status === 403 && result?.code === 'reauth_required') {
+        const auth = getAuth(firebaseApp);
+        await auth.authStateReady();
+        setReauthUser(auth.currentUser);
+        if (!auth.currentUser) return setMessage('再ログインしてから、もう一度お試しください。');
+      } else {
+        setReauthUser(null);
+      }
       setMessage(typeof result?.message === 'string' ? result.message : '退会に失敗しました。時間をおいて再度お試しください。');
     } catch {
       setMessage('退会処理中にエラーが発生しました。');
@@ -71,9 +76,18 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col items-start gap-3">
+    <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!reauthUser || hasPassword) void submit();
+    }} className="flex flex-col items-start gap-3">
       {message && <p role="status">{message}</p>}
-      {requiresPassword && (
+      {hasGoogle && (
+        <div className="w-full">
+          <p className="mb-3">Googleで本人確認後、退会の最終確認を行います。</p>
+          <GoogleButton mode="withdraw" disabled={busy} onCredential={submit} />
+        </div>
+      )}
+      {hasPassword && (
         <>
           <label htmlFor={passwordId}>現在のパスワード</label>
           <input
@@ -88,14 +102,16 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
           />
         </>
       )}
-      <button type="submit" className={buttonClassName} disabled={busy}>
-        {busy ? '退会処理中…' : requiresPassword ? '本人確認して退会する' : buttonLabel}
-      </button>
-      {requiresPassword && (
+      {(!reauthUser || hasPassword) && (
+        <button type="submit" className={buttonClassName} disabled={busy}>
+          {busy ? '退会処理中…' : reauthUser ? '本人確認して退会する' : buttonLabel}
+        </button>
+      )}
+      {reauthUser && (
         <button type="button" disabled={busy} className="underline" onClick={() => {
           setPassword('');
           setMessage('');
-          setRequiresPassword(false);
+          setReauthUser(null);
         }}>
           キャンセル
         </button>

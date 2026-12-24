@@ -4,6 +4,10 @@ const PRODUCTION_ORIGINS = new Set([
   'https://procom-next.onrender.com',
 ]);
 const DEVELOPMENT_ORIGINS = new Set(['http://localhost:3000', 'http://127.0.0.1:3000']);
+if (process.env.NODE_ENV === 'development' && process.env.PROCOM_DEVELOPMENT === '1' &&
+    process.env.PROCOM_APPLE_DEV_ORIGIN?.startsWith('https://')) {
+  DEVELOPMENT_ORIGINS.add(process.env.PROCOM_APPLE_DEV_ORIGIN);
+}
 const EMULATOR_ORIGINS = new Set(['http://localhost:3100', 'http://127.0.0.1:3100']);
 
 export function isTrustedOrigin(origin: string | null, dev: boolean): boolean {

@@ -7,6 +7,7 @@ const reserved = /^(?:FIREBASE_|NEXT_PUBLIC_FIREBASE_|STRIPE_|TWITCASTING_|TWITC
 const supported = new Set([
   'FIREBASE_PROJECT_ID', 'FIREBASE_KEY_PATH', 'NEXT_PUBLIC_FIREBASE_API_KEY',
   'NEXT_PUBLIC_FIREBASE_APP_ID', 'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID', 'NEXT_PUBLIC_GOOGLE_CLIENT_ID',
+  'NEXT_PUBLIC_APPLE_CLIENT_ID', 'PROCOM_APPLE_DEV_ORIGIN',
   'SESSION_PASSWORD', 'YOUTUBE_API_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
   'TWITCASTING_CLIENT_ID', 'TWITCASTING_CLIENT_SECRET',
   'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'TWITCH_FIXTURE',
@@ -67,6 +68,11 @@ export function developmentEnv() {
     if (reserved.test(name) || inherited.some((values) => Object.hasOwn(values, name))) env[name] = '';
   }
   const project = local.FIREBASE_PROJECT_ID;
+  const appleOrigin = local.PROCOM_APPLE_DEV_ORIGIN;
+  if (appleOrigin && (!/^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(appleOrigin) ||
+      new URL(appleOrigin).origin !== appleOrigin)) {
+    throw new Error('PROCOM_APPLE_DEV_ORIGIN は開発用の HTTPS オリジンを末尾スラッシュなしで指定してください。');
+  }
   const bucket = `${project}.firebasestorage.app`;
   if (!local.FIREBASE_KEY_PATH || !local.NEXT_PUBLIC_FIREBASE_API_KEY || !local.NEXT_PUBLIC_FIREBASE_APP_ID ||
       !/^\d+$/.test(local.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ?? '') ||
@@ -86,6 +92,7 @@ export function developmentEnv() {
     PROCOM_DEVELOPMENT: '1',
     NEXT_PUBLIC_BASE_URL: 'http://localhost:3000',
     NEXT_PUBLIC_GOOGLE_CLIENT_ID: local.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '',
+    NEXT_PUBLIC_APPLE_CLIENT_ID: local.NEXT_PUBLIC_APPLE_CLIENT_ID ?? '',
     FIREBASE_KEY_PATH: resolve(local.FIREBASE_KEY_PATH),
     FIREBASE_STORAGE_BUCKET: bucket,
     NEXT_PUBLIC_FIREBASE_PROJECT_ID: project,

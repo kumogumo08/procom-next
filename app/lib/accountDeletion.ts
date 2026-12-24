@@ -367,7 +367,7 @@ async function resumeAccount(
   else result.completed += 1;
 }
 
-export function firebaseDeletionPorts(): AccountDeletionPorts {
+export function firebaseDeletionPorts(onProviders?: (providers: readonly { providerId: string; uid: string }[]) => void): AccountDeletionPorts {
   return {
     acquireAccountLock: (uid, owner) => acquireDeletionLock(`uid-${uid}`, owner, ACCOUNT_LOCK_TTL_MS),
     renewAccountLock,
@@ -376,6 +376,7 @@ export function firebaseDeletionPorts(): AccountDeletionPorts {
       try {
         const user = await loadAuthUser(uid);
         if (user.disabled === true) return 'disabled';
+        onProviders?.(user.providerData);
         return 'present';
       } catch (err: unknown) {
         const kind = classifyGetUserError(err);

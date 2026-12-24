@@ -1,8 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef, useTransition, FormEvent } from 'react';
+import Script from 'next/script';
+import AppleButton from '@/components/AppleButton';
+import { appleProvider, prepareAppleChallenge, requestAppleCredential, type AppleChallenge } from '@/lib/appleAuth';
 import Head from 'next/head';
 import AuthPageShell from '@/components/AuthPageShell';
+import AuthLoadingOverlay from '@/components/AuthLoadingOverlay';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link'
 import { FirebaseError } from 'firebase/app';
@@ -16,7 +20,11 @@ import { safeLoginRedirect } from '@/lib/onboarding';
 const LOGIN_FAIL_TITLE = 'ログインに失敗しました';
 const LOGIN_FAIL_CREDENTIAL_DETAIL = 'メールアドレスまたはパスワードをご確認ください';
 const LOGIN_FAIL_GENERIC_DETAIL = 'しばらく時間をおいて再度お試しください';
+type SocialInput = { googleCredential: string } | Awaited<ReturnType<typeof requestAppleCredential>>;
+const appleEnabled = !!process.env.NEXT_PUBLIC_APPLE_CLIENT_ID;
 const PROGRESS = {
+  applePopup: 'Appleの認証画面で操作を続けてください。',
+  apple: 'Appleアカウントを確認しています。',
   google: 'Googleアカウントを確認しています。',
   register: 'アカウントを作成しています。処理が完了するまで、そのままお待ちください。',
   login: 'ログインしています。処理が完了するまで、そのままお待ちください。',
@@ -49,10 +57,19 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
   const isLoading = requestPending || navigating;
   const [loginError, setLoginError] = useState<{ title: string; detail: string } | null>(null);
   const [accountKind, setAccountKind] = useState<AccountKind | null>(null);
-  const [google, setGoogle] = useState<{ credential: string; email: string } | null>(null);
+  const [social, setSocial] = useState<{ input: SocialInput; email: string } | null>(null);
+  const [appleChallenge, setAppleChallenge] = useState<AppleChallenge | 'loading' | 'failed'>('loading');
+  const applePopup = useRef<AbortController | null>(null);
+  const usernameInput = useRef<HTMLInputElement>(null);
 
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  function prepareApple() {
+    prepareAppleChallenge().then(setAppleChallenge, () => setAppleChallenge('failed'));
+  }
+
+  useEffect(() => () => applePopup.current?.abort(), []);
 
   useEffect(() => {
     const modeParam = searchParams?.get?.('mode');
@@ -78,7 +95,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
 
   const toggleMode = () => {
     if (isLoading) return;
-    setGoogle(null);
+    setSocial(null);
     setLoginError(null);
     setMode(mode === 'login' ? 'register' : 'login');
   };
@@ -92,11 +109,12 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     return null;
   };
 
-  async function startSession(user: User) {
+  async function startSession(user: User, apple = false) {
     const res = await fetch('/api/session/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken: await user.getIdToken() }),
+      signal: apple ? AbortSignal.timeout(30_000) : undefined,
     });
     if (!res.ok) throw new Error('session-login-failed');
     const result = await res.json();
@@ -105,41 +123,76 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     startNavigation(() => router.push(safeLoginRedirect(user.uid, result.redirectTo)));
   }
 
-  async function handleGoogle(credential: string, registration?: { username: string; accountKind: AccountKind }) {
-    if (!beginRequest(registration ? 'register' : 'google')) return;
+  async function handleSocial(source: SocialInput | 'apple', registration?: { username: string; accountKind: AccountKind }) {
+    const apple = source === 'apple' || 'appleCredential' in source;
+    const name = apple ? 'Apple' : 'Google';
+    if (!beginRequest(registration ? 'register' : apple ? 'applePopup' : 'google')) return;
     try {
+      let input: SocialInput;
+      if (source === 'apple') {
+        if (typeof appleChallenge === 'string') return;
+        setAppleChallenge('loading');
+        applePopup.current = new AbortController();
+        try {
+          input = await requestAppleCredential(appleChallenge, applePopup.current.signal);
+        } finally {
+          applePopup.current = null;
+          prepareApple();
+        }
+        setProgress('apple');
+      } else {
+        input = source;
+      }
+      const credential = 'appleCredential' in input
+        ? { appleCredential: input.appleCredential, rawNonce: input.rawNonce }
+        : input;
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ googleCredential: credential, ...registration }),
+        body: JSON.stringify({ ...credential, ...registration }),
+        signal: apple ? AbortSignal.timeout(30_000) : undefined,
       });
       if (!res.ok) {
         const detail = res.status < 500 ? await res.text() : LOGIN_FAIL_GENERIC_DETAIL;
-        if (res.status === 401) setGoogle(null);
-        setLoginError({ title: 'Google認証を完了できませんでした', detail });
+        if (res.status === 401) setSocial(null);
+        setLoginError({ title: `${name}認証を完了できませんでした`, detail });
         return;
       }
       const result = await res.json();
       if (result.registrationRequired) {
-        setGoogle({ credential, email: result.email });
+        setSocial({ input, email: result.email });
         setMode('register');
         return;
       }
       if (!result.uid) throw new Error('missing-uid');
       if (!registration) setProgress('login');
       const auth = getAuth(firebaseApp);
-      const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(credential));
+      const firebaseCredential = 'appleCredential' in input
+        ? appleProvider().credential({ idToken: input.appleCredential, rawNonce: input.rawNonce })
+        : GoogleAuthProvider.credential(input.googleCredential);
+      const { user } = await signInWithCredential(auth, firebaseCredential);
       if (user.uid !== result.uid) {
         await auth.signOut();
         throw new Error('user-mismatch');
       }
-      await startSession(user);
+      await startSession(user, apple);
     } catch (error) {
-      setGoogle(null);
+      setSocial(null);
+      if (apple) {
+        const code = (error as { error?: string })?.error;
+        if (code === 'popup_closed_by_user' || code === 'user_cancelled_authorize' ||
+            (error instanceof DOMException && error.name === 'AbortError')) return;
+        if (code === 'popup_blocked_by_browser') {
+          return setLoginError({ title: 'Appleの認証画面を開けませんでした', detail: 'このサイトのポップアップを許可して、もう一度お試しください。' });
+        }
+        if (error instanceof DOMException && error.name === 'TimeoutError') {
+          return setLoginError({ title: 'Apple認証がタイムアウトしました', detail: '認証画面が残っている場合は閉じてから、もう一度お試しください。' });
+        }
+      }
       const conflict = error instanceof FirebaseError && ['auth/account-exists-with-different-credential', 'auth/credential-already-in-use', 'auth/email-already-in-use'].includes(error.code);
       setLoginError({ title: LOGIN_FAIL_TITLE, detail: conflict
-        ? '以前の方法でログインし、アカウント設定からGoogleアカウントを連携してください。'
-        : 'Googleで再度ログインしてください。' });
+        ? `以前の方法でログインし、アカウント設定から${name}アカウントを連携してください。`
+        : `${name}で再度ログインしてください。` });
     } finally {
       endRequest();
     }
@@ -159,7 +212,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     } else if (!username) {
       return alert('ユーザー名を入力してください');
     }
-    if (google) return handleGoogle(google.credential, { username, accountKind });
+    if (social) return handleSocial(social.input, { username, accountKind });
     const email = (form.email as HTMLInputElement).value.trim();
     const password = (form.password as HTMLInputElement).value;
     const error = validatePassword(password);
@@ -179,7 +232,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
           await startSession(credential.user);
         } catch {
           setMode('login');
-          setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時の方法でログインしてください。Googleで登録した方はGoogleログインをご利用ください。' });
+          setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時の方法でログインしてください。' });
         }
       } else {
         const msg = await res.text();
@@ -240,16 +293,25 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
         />
       </Head>
 
+      {appleEnabled && (
+        <Script src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/ja_JP/appleid.auth.js"
+          onReady={prepareApple} onError={() => setAppleChallenge('failed')} />
+      )}
       <AuthPageShell>
         {isLoading && (
-          <div className="fixed inset-0 z-[9999] grid place-items-center bg-slate-950/30 px-5">
-            <div role="status" aria-live="polite" className="flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center text-sm font-medium leading-6 text-slate-800 shadow-xl">
-              <span aria-hidden="true" className="h-7 w-7 animate-spin rounded-full border-[3px] border-blue-100 border-t-blue-600 motion-reduce:animate-none" />
-              <p>{PROGRESS[progress]}</p>
-            </div>
-          </div>
+          <AuthLoadingOverlay>
+            <p>{PROGRESS[progress]}</p>
+            {progress === 'applePopup' && (
+              <>
+                <p>別画面が表示されない場合は、ブラウザーのポップアップ設定をご確認ください。</p>
+                <button type="button" className="text-blue-600 underline" onClick={() => applePopup.current?.abort()}>
+                  キャンセル
+                </button>
+              </>
+            )}
+          </AuthLoadingOverlay>
         )}
-        <div inert={isLoading} aria-busy={isLoading} className="w-full max-w-[400px] bg-white">
+        <div inert={isLoading} aria-busy={isLoading} className={`w-full bg-white ${appleEnabled ? 'max-w-[375px]' : 'max-w-[400px]'}`}>
           <h2 className="mb-6 text-center text-2xl font-bold tracking-tight text-gray-900">{mode === 'login' ? 'ログイン' : '新規登録'}</h2>
           {loginError && (
             <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -257,18 +319,22 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
               <p className="mt-1 leading-snug">{loginError.detail}</p>
             </div>
           )}
-          {google ? (
+          {social ? (
             <div className="mb-4 break-all text-sm">
-              <p>{google.email} で登録します。</p>
+              <p>{social.email} で登録します。</p>
               <button type="button" disabled={isLoading} className="underline" onClick={() => {
-                setGoogle(null);
+                setSocial(null);
                 setLoginError(null);
               }}>登録方法を変更</button>
             </div>
-          ) : process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+          ) : (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || appleEnabled) && (
             <>
               <div className="grid grid-cols-1 gap-3">
-                <GoogleButton mode={mode} disabled={isLoading} onCredential={handleGoogle} />
+                <GoogleButton mode={mode} disabled={isLoading} onCredential={googleCredential => handleSocial({ googleCredential })} />
+                {appleEnabled && (appleChallenge === 'failed'
+                  ? <p role="status" className="text-sm">Apple認証を読み込めませんでした。再読み込みしてください。</p>
+                  : <AppleButton mode={mode} disabled={isLoading || appleChallenge === 'loading'} onClick={() => handleSocial('apple')} />
+                )}
               </div>
               <div className="my-5 flex items-center gap-4 text-xs font-medium text-gray-500">
                 <span className="h-px flex-1 bg-gray-200" />
@@ -368,18 +434,24 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
                 </fieldset>
                 <input
                   type="text"
+                  ref={usernameInput}
                   name="username"
                   placeholder={accountKind === 'fan' ? '表示名' : 'ユーザー名'}
                   required
                   maxLength={accountKind === 'fan' ? 48 : undefined}
                   className="w-full p-2 border rounded"
                 />
+                {social && 'name' in social.input && social.input.name && (
+                  <button type="button" className="text-sm text-blue-600 underline" onClick={() => {
+                    if (usernameInput.current && 'name' in social.input) usernameInput.current.value = social.input.name;
+                  }}>Appleの氏名（{social.input.name}）を表示名に使う</button>
+                )}
                 {accountKind === 'fan' ? (
                   <small className="block text-xs leading-5 text-gray-600">
                     表示名は他の人と重複できます。公開プロフィールはあとから作れます。
                   </small>
                 ) : null}
-                {!google && (
+                {!social && (
                   <>
                     <input
                       type="email"

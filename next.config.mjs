@@ -16,7 +16,7 @@ const reportOnlyCsp = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "script-src 'self' https://accounts.google.com/gsi/ 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
+  "script-src 'self' https://appleid.cdn-apple.com/appleauth/ https://accounts.google.com/gsi/ 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
   "style-src 'self' 'unsafe-inline' https:",
   "img-src 'self' https: data: blob:",
   "font-src 'self' https: data:",
@@ -26,6 +26,8 @@ const reportOnlyCsp = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.NODE_ENV === 'development' && process.env.PROCOM_APPLE_DEV_ORIGIN
+    ? { allowedDevOrigins: [new URL(process.env.PROCOM_APPLE_DEV_ORIGIN).hostname] } : {}),
   trailingSlash: false,
   poweredByHeader: false,
   async headers() {

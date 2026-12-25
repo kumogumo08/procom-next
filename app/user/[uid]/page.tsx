@@ -25,7 +25,7 @@ import {
 } from '@/lib/userSeo';
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
 import { photoBoardViewerAccess, withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
-import { memberPhotoBoardEnabled, photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
+import { hasUnlimitedBlockPlacement, memberPhotoBoardEnabled, photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
 import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
 import { calendarYouTubeEnabled } from '@/lib/calendarProYouTubeApi';
@@ -213,6 +213,10 @@ export default async function UserPage({
   const photoBoardVisible = boardAccess.show;
   const photoBoardEnabled = boardAccess.edit;
   const boardOrder = photoBoardVisible ? sectionOrder : withoutPhotoBoardPlacement(sectionOrder);
+  const initialSectionOrder = calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder);
+  const freePlanReservedCount = isEditable && !(await hasUnlimitedBlockPlacement(userDoc, boardAccess))
+    ? sectionOrder.length - initialSectionOrder.length
+    : null;
 
   return (
     <>
@@ -249,7 +253,8 @@ export default async function UserPage({
         calendarProTwitchEnabled={twitchEnabled}
         initialCalendarProTwitch={twitch}
         initialProfile={initialProfile}
-        initialSectionOrder={calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder)}
+        initialSectionOrder={initialSectionOrder}
+        freePlanReservedCount={freePlanReservedCount}
         initialApps={appProjectsInitial}
         verifiedBaseProducts={verifiedBaseProducts}
         verifiedBaseShopUrl={verifiedBaseShopUrl}

@@ -61,6 +61,8 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
 /** 新形式の現在バージョン。旧データには書き込まない。 */
 export const BLOCK_LAYOUT_VERSION = 1;
 
+export const FREE_BLOCK_LIMIT = 8;
+
 /**
  * 旧形式で sectionOrder が無いとき、および空配列のときの表示順。
  * Calendar と ProductGallery は含めない。未設定のプロフィールへ自動では足さない。
@@ -144,6 +146,32 @@ export function resolveVisibleSectionOrder(
   const order = resolveSectionOrder(sectionOrder, blockLayoutVersion);
   if (order.includes('Bio') || bioDismissed === true) return order;
   return ['Bio', ...order];
+}
+
+/** 旧形式の補完と自己紹介を含め、表示設定や内容の有無にかかわらず配置を数える。 */
+export function placedBlocks(settings: {
+  sectionOrder?: unknown;
+  blockLayoutVersion?: unknown;
+  bioDismissed?: unknown;
+}): BlockType[] {
+  return resolveVisibleSectionOrder(
+    settings.sectionOrder, settings.blockLayoutVersion, settings.bioDismissed
+  ).filter(isKnownBlockType);
+}
+
+/** 上限超過のまま保存できるのは既存の配置を維持・削除・並べ替えする場合だけ。 */
+export function placementRequiresPro(before: readonly BlockType[], after: readonly BlockType[]): boolean {
+  if (after.length <= FREE_BLOCK_LIMIT) return false;
+  if (after.length > before.length) return true;
+  // 旧形式には同じキーが複数あるため、種類だけでなく個数も照合する。
+  const remaining = new Map<BlockType, number>();
+  for (const id of before) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+  for (const id of after) {
+    const count = remaining.get(id) ?? 0;
+    if (!count) return true;
+    remaining.set(id, count - 1);
+  }
+  return false;
 }
 
 /**

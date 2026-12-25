@@ -1,6 +1,6 @@
 /**
  * PHOTO BOARD の権限をサーバーで読む。文書は作らないし、更新しない。
- * 会員利用フラグが無い、または決済環境が閉じているときは契約を読まず、管理者だけにする。
+ * 会員利用フラグが無いときは管理者だけにする。プランの配置上限はこのフラグとは独立。
  * Checkout の公開フラグでは開かない。公開判定は渡された所有者の契約を見る。
  */
 import 'server-only';
@@ -26,13 +26,34 @@ export async function readPhotoBoardAccess(uid: string | null | undefined, now =
   return readOwnerAccess(uid, memberPhotoBoardEnabled(), now);
 }
 
-async function readOwnerAccess(uid: string | null | undefined, useContract: boolean, now: number): Promise<PaidBlockAccess> {
+export function readPhotoBoardAccessForSave(user: FirebaseFirestore.DocumentSnapshot) {
+  return readOwnerAccess(user.id, memberPhotoBoardEnabled(), Math.floor(Date.now() / 1000), { user });
+}
+
+/** 本人の編集画面では取得済みの権限を使い、上限を超える追加時は保存と同じトランザクションで再確認する。 */
+export async function hasUnlimitedBlockPlacement(
+  user: FirebaseFirestore.DocumentSnapshot,
+  boardAccess: PaidBlockAccess,
+  tx?: FirebaseFirestore.Transaction,
+): Promise<boolean> {
+  if (memberPhotoBoardEnabled() && (!tx || !boardAccess.edit)) return boardAccess.edit;
+  const useContract = proReleaseAllowed(proBillingEnvFrom(process.env));
+  const plan = await readOwnerAccess(user.id, useContract, Math.floor(Date.now() / 1000), { user, tx });
+  return plan.edit;
+}
+
+async function readOwnerAccess(
+  uid: string | null | undefined,
+  useContract: boolean,
+  now: number,
+  context?: { user: FirebaseFirestore.DocumentSnapshot; tx?: FirebaseFirestore.Transaction },
+): Promise<PaidBlockAccess> {
   if (!uid) {
     return photoBoardAccess({ uid, billing: null, now, suspended: false, deletionPending: false });
   }
   const [user, billing] = await Promise.all([
-    db.collection('users').doc(uid).get(),
-    useContract ? readProBillingRecord(uid) : Promise.resolve(null),
+    context?.user ?? db.collection('users').doc(uid).get(),
+    useContract ? readProBillingRecord(uid, context?.tx) : Promise.resolve(null),
   ]);
   const data = user.data();
   const input: PhotoBoardAccessInput = {

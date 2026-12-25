@@ -9,10 +9,16 @@ type PendingNavigation =
   | { kind: 'form'; form: HTMLFormElement }
   | { kind: 'back' };
 
+export type DraftSaveError = {
+  kind: 'validation' | 'save';
+  message: string;
+  blockName?: string;
+};
+
 type Props = {
   isDirty: boolean;
   isSaving: boolean;
-  saveDraftProfile: () => Promise<boolean>;
+  saveDraftProfile: (onError: (error: DraftSaveError) => void) => Promise<boolean>;
 };
 
 const buttonSecondary = {
@@ -97,6 +103,7 @@ export default function UnsavedChangesLeaveGuard({
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [saveError, setSaveError] = useState<DraftSaveError | null>(null);
   const allowNavigationRef = useRef(false);
   const pendingRef = useRef<PendingNavigation | null>(null);
   const isDirtyRef = useRef(isDirty);
@@ -109,6 +116,7 @@ export default function UnsavedChangesLeaveGuard({
 
   const closeModal = useCallback(() => {
     pendingRef.current = null;
+    setSaveError(null);
     setOpen(false);
   }, []);
 
@@ -156,7 +164,8 @@ export default function UnsavedChangesLeaveGuard({
 
   const handleSaveAndLeave = useCallback(async () => {
     if (isSavingRef.current) return;
-    const ok = await saveDraftProfileRef.current();
+    setSaveError(null);
+    const ok = await saveDraftProfileRef.current(setSaveError);
     if (!ok) return;
     proceedPending();
   }, [proceedPending]);
@@ -320,6 +329,20 @@ export default function UnsavedChangesLeaveGuard({
         <p className="unsaved-leave-modal__body">
           このページを離れると、保存していない変更は失われます。
         </p>
+        {saveError && (
+          <div className="unsaved-leave-modal__error" role="alert">
+            {saveError.kind === 'validation' ? (
+              <>
+                <strong>未入力の必須項目があります</strong>
+                <span>入力内容を確認してください。未入力の項目を入力するか、不要なブロックを削除してから保存してください。</span>
+                {saveError.blockName && <span>対象ブロック：{saveError.blockName}</span>}
+              </>
+            ) : (
+              <strong>保存できませんでした</strong>
+            )}
+            <span>{saveError.message}</span>
+          </div>
+        )}
         <div className="unsaved-leave-modal__actions">
           <button
             type="button"
@@ -341,7 +364,7 @@ export default function UnsavedChangesLeaveGuard({
             保存せず移動
           </button>
           <button type="button" onClick={closeModal} disabled={busy} style={buttonGhost}>
-            キャンセル
+            {saveError ? '編集に戻る' : 'キャンセル'}
           </button>
         </div>
       </div>

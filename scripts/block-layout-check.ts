@@ -27,10 +27,13 @@ import {
   comparableLayoutFields,
   DEFAULT_SECTION_ORDER,
   editBlockPlacement,
+  FREE_BLOCK_LIMIT,
   isBlockPlaced,
   layoutFieldsForSave,
   mergeProfileSettings,
   moveBlock,
+  placedBlocks,
+  placementRequiresPro,
   removeBlock,
   resolveSectionOrder,
   resolveVisibleSectionOrder,
@@ -72,6 +75,20 @@ const content = {
 const contentBefore = JSON.stringify(content);
 
 same([...DEFAULT_SECTION_ORDER], HISTORICAL_DEFAULT, '既定順は従来の8セクション');
+
+assert(FREE_BLOCK_LIMIT === 8, '無料会員の上限は8個');
+const eight = placedBlocks({ blockLayoutVersion: 1, sectionOrder: ['Bio', ...HISTORICAL_DEFAULT.slice(0, 7)] });
+const seven = eight.slice(0, 7);
+const nine = placedBlocks({}); // 旧形式の既定順と補完された自己紹介
+assert(nine.length === 9 && eight.length === 8, '補完された配置も総数に含める');
+assert(!placementRequiresPro(seven, eight), '7→8個は無料で追加可能');
+assert(placementRequiresPro(eight, nine), '9個目はPROのみ');
+assert(!placementRequiresPro(nine, [...nine].reverse()), '超過中も既存の編集・並べ替えは可能');
+assert(!placementRequiresPro([...nine, 'FAQ'], nine), '超過中も削除可能');
+assert(placementRequiresPro(nine, [...eight, 'Calendar']), '超過したままの入れ替えは禁止');
+assert(placementRequiresPro(nine, [...eight, 'X']), '旧形式での複製による入れ替えは禁止');
+assert(!placementRequiresPro(nine, [...seven, 'Calendar']), '7個まで外した後は同じ保存で再追加可能');
+assert(placementRequiresPro([...seven, 'FAQ'], [...eight, 'FAQ']), '解約後に残る有料配置も総数に含める');
 
 assert(blockLayoutMode(undefined) === 'legacy', 'version 未設定は旧形式');
 assert(blockLayoutMode(1) === 'v1', 'version 1 は新形式');

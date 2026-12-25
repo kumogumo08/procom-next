@@ -27,6 +27,7 @@ import {
   type SortingStrategy,
 } from '@dnd-kit/sortable';
 import { buttonPrimary } from '@/components/ui/cardStyles';
+import type { DraftSaveError } from './UnsavedChangesLeaveGuard';
 import OshiButton from '@/components/OshiButton';
 import DraftProfilePreview, { type DraftPreviewOptions } from './DraftProfilePreview';
 import { PreviewIcon } from './PublicProfilePreviewLink';
@@ -97,6 +98,7 @@ import {
   blockLayoutMode,
   comparableLayoutFields,
   editBlockPlacement,
+  FREE_BLOCK_LIMIT,
   isKnownBlockType,
   layoutFieldsForSave,
   resolveSectionOrder,
@@ -646,6 +648,7 @@ export default function UserPageSectionsClient({
   isEditable,
   initialProfile,
   initialSectionOrder,
+  freePlanReservedCount,
   initialApps,
   verifiedBaseProducts = [],
   verifiedBaseShopUrl = null,
@@ -678,6 +681,8 @@ export default function UserPageSectionsClient({
   initialCalendarProTwitch: CalendarTwitchView | null;
   initialProfile: Profile;
   initialSectionOrder: string[];
+  /** 権限により編集用の並びから除かれた保存済みの配置数。上限の適用外なら null。 */
+  freePlanReservedCount: number | null;
   initialApps: AppProject[];
   verifiedBaseProducts?: readonly VerifiedBaseEmbed[];
   verifiedBaseShopUrl?: string | null;
@@ -739,17 +744,26 @@ export default function UserPageSectionsClient({
     }));
   }, []);
 
+  const visibleOrder = useMemo(
+    () =>
+      resolveVisibleSectionOrder(
+        sectionOrder,
+        draftProfile.settings?.blockLayoutVersion,
+        draftProfile.settings?.bioDismissed === true
+      ),
+    [draftProfile.settings?.bioDismissed, draftProfile.settings?.blockLayoutVersion, sectionOrder]
+  );
+  const freeBlockCount = freePlanReservedCount === null
+    ? null
+    : visibleOrder.filter(isKnownBlockType).length + freePlanReservedCount;
+
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {
+      if (edit.op === 'add' && freeBlockCount !== null && freeBlockCount >= FREE_BLOCK_LIMIT) return false;
       if (!photoBoardEnabled && edit.op === 'add' && isProBlock(edit.block)) return false;
       if (!calendarProEnabled && edit.op === 'add' && edit.block === 'CalendarPro') return false;
       const current = draftProfileRef.current.settings;
-      const version = current?.blockLayoutVersion;
-      const savedOrder = resolveSectionOrder(current?.sectionOrder, version);
-      const visible = resolveVisibleSectionOrder(savedOrder, version, current?.bioDismissed === true);
-      const base =
-        visible.length === savedOrder.length ? current : { ...(current ?? {}), sectionOrder: visible };
-      const next = editBlockPlacement(base, edit);
+      const next = editBlockPlacement({ ...current, sectionOrder: visibleOrder }, edit);
       if (!next) return false;
       const sameOrder = JSON.stringify(next.sectionOrder) === JSON.stringify(current?.sectionOrder ?? []);
       const sameVersion = next.blockLayoutVersion === current?.blockLayoutVersion;
@@ -780,7 +794,7 @@ export default function UserPageSectionsClient({
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
       return true;
     },
-    [calendarProEnabled, photoBoardEnabled, updateDraftProfile, updateDraftSettings]
+    [calendarProEnabled, freeBlockCount, photoBoardEnabled, updateDraftProfile, updateDraftSettings, visibleOrder]
   );
 
   useEffect(() => {
@@ -1024,8 +1038,21 @@ export default function UserPageSectionsClient({
     [updateDraftProfile]
   );
 
-  const saveDraftProfile = useCallback(async (): Promise<boolean> => {
-    if (savingLockRef.current || galleryUploading) return false;
+  const saveDraftProfile = useCallback(async (onError?: (error: DraftSaveError) => void): Promise<boolean> => {
+    if (savingLockRef.current || galleryUploading) {
+      onError?.({ kind: 'save', message: '処理が完了してから、もう一度保存してください。' });
+      return false;
+    }
+    const fail = (error: DraftSaveError) => {
+      saveErrorRef.current = error.message;
+      if (onError) {
+        onError(error);
+      } else {
+        setSaveMessageTone('error');
+        setSaveMessage(error.message);
+      }
+      return false;
+    };
     savingLockRef.current = true;
     saveErrorRef.current = '';
     setIsSaving(true);
@@ -1034,11 +1061,11 @@ export default function UserPageSectionsClient({
       const draft = draftProfileRef.current;
       const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
       const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
-      if (worksError) throw new Error(worksError);
+      if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
       const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
-      if (faqError) throw new Error(faqError);
+      if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
       const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
-      if (countdownError) throw new Error(countdownError);
+      if (countdownError) return fail({ kind: 'validation', message: countdownError, blockName: BLOCK_LABELS.Countdown });
       const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
       const normalizedEmail = normalizeContactEmail(rawEmail);
       if (normalizedEmail == null) {
@@ -1046,7 +1073,7 @@ export default function UserPageSectionsClient({
         if (rawEmail.trim() === savedEmail.trim()) {
           delete profilePayload.emailForContact;
         } else {
-          throw new Error(CONTACT_EMAIL_ERROR);
+          return fail({ kind: 'validation', message: CONTACT_EMAIL_ERROR });
         }
       } else {
         profilePayload.emailForContact = normalizedEmail;
@@ -1057,7 +1084,7 @@ export default function UserPageSectionsClient({
         credentials: 'include',
         body: JSON.stringify({ profile: profilePayload }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = (await res.json()) as {
         error?: string;
         apps?: AppProject[];
         productGallery?: ProductGalleryItem[];
@@ -1071,7 +1098,10 @@ export default function UserPageSectionsClient({
         calendarPro?: CalendarProEvent[];
       };
       if (!res.ok) {
-        throw new Error(typeof data.error === 'string' ? data.error : '保存に失敗しました');
+        return fail({
+          kind: res.status === 400 || res.status === 422 ? 'validation' : 'save',
+          message: typeof data.error === 'string' ? data.error : '保存に失敗しました',
+        });
       }
 
       const savedApps = Array.isArray(data.apps) ? data.apps : (profilePayload.apps as AppProject[]);
@@ -1155,11 +1185,12 @@ export default function UserPageSectionsClient({
       setSaveMessage('保存しました');
       return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : '保存に失敗しました';
-      saveErrorRef.current = message;
-      setSaveMessageTone('error');
-      setSaveMessage(message);
-      return false;
+      return fail({
+        kind: 'save',
+        message: err instanceof TypeError || err instanceof SyntaxError
+          ? '通信に失敗しました。接続を確認してから、もう一度保存してください。'
+          : err instanceof Error ? err.message : '保存に失敗しました',
+      });
     } finally {
       savingLockRef.current = false;
       setIsSaving(false);
@@ -1409,15 +1440,6 @@ export default function UserPageSectionsClient({
   /** Phase1: 常にワンカラム縦積み（PC で隣接セクションを横並びにしない） */
   const layoutMode = blockLayoutMode(draftProfile.settings?.blockLayoutVersion);
   const canEditBlocks = isEditable && layoutMode !== 'unsupported';
-  const visibleOrder = useMemo(
-    () =>
-      resolveVisibleSectionOrder(
-        sectionOrder,
-        draftProfile.settings?.blockLayoutVersion,
-        draftProfile.settings?.bioDismissed === true
-      ),
-    [draftProfile.settings?.bioDismissed, draftProfile.settings?.blockLayoutVersion, sectionOrder]
-  );
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -1655,6 +1677,7 @@ export default function UserPageSectionsClient({
                 {draggingBlockId ? <BlockDragPreview id={draggingBlockId} /> : null}
               </DragOverlay>
               <BlockAddControl
+                freeBlockCount={freeBlockCount}
                 available={unplacedBlocks.filter((block) => !lockedBlocks.includes(block))}
                 locked={lockedBlocks}
                 closeTick={addPanelCloseTick}

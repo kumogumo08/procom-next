@@ -13,7 +13,7 @@ import {
   BLOCK_DESCRIPTIONS,
   type BlockAddCategoryId,
 } from '@/lib/blockAddCategories';
-import { BLOCK_LABELS, isKnownBlockType, type BlockType } from '@/lib/blockLayout';
+import { BLOCK_LABELS, FREE_BLOCK_LIMIT, isKnownBlockType, type BlockType } from '@/lib/blockLayout';
 import { addCategoryAvailability, isProBlock, PRO_BLOCK_SUMMARY } from '@/lib/proBlocks';
 
 export const PALETTE_DRAG_PREFIX = 'palette:';
@@ -234,6 +234,10 @@ function PaletteAddOption({
   );
 }
 
+function ProDetailsLink() {
+  return <Link href="/pro" className="block-add-locked__link">PROの内容を見る</Link>;
+}
+
 function CategoryBlocks({
   blocks,
   available,
@@ -266,9 +270,7 @@ function CategoryBlocks({
           </p>
           <p className="block-placement-note">{PRO_BLOCK_SUMMARY[block]}</p>
           <p className="block-placement-note">無料会員は追加できません。説明はここから確認できます。</p>
-          <Link href="/pro" className="block-add-locked__link">
-            PROの内容を見る
-          </Link>
+          <ProDetailsLink />
         </div>
       ))}
     </>
@@ -276,12 +278,14 @@ function CategoryBlocks({
 }
 
 export function BlockAddControl({
+  freeBlockCount,
   available,
   locked = [],
   onAdd,
   closeTick = 0,
   dragActive = false,
 }: {
+  freeBlockCount: number | null;
   available: readonly BlockType[];
   locked?: readonly BlockType[];
   onAdd: (block: BlockType) => void;
@@ -423,8 +427,23 @@ export function BlockAddControl({
                 {selectedCategory.label}
               </h2>
             ) : null}
+            {freeBlockCount !== null ? (
+              <p className="block-placement-note" role="status">
+                配置数 <strong>{freeBlockCount} / {FREE_BLOCK_LIMIT}</strong>
+              </p>
+            ) : null}
             <div className="block-add-panel__list">
-              {available.length === 0 && locked.length === 0 ? (
+              {freeBlockCount !== null && freeBlockCount >= FREE_BLOCK_LIMIT ? (
+                <div className="block-add-locked">
+                  <p className="block-add-locked__title">無料プランの上限に達しました</p>
+                  <p className="block-placement-note">無料プランでは最大{FREE_BLOCK_LIMIT}個のブロックを配置できます。</p>
+                  <p className="block-placement-note">
+                    PROに加入すると、配置数の上限がなくなり、さらに自由にプロフィールをカスタマイズできます。
+                  </p>
+                  <p className="block-placement-note">配置済みのブロックは引き続き編集・並べ替えできます。</p>
+                  <ProDetailsLink />
+                </div>
+              ) : available.length === 0 && locked.length === 0 ? (
                 <p className="block-placement-note">
                   追加できるブロックはありません。すべての種類が配置済みです。
                 </p>

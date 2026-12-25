@@ -2359,6 +2359,8 @@ html:has(.draft-profile-preview[open]) {
 .unsaved-leave-modal {
   width: min(420px, 100%);
   box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .unsaved-leave-modal__body {
@@ -2366,6 +2368,16 @@ html:has(.draft-profile-preview[open]) {
   font-size: 14px;
   line-height: 1.7;
   color: #475569;
+}
+
+.unsaved-leave-modal__error {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #b91c1c;
+  overflow-wrap: anywhere;
 }
 
 .unsaved-leave-modal__actions {

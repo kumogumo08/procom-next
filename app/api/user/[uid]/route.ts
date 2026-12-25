@@ -27,7 +27,7 @@ import {
 } from '@/lib/appProjects';
 import { enrichAppsWithStoreIcons } from '@/lib/appIcons';
 import { clampPhotoPositionY, clampPhotoView, photoForClient, readPhotoView, type ClientPhoto } from '@/lib/photoPosition';
-import { mergeProfileSettings } from '@/lib/blockLayout';
+import { FREE_BLOCK_LIMIT, mergeProfileSettings, placedBlocks, placementRequiresPro } from '@/lib/blockLayout';
 import {
   coerceProductGallery,
   coerceProductGallerySettings,
@@ -75,7 +75,7 @@ import { sanitizeGalleryPro, type GalleryPro } from '@/lib/galleryPro';
 import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
-import { photoBoardProfileForViewer, readPhotoBoardAccess } from '@/lib/photoBoardAccessServer';
+import { hasUnlimitedBlockPlacement, photoBoardProfileForViewer, readPhotoBoardAccessForSave } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, keepCalendarProPlacement, withoutCalendarPro } from '@/lib/calendarProAccess';
 import { CALENDAR_PRO_PLACEMENT_VERSION, validateCalendarProEvents, type CalendarProEvent } from '@/lib/calendarPro';
 import { rejectContactEmail } from '@/lib/contactEmail';
@@ -675,7 +675,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       }
     }
 
-    const boardAccess = await readPhotoBoardAccess(sessionUid);
+    const boardAccess = await readPhotoBoardAccessForSave(userDoc);
     const calendarAccess = calendarProAccess(existingProfile, uid, sessionUid, existing);
     const existingPlacement = calendarProPlacementSettings(existingProfile.settings);
     const mergedSettings = settingsForPhotoBoardSave(existingPlacement, profile.settings, boardAccess.edit);
@@ -854,10 +854,17 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       return NextResponse.json({ error: missingPhoto }, { status: 400 });
     }
 
-    const result = await updateActiveUser(uid, (tx, current) => {
+    const result = await updateActiveUser(uid, async (tx, current) => {
       // 外部確認・画像処理をやり直さず、古いプロフィールを基にした結果は保存しない。
       if (!isDeepStrictEqual(current.get('profile'), userDoc.get('profile'))) {
         return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてお試しください。' }, { status: 409 });
+      }
+      // 権限により復元された配置も含め、保存と同じトランザクションで解約・同時更新を検出する。
+      if (placementRequiresPro(placedBlocks(existingPlacement), placedBlocks(mergedSettings)) &&
+          !(await hasUnlimitedBlockPlacement(current, boardAccess, tx))) {
+        return NextResponse.json({
+          error: `無料会員は最大${FREE_BLOCK_LIMIT}個まで配置できます。ブロックを減らすか、PROにご加入ください。`,
+        }, { status: 403 });
       }
       if (hasOwn(incomingProfile, 'calendarEvents')) {
         const error = calendarStorageError(current, existingProfile, { ...existingProfile, ...cleanedProfile });

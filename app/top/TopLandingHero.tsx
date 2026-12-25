@@ -2,38 +2,16 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import useHeaderSession from '@/components/useHeaderSession';
 
 import pageStyles from './top.module.css';
 import styles from './TopLandingHero.module.css';
 
-type SessionData = {
-  loggedIn: boolean;
-  uid?: string;
-  username?: string;
-  name?: string;
-  isAdmin?: boolean;
-};
-
 export default function TopLandingHero({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<SessionData>({ loggedIn: false });
+  const session = useHeaderSession();
   const [showMenu, setShowMenu] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountWrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    async function fetchSession() {
-      try {
-        const res = await fetch('/api/session', { credentials: 'include' });
-        if (res.status === 503) return;
-        const data = await res.json();
-        if (!res.ok) return;
-        setSession(data);
-      } catch {
-        setSession({ loggedIn: false });
-      }
-    }
-    fetchSession();
-  }, []);
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -62,7 +40,17 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
                 <div className={styles.logo}>Procom</div>
               </Link>
               <div className={styles.topNavSpacer} aria-hidden />
-              {!session.loggedIn ? (
+              {session.loggedIn === null ? (
+                <button
+                  type="button"
+                  className={styles.topNavAccountBtn}
+                  disabled
+                  aria-busy={session.pending}
+                  style={{ visibility: session.showButton ? 'visible' : 'hidden' }}
+                >
+                  {session.pending ? 'メニュー' : '確認失敗'}
+                </button>
+              ) : !session.loggedIn ? (
                 <Link href="/login" className={styles.topNavQuietLink}>
                   ログイン
                 </Link>
@@ -139,6 +127,7 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
                   onClick={() => setShowMenu((v) => !v)}
                   className={styles.icon}
                   aria-label="メニュー"
+                  aria-expanded={showMenu}
                 >
                   ☰
                 </button>
@@ -147,7 +136,11 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
           </div>
           {showMenu && (
             <nav className={styles.menuBox}>
-              {session.loggedIn ? (
+              {session.loggedIn === null ? (
+                <span className={styles.menuLink} role="status">
+                  {session.pending ? '確認中…' : '確認失敗'}
+                </span>
+              ) : session.loggedIn ? (
                 <>
                   <p className={styles.greeting}>ようこそ、{session.name ?? session.username}さん！</p>
                   <Link href="/mypage" className={styles.menuLink}>

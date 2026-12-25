@@ -9,6 +9,12 @@
 
 .navMobile {
   display: none;
+  /* バーと展開メニューを同じ固定枠に置く。 */
+  position: fixed;
+  inset: 0 0 auto;
+}
+
+.navMobile .headerBar {
   position: relative;
 }
 
@@ -481,7 +487,7 @@
 
 .menuBox {
   position: absolute;
-  top: 60px;
+  top: 100%;
   right: 0;
   background: #fff;
   width: 200px;

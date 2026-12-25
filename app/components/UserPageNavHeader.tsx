@@ -3,38 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import PublicProfilePreviewLink from './PublicProfilePreviewLink';
+import useHeaderSession from './useHeaderSession';
 import { FAN_ACCOUNT_KIND, readAccountKind } from '@/lib/accountKind';
 import styles from './UserPageNavHeader.module.css';
 
-type SessionData = {
-  loggedIn?: boolean;
-  uid?: string;
-  username?: string;
-  name?: string;
-  accountKind?: unknown;
-};
-
 export default function UserPageNavHeader() {
-  const [session, setSession] = useState<SessionData>({});
+  const session = useHeaderSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const userAreaRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/session', { credentials: 'include' });
-        if (res.status === 503 || !res.ok) return;
-        const data = (await res.json()) as SessionData;
-        if (!cancelled) setSession(data);
-      } catch {
-        if (!cancelled) setSession({});
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (!dropdownOpen) return;
@@ -55,9 +31,7 @@ export default function UserPageNavHeader() {
     };
   }, [dropdownOpen]);
 
-  const uid = typeof session.uid === 'string' ? session.uid : '';
-  const loggedIn = Boolean(session.loggedIn && uid);
-  const isFan = readAccountKind(session.accountKind) === FAN_ACCOUNT_KIND;
+  const isFan = session.loggedIn && readAccountKind(session.accountKind) === FAN_ACCOUNT_KIND;
 
   return (
     <header className={styles.bar} aria-label="ユーザーページナビゲーション">
@@ -80,7 +54,17 @@ export default function UserPageNavHeader() {
         </div>
 
         <div className={styles.userArea} ref={userAreaRef}>
-          {loggedIn ? (
+          {session.loggedIn === null ? (
+            <button
+              type="button"
+              className={styles.mypageBtn}
+              disabled
+              aria-busy={session.pending}
+              style={{ visibility: session.showButton ? 'visible' : 'hidden' }}
+            >
+              {session.pending ? 'マイページ' : '確認失敗'}
+            </button>
+          ) : session.loggedIn ? (
             <>
               <button
                 type="button"
@@ -113,7 +97,7 @@ export default function UserPageNavHeader() {
                   ) : (
                     <>
                       <Link
-                        href={`/user/${uid}`}
+                        href={`/user/${session.uid}`}
                         className={styles.dropdownItem}
                         role="menuitem"
                         onClick={() => setDropdownOpen(false)}
@@ -121,7 +105,7 @@ export default function UserPageNavHeader() {
                         公開プロフィールを編集
                       </Link>
                       <PublicProfilePreviewLink
-                        uid={uid}
+                        uid={session.uid}
                         className={styles.dropdownItem}
                         onMenuClose={() => setDropdownOpen(false)}
                       />

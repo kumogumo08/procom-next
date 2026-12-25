@@ -9,16 +9,26 @@ const RECENT_AUTH_SECONDS = 5 * 60;
 class AppleRevocationError extends Error {}
 
 async function revokeApple(req: NextRequest, idToken: string) {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  // 本番のブラウザー用キーは HTTP リファラー制限があり、サーバーからは使えない。
+  const apiKey = process.env.NODE_ENV === 'production'
+    ? process.env.FIREBASE_AUTH_SERVER_API_KEY?.trim()
+    : process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  if (!apiKey) {
+    console.error('Apple token revocation: missing server API key');
+    throw new AppleRevocationError();
+  }
   const token = (await req.json().catch(() => null))?.appleAccessToken;
-  if (!apiKey || typeof token !== 'string' || !token || token.length > 8192) throw new AppleRevocationError();
+  if (typeof token !== 'string' || !token || token.length > 8192) throw new AppleRevocationError();
   // Firebase の revokeAccessToken と同じ API。成功をサーバーで確認してから退会記録を作る。
   const result = await fetch('https://identitytoolkit.googleapis.com/v2/accounts:revokeToken', {
     method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': apiKey },
     body: JSON.stringify({ providerId: 'apple.com', tokenType: 'ACCESS_TOKEN', token, idToken }),
   }).catch(() => null);
-  if (!result?.ok) throw new AppleRevocationError();
+  if (!result?.ok) {
+    console.error('Apple token revocation failed:', result?.status ?? 'network');
+    throw new AppleRevocationError();
+  }
 }
 
 async function verifyRecentAuth(req: NextRequest, uid: string, appleUid?: string): Promise<boolean> {
@@ -61,7 +71,10 @@ export async function DELETE(req: NextRequest) {
     }
   } catch (err: unknown) {
     if (err instanceof AppleRevocationError) {
-      return NextResponse.json({ message: 'Appleの認証を失効できませんでした。時間をおいて再度お試しください。' }, { status: 503 });
+      return NextResponse.json({
+        code: 'apple_revocation_failed',
+        message: 'Appleの認証を失効できなかったため、退会処理を開始していません。時間をおいてAppleで再度本人確認してください。',
+      }, { status: 503 });
     }
     const code = (err as { code?: string }).code;
     console.error('退会処理エラー:', code ?? (err instanceof Error ? err.name : 'error'));

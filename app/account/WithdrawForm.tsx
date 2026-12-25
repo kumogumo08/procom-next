@@ -30,6 +30,7 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
   const busy = phase !== 'idle' || navigating;
   const showProgress = phase === 'deleting' || navigating;
   const [message, setMessage] = useState('');
+  const [appleError, setAppleError] = useState('');
 
   // 別ウィンドウから戻る直後の window.confirm は、表示されず false になることがある。
   async function confirmAppleWithdrawal() {
@@ -49,6 +50,7 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
     // 再認証済みの退会を再試行すると、最初のリクエストで削除が再開する場合がある。
     setPhase(!reauthUser && retryAfterAuth.current ? 'deleting' : 'checking');
     setMessage('');
+    setAppleError('');
     try {
       const headers = new Headers();
       let body: string | undefined;
@@ -103,6 +105,12 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
         return;
       }
       const result = await response.json().catch(() => null);
+      if (hasApple && response.status === 503 && result?.code === 'apple_revocation_failed') {
+        // 退会記録の作成前に止まった場合だけ、新しいApple再認証からやり直す。
+        retryAfterAuth.current = false;
+        setAppleError(result.message);
+        return;
+      }
       if (response.status === 403 && result?.code === 'reauth_required') {
         retryAfterAuth.current = false;
         const auth = getAuth(firebaseApp);
@@ -139,6 +147,9 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
       {message && <p role="status">{message}</p>}
       {hasApple && (
         <div className="w-full">
+          {appleError && (
+            <p role="alert" className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900">{appleError}</p>
+          )}
           <p className="mb-3">Appleで本人確認後、退会の最終確認を行い、Appleの認証を失効します。</p>
           <AppleButton mode="withdraw" disabled={busy} onClick={() => submit()} />
           <dialog ref={appleDialog} aria-labelledby={`${passwordId}-confirm`}
@@ -187,6 +198,7 @@ export default function WithdrawForm({ buttonClassName, buttonLabel, confirmatio
         <button type="button" disabled={busy} className="underline" onClick={() => {
           setPassword('');
           setMessage('');
+          setAppleError('');
           setReauthUser(null);
         }}>
           キャンセル

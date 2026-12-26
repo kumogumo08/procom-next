@@ -3,6 +3,8 @@
 import type { JSX } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import type { Photo } from './PhotoSliderBlock';
+import { photosChanged, prepareProfilePhotos } from '@/lib/profilePhotoDraft';
 import CalendarProBlock from '@/components/CalendarProBlock';
 import {
   DndContext,
@@ -126,7 +128,7 @@ const GalleryProBlock = dynamic(() => import('@/components/GalleryProBlock'));
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
 
-type Photo = { url: string; position?: number };
+const PhotoSliderBlock = dynamic(() => import('@/components/PhotoSliderBlock'));
 
 type BannerLink = { imageUrl: string; linkUrl: string; visible?: boolean };
 type CustomLink = { label: string; url: string; color?: string; icon?: string };
@@ -706,6 +708,10 @@ export default function UserPageSectionsClient({
     resolveSectionOrder(initialSectionOrder, initialProfile?.settings?.blockLayoutVersion)
   );
   const [apps, setApps] = useState<AppProject[]>(initialApps);
+  const [savedPhotos, setSavedPhotos] = useState<Photo[]>(() => draftPreview?.photos ?? []);
+  const [photos, setPhotos] = useState(savedPhotos);
+  const [addingPhotos, setAddingPhotos] = useState(false);
+  const photosDirty = photosChanged(savedPhotos, photos);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -821,12 +827,13 @@ export default function UserPageSectionsClient({
 
   const discardDraft = useCallback(() => {
     setDraftProfile(profile);
+    setPhotos(savedPhotos);
     setApps(Array.isArray(profile.apps) ? profile.apps : initialApps);
     setSectionOrder(
       resolveSectionOrder(profile.settings?.sectionOrder, profile.settings?.blockLayoutVersion)
     );
     setFormEpoch((current) => current + 1);
-  }, [initialApps, profile]);
+  }, [initialApps, profile, savedPhotos]);
 
   const onSectionOrderDraftChange = useCallback(
     (nextOrder: string[]) => {
@@ -1038,8 +1045,24 @@ export default function UserPageSectionsClient({
     [updateDraftProfile]
   );
 
-  const saveDraftProfile = useCallback(async (onError?: (error: DraftSaveError) => void): Promise<boolean> => {
-    if (savingLockRef.current || galleryUploading) {
+  const payloadFallbacks = useMemo(
+    () => ({ apps, sectionOrder }),
+    [apps, sectionOrder]
+  );
+
+  const profileDirty = useMemo(
+    () => (isEditable ? isDraftDirty(profile, draftProfile, payloadFallbacks, photoBoardEnabled, calendarProEnabled) : false),
+    [calendarProEnabled, draftProfile, isEditable, payloadFallbacks, photoBoardEnabled, profile]
+  );
+
+  const isDirty = profileDirty || photosDirty || addingPhotos;
+  const uploading = galleryUploading || addingPhotos;
+
+  const saveDraftProfile = useCallback(async (
+    onError?: (error: DraftSaveError) => void,
+    photosOnly = photosDirty && !profileDirty
+  ): Promise<boolean> => {
+    if (savingLockRef.current || uploading) {
       onError?.({ kind: 'save', message: '処理が完了してから、もう一度保存してください。' });
       return false;
     }
@@ -1059,30 +1082,37 @@ export default function UserPageSectionsClient({
     setSaveMessage(null);
     try {
       const draft = draftProfileRef.current;
-      const profilePayload = buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
-      const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
-      if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
-      const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
-      if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
-      const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
-      if (countdownError) return fail({ kind: 'validation', message: countdownError, blockName: BLOCK_LABELS.Countdown });
-      const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
-      const normalizedEmail = normalizeContactEmail(rawEmail);
-      if (normalizedEmail == null) {
-        const savedEmail = typeof profile.emailForContact === 'string' ? profile.emailForContact : '';
-        if (rawEmail.trim() === savedEmail.trim()) {
-          delete profilePayload.emailForContact;
+      const profilePayload: Record<string, unknown> = photosOnly
+        ? {}
+        : buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
+      if (!photosOnly) {
+        const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
+        if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
+        const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
+        if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
+        const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
+        if (countdownError) return fail({ kind: 'validation', message: countdownError, blockName: BLOCK_LABELS.Countdown });
+        const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
+        const normalizedEmail = normalizeContactEmail(rawEmail);
+        if (normalizedEmail == null) {
+          const savedEmail = typeof profile.emailForContact === 'string' ? profile.emailForContact : '';
+          if (rawEmail.trim() === savedEmail.trim()) {
+            delete profilePayload.emailForContact;
+          } else {
+            return fail({ kind: 'validation', message: CONTACT_EMAIL_ERROR });
+          }
         } else {
-          return fail({ kind: 'validation', message: CONTACT_EMAIL_ERROR });
+          profilePayload.emailForContact = normalizedEmail;
         }
-      } else {
-        profilePayload.emailForContact = normalizedEmail;
       }
+      // 未変更の写真は送らず、本文と同時に編集した場合も保存は1回にまとめる。
+      const nextPhotos = photosDirty ? await prepareProfilePhotos(photos) : undefined;
+      if (nextPhotos) profilePayload.photos = nextPhotos;
       const res = await fetch(`/api/user/${uid}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ profile: profilePayload }),
+        body: JSON.stringify({ profile: profilePayload, clearPhotos: nextPhotos?.length === 0 || undefined }),
       });
       const data = (await res.json()) as {
         error?: string;
@@ -1102,6 +1132,16 @@ export default function UserPageSectionsClient({
           kind: res.status === 400 || res.status === 422 ? 'validation' : 'save',
           message: typeof data.error === 'string' ? data.error : '保存に失敗しました',
         });
+      }
+
+      if (nextPhotos) {
+        setSavedPhotos(nextPhotos);
+        setPhotos(nextPhotos);
+      }
+      if (photosOnly) {
+        setSaveMessageTone('ok');
+        setSaveMessage('写真を保存しました');
+        return true;
       }
 
       const savedApps = Array.isArray(data.apps) ? data.apps : (profilePayload.apps as AppProject[]);
@@ -1195,17 +1235,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [apps, calendarProEnabled, galleryUploading, photoBoardEnabled, profile, sectionOrder, uid]);
-
-  const payloadFallbacks = useMemo(
-    () => ({ apps, sectionOrder }),
-    [apps, sectionOrder]
-  );
-
-  const isDirty = useMemo(
-    () => (isEditable ? isDraftDirty(profile, draftProfile, payloadFallbacks, photoBoardEnabled, calendarProEnabled) : false),
-    [calendarProEnabled, draftProfile, isEditable, payloadFallbacks, photoBoardEnabled, profile]
-  );
+  }, [apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, sectionOrder, uid]);
 
   useEffect(() => {
     if (isDirty && saveMessageTone === 'ok') {
@@ -1705,13 +1735,30 @@ export default function UserPageSectionsClient({
           : undefined
       }
     >
+      {isEditable && (
+        <div inert={isSaving}>
+          <PhotoSliderBlock
+            key={formEpoch}
+            uid={uid}
+            photos={photos}
+            setPhotos={setPhotos}
+            isDirty={photosDirty}
+            isSaving={isSaving}
+            isAdding={addingPhotos}
+            setIsAdding={setAddingPhotos}
+            onSave={() => void saveDraftProfile(undefined, true)}
+            showPhotoCarousel={false}
+            showProfileActivityTabs
+          />
+        </div>
+      )}
       {/* 入力途中のフォームを保持し、プレビューでは同じ描画処理に下書きを渡す。 */}
       {renderProfile()}
 
       {previewOpen && draftPreview && (
         <DraftProfilePreview
           uid={uid}
-          options={draftPreview}
+          options={{ ...draftPreview, photos }}
           saving={isSaving}
           error={saveMessageTone === 'error' ? saveMessage : null}
           onReturn={() => setPreviewOpen(false)}
@@ -1726,7 +1773,7 @@ export default function UserPageSectionsClient({
       {isEditable ? (
         <UnsavedChangesLeaveGuard
           isDirty={isDirty}
-          isSaving={isSaving}
+          isSaving={isSaving || addingPhotos}
           saveDraftProfile={saveDraftProfile}
         />
       ) : null}
@@ -1741,18 +1788,18 @@ export default function UserPageSectionsClient({
               <button
                 type="button"
                 onClick={() => void saveDraftProfile()}
-                disabled={isSaving || galleryUploading}
+                disabled={isSaving || uploading}
                 style={{
                   ...buttonPrimary,
                   ...(isSaving ? { opacity: 0.65, cursor: 'wait' } : {}),
                 }}
               >
-                {galleryUploading ? '画像を追加中...' : isSaving ? '保存中...' : '変更を保存'}
+                {uploading ? '画像を追加中...' : isSaving ? '保存中...' : '変更を保存'}
               </button>
               <button
                 type="button"
                 className="profile-save-bar__preview"
-                disabled={isSaving || galleryUploading}
+                disabled={isSaving || uploading}
                 onClick={() => setPreviewOpen(true)}
               >
                 <PreviewIcon />
@@ -1762,7 +1809,7 @@ export default function UserPageSectionsClient({
                 type="button"
                 className="block-placement-btn"
                 onClick={discardDraft}
-                disabled={isSaving || galleryUploading}
+                disabled={isSaving || uploading}
               >
                 変更を破棄
               </button>

@@ -396,18 +396,18 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
     }
 
     // 🖼️ 写真処理
-    if (!Array.isArray(profile.photos) || profile.photos.length === 0) {
+    if (!Array.isArray(profile.photos) || (profile.photos.length === 0 && incoming.clearPhotos !== true)) {
       profile.photos = existingProfile.photos ?? [];
     } else {
+      if (profile.photos.length > PROFILE_IMAGE_MAX_COUNT) {
+        throw new ImageUploadError(413, IMAGE_COUNT_ERROR);
+      }
       const base64Photos = profile.photos.filter(
         (p: any) => typeof p === 'string' && p.startsWith('data:image/')
       );
       const nonBase64Photos = profile.photos.filter((p: any) => typeof p === 'object' && p.url);
 
       if (base64Photos.length > 0) {
-        if (profile.photos.length > PROFILE_IMAGE_MAX_COUNT) {
-          throw new ImageUploadError(413, IMAGE_COUNT_ERROR);
-        }
         await reserveImageUploads(uid, base64Photos.length);
         const uploadedPhotoUrls: string[] = [];
 
@@ -798,7 +798,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
 
     // 🔄 プロフィール保存
     // undefined = 未更新（既存維持）。"" / [] / null = 明示的な空。false は settings に残す。
-    // photos は上の既存処理どおり（空配列は既存維持）。apps は sanitize 済みを後付け。
+    // photos は clearPhotos を明示した空配列のみ全削除。apps は sanitize 済みを後付け。
     const incomingProfile = profile as Record<string, unknown>;
     const cleanedProfile = omitUndefined({
       name: pickString(incomingProfile, 'name', existingProfile.name),

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MAX_PROFILE_PHOTOS } from '@/lib/profilePhotoDraft';
 import PhotoSlider from '@/components/PhotoSlider';
 import ProfileActivityTabs from '@/components/ProfileActivityTabs';
 import UserPageTopGallery from '@/components/UserPageTopGallery';
@@ -16,70 +17,48 @@ import styles from './PhotoEditCard.module.css';
 
 export type Photo = {
   url: string;
+  /** 追加したローカル画像だけ。保存データには含めない。 */
+  pending?: boolean;
   /** 縦方向のトリミング位置 0=上 100=下（object-position: center Y%） */
   position?: number;
   /** 未設定のときは従来の cover。zoom=1 は全体表示、最大 3 */
   view?: PhotoView;
 };
 
-function photoForSave(photo: Photo): Photo {
-  const next: Photo = { url: photo.url, position: clampPhotoPositionY(photo.position) };
-  if (photo.view) next.view = clampPhotoView(photo.view);
-  return next;
-}
+const icons = {
+  photos: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 5M16 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
+  adjust: 'M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  left: 'M20 12H4m7-7-7 7 7 7',
+  right: 'M4 12h16m-7-7 7 7-7 7',
+  star: 'm12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z',
+  trash: 'M3 6h18M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
+  plus: 'M12 4v16M4 12h16',
+  check: 'm4 12 5 5L20 6',
+};
 
-function ViewAdjustControls({
-  idPrefix,
-  view,
-  onChange,
-  onReset,
-}: {
-  idPrefix: string;
-  view?: PhotoView;
-  onChange: (view: PhotoView) => void;
-  onReset: () => void;
-}) {
-  const zoom = view?.zoom ?? 1;
+function Icon({ name }: { name: keyof typeof icons }) {
   return (
-    <>
-      <div className={styles.positionRow}>
-        <label className={styles.positionLabel} htmlFor={`${idPrefix}-zoom`}>
-          {view ? `拡大 ${zoom.toFixed(2)}倍` : '拡大（未調整）'}
-        </label>
-        <input
-          id={`${idPrefix}-zoom`}
-          className={styles.positionRange}
-          type="range"
-          min={1}
-          max={3}
-          step={0.01}
-          value={zoom}
-          onChange={(e) =>
-            onChange(zoomPhotoView(view ?? { zoom: 1, x: 0.5, y: 0.5 }, Number(e.target.value)))
-          }
-        />
-      </div>
-      <div className={styles.positionPresets}>
-        <button
-          type="button"
-          className={styles.presetBtn}
-          onClick={() => onChange({ zoom: 1, x: 0.5, y: 0.5 })}
-        >
-          全体表示
-        </button>
-        <button type="button" className={styles.presetBtn} onClick={onReset} disabled={!view}>
-          リセット
-        </button>
-      </div>
-    </>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={icons[name]} />
+    </svg>
   );
 }
+
+const tabs = [
+  { id: 'photos', label: '写真管理' },
+  { id: 'adjust', label: '表示調整' },
+] as const;
 
 type Props = {
   uid: string;
   photos: Photo[];
   setPhotos?: React.Dispatch<React.SetStateAction<Photo[]>>; // optional に変更
-  onSavedPhotos?: (photos: Photo[]) => void;
+  onSave: () => void;
+  isSaving: boolean;
+  isDirty: boolean;
+  isAdding: boolean;
+  setIsAdding: (adding: boolean) => void;
   /** false のとき下部カルーセル非表示（上部ギャラリーと併用時） */
   showPhotoCarousel?: boolean;
   /** 本人の公開プロフィールだけ。カルーセル直下の切り替え */
@@ -87,10 +66,11 @@ type Props = {
 };
 
 function resizeImage(file: File, maxWidth = 800): Promise<Blob> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const img = new Image();
     const reader = new FileReader();
 
+    reader.onerror = img.onerror = () => reject(new Error('画像を読み込めませんでした。'));
     reader.onload = (e) => {
       img.src = e.target?.result as string;
     };
@@ -102,9 +82,11 @@ function resizeImage(file: File, maxWidth = 800): Promise<Blob> {
       canvas.height = img.height * scale;
 
       const ctx = canvas.getContext('2d');
-      ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      if (!ctx) return reject(new Error('画像を変換できませんでした。'));
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
+        else reject(new Error('画像を変換できませんでした。'));
       }, 'image/jpeg', 0.8);
     };
 
@@ -116,19 +98,33 @@ export default function PhotoSliderBlock({
   uid,
   photos,
   setPhotos,
-  onSavedPhotos,
+  onSave,
+  isSaving: isSavingPhotos,
+  isDirty,
+  isAdding,
+  setIsAdding,
   showPhotoCarousel = true,
   showProfileActivityTabs = false,
 }: Props) {
+  const [tab, setTab] = useState<typeof tabs[number]['id']>('photos');
   const [current, setCurrent] = useState(0);
   const [dragOver, setDragOver] = useState(false);
-  const [pickedNames, setPickedNames] = useState<string[]>([]);
-  const [isSavingPhotos, setIsSavingPhotos] = useState(false);
-  const saveInFlightRef = useRef(false);
+  const editorRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const remaining = Math.max(0, MAX_PROFILE_PHOTOS - photos.length);
+  const addDisabled = !remaining || isAdding || isSavingPhotos;
 
   useEffect(() => {
     setCurrent((c) => (photos.length === 0 ? 0 : Math.min(c, photos.length - 1)));
   }, [photos.length]);
+
+  // 未保存バーや固定の追加ボタンで、表示中の編集操作が隠れる分だけスクロールする。
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!isDirty || !editor || !window.matchMedia('(max-width: 800px)').matches) return;
+    const { top } = editor.getBoundingClientRect();
+    if (top >= 0 && top < window.innerHeight) editor.scrollIntoView({ block: 'nearest' });
+  }, [isDirty, tab]);
 
   const setPositionY = useCallback(
     (y: number) => {
@@ -193,135 +189,47 @@ export default function PhotoSliderBlock({
     [setPhotos]
   );
 
+  const view = photos[current]?.view;
   const currentY = clampPhotoPositionY(photos[current]?.position);
 
-  const processFileList = useCallback(
-    async (files: FileList | null) => {
-      if (!files || !setPhotos) return;
-      const fileArr = Array.from(files).slice(0, 5);
-      if (fileArr.length === 0) return;
+  const removePhoto = (index: number) => {
+    if (!setPhotos) return;
+    setPhotos(prev => prev.filter((_, i) => i !== index));
+    if (index < current || current === photos.length - 1) {
+      setCurrent(Math.max(0, current - 1));
+    }
+  };
 
-      setPickedNames(fileArr.map((f) => f.name));
+  const processFileList = async (files: FileList | null) => {
+    if (!files?.length || !setPhotos || addDisabled) return;
+    const selected = Array.from(files).slice(0, remaining);
+    if (files.length > remaining) alert(`先頭の${remaining}枚だけ追加します。`);
 
-      const arr: Photo[] = [];
-      for (const file of fileArr) {
+    setIsAdding(true);
+    try {
+      const added: Photo[] = [];
+      for (const file of selected) {
         const resizedBlob = await resizeImage(file);
-        const dataUrl = await new Promise<string>((resolve, reject) => {
+        const url = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
-          reader.onload = (ev) => resolve(ev.target?.result as string);
-          reader.onerror = () => reject(new Error('read failed'));
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(new Error('画像を読み込めませんでした。'));
           reader.readAsDataURL(resizedBlob);
         });
-        arr.push({ url: dataUrl, position: 50 });
+        added.push({ url, position: 50, pending: true });
       }
-      setPhotos([...arr]);
-      setCurrent(0);
-    },
-    [setPhotos]
-  );
+      setPhotos(prev => [...prev, ...added].slice(0, MAX_PROFILE_PHOTOS));
+    } catch {
+      alert('写真を追加できませんでした。画像ファイルを確認してください。');
+    } finally {
+      setIsAdding(false);
+    }
+  };
 
   const handlePhotoInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     void processFileList(e.target.files);
     e.target.value = '';
   };
-
-  const savePhotos = async () => {
-    if (!setPhotos) return;
-    if (photos.length === 0) {
-      alert('❌ 写真がありません');
-      return;
-    }
-    if (saveInFlightRef.current) return;
-    saveInFlightRef.current = true;
-    setIsSavingPhotos(true);
-    try {
-      const base64Images = photos
-        .filter((p) => p.url.startsWith('data:image/')) // base64だけ抽出
-        .map((p) => p.url);
-
-      let uploaded: Photo[] = [];
-
-      if (base64Images.length > 0) {
-        // base64画像があればアップロード処理を行う
-        const uploadRes = await fetch('/api/uploadPhotos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ base64Images }),
-        });
-
-        if (!uploadRes.ok) {
-          const errorText = await uploadRes.text();
-          console.error('❌ uploadPhotos API error:', errorText);
-          alert('❌ 写真の保存に失敗しました\n' + errorText);
-          throw new Error('アップロード失敗');
-        }
-
-        const data = await uploadRes.json();
-        if (!Array.isArray(data.urls) || data.urls.length === 0) {
-          throw new Error('画像アップロード結果が不正です');
-        }
-
-        uploaded = data.urls.map((url: string, i: number) =>
-          photoForSave({
-            url,
-            position: photos[i]?.position,
-            view: photos[i]?.view,
-          })
-        );
-      } else {
-        // アップロードなし。既存URLのまま保存
-        uploaded = photos.map((p) => photoForSave(p));
-      }
-
-      // Firestoreに保存（共通処理）
-      const res = await fetch(`/api/user/${uid}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profile: { photos: uploaded } }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        console.error('❌ Firestore保存失敗:', errText);
-        throw new Error('Firestore保存失敗');
-      }
-
-      setPickedNames([]);
-      alert('✅ 写真が保存されました');
-      onSavedPhotos?.(uploaded);
-    } catch (e) {
-      console.error('❌ 保存エラー:', e);
-      alert('❌ 写真の保存に失敗しました\n' + (e as Error).message);
-    } finally {
-      saveInFlightRef.current = false;
-      setIsSavingPhotos(false);
-    }
-  };
-
-  const hasPendingPreview = photos.some((p) => p.url.startsWith('data:image/'));
-
-  const statusLine = (() => {
-    if (pickedNames.length > 0) {
-      return (
-        <>
-          <span className={styles.statusStrong}>選択済み</span>
-          ：{pickedNames.join('、')}
-        </>
-      );
-    }
-    if (hasPendingPreview) {
-      return (
-        <span className={styles.statusOk}>
-          新しい画像をプレビュー中です。「写真を保存」でアップロード・反映されます。
-        </span>
-      );
-    }
-    if (photos.length > 0) {
-      return <>登録中の写真 {photos.length} 枚。変更した場合は「写真を保存」で確定してください。</>;
-    }
-    return <>まだ写真がありません。下のエリアから画像を追加してください。</>;
-  })();
 
   return (
     <>
@@ -334,261 +242,206 @@ export default function PhotoSliderBlock({
         />
       ) : null}
 
-      {!showPhotoCarousel && setPhotos && photos.length > 0 ? (
-        <>
-          <UserPageTopGallery
-            photos={photos}
-            activeIndex={current}
-            onActiveIndexChange={setCurrent}
-            enableDragPosition
-            onDragPositionY={setPositionY}
-            onEditView={setCurrentView}
-          />
-          {showProfileActivityTabs ? (
-            <ProfileActivityTabs current="profile" profileUid={uid} />
-          ) : null}
-          <div className={styles.positionStrip}>
-            <p className={styles.positionTitle}>
-              表示の調整
-              {photos.length > 1 ? (
-                <span className={styles.positionEditingBadge}>（写真 {current + 1} を編集中）</span>
-              ) : null}
-            </p>
-            {photos.length > 1 ? (
-              <div className={styles.photoIndexRow} role="group" aria-label="調整する写真">
-                {photos.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={i === current ? styles.idxActive : styles.idxBtn}
-                    onClick={() => setCurrent(i)}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <p className={styles.dragHint}>
-              {photos[current]?.view
-                ? 'ドラッグで位置、ピンチまたはホイールで拡大できます。写真の切り替えは矢印と左右の写真です。'
-                : '未調整です。スワイプで写真を切り替え、縦スクロールはページが動きます。縦位置はスライダーです。'}
-            </p>
-            <div className={styles.positionRow}>
-              <label className={styles.positionLabel} htmlFor="photoPositionY">
-                縦の位置 {currentY}%
-              </label>
-              <input
-                id="photoPositionY"
-                className={styles.positionRange}
-                type="range"
-                min={0}
-                max={100}
-                value={currentY}
-                disabled={Boolean(photos[current]?.view)}
-                onChange={(e) => setPositionY(Number(e.target.value))}
-              />
-            </div>
-            <div className={styles.positionPresets}>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(0)} disabled={Boolean(photos[current]?.view)}>
-                上
-              </button>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(50)} disabled={Boolean(photos[current]?.view)}>
-                中央
-              </button>
-              <button type="button" className={styles.presetBtn} onClick={() => setPositionY(100)} disabled={Boolean(photos[current]?.view)}>
-                下
-              </button>
-            </div>
-            <ViewAdjustControls
-              idPrefix="photoZoom"
-              view={photos[current]?.view}
-              onChange={setCurrentView}
-              onReset={clearCurrentView}
-            />
-            <p className={styles.positionHint}>上のプレビューにすぐ反映されます。「写真を保存」で確定してください。</p>
-          </div>
-        </>
-      ) : null}
-
-      {showProfileActivityTabs && !showPhotoCarousel && setPhotos && photos.length === 0 ? (
+      {!showPhotoCarousel && setPhotos && photos.length > 0 && (
+        <UserPageTopGallery
+          photos={photos}
+          activeIndex={current}
+          onActiveIndexChange={setCurrent}
+          enableDragPosition={!isSavingPhotos}
+          onDragPositionY={setPositionY}
+          onEditView={setCurrentView}
+        />
+      )}
+      {showProfileActivityTabs && !showPhotoCarousel && setPhotos && (
         <ProfileActivityTabs current="profile" profileUid={uid} />
-      ) : null}
+      )}
 
       {setPhotos && (
-        <div
-          className={`${styles.wrapper} ${showPhotoCarousel ? styles.wrapperLegacy : ''} photo-upload auth-only`}
-        >
-          <div className={styles.card}>
-            <h2 className={styles.title}>プロフィール写真の管理</h2>
-            <p className={styles.desc}>
-              最大5枚まで登録できます。上部ギャラリーの写真をここで追加・差し替えできます。
-              並び順の先頭がメイン写真で、ユーザーページを開いたときの中央表示になります。
-            </p>
+        <section ref={editorRef} className={`${styles.editor} photo-upload auth-only`} aria-label="プロフィール写真の編集">
+          <div className={styles.header}>
+            <div className={styles.tabs} role="tablist" aria-label="写真の編集方法">
+              {tabs.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`photo-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls="photo-panel"
+                  tabIndex={tab === id ? 0 : -1}
+                  onClick={() => setTab(id)}
+                  onKeyDown={e => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+                    e.preventDefault();
+                    const next = e.key === 'Home' ? 'photos' : e.key === 'End' ? 'adjust'
+                      : id === 'photos' ? 'adjust' : 'photos';
+                    setTab(next);
+                    document.getElementById(`photo-tab-${next}`)?.focus();
+                  }}
+                >
+                  <Icon name={id} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span id="photoStatus" className={styles.status} role="status">
+              {isAdding ? '追加中…' : (
+                <>
+                  <span>{photos.length} / {MAX_PROFILE_PHOTOS}枚</span>
+                  残り{remaining}枚
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              id="savePhotosBtn"
+              className={styles.save}
+              onClick={onSave}
+              disabled={!isDirty || isAdding || isSavingPhotos}
+              aria-busy={isSavingPhotos}
+              aria-label={isSavingPhotos ? '写真を保存中' : '写真を保存'}
+            >
+              <Icon name="check" />
+              {isSavingPhotos ? '保存中' : '保存'}
+            </button>
+          </div>
 
-            {photos.length > 0 ? (
-              <div className={styles.reorderSection}>
-                <p className={styles.reorderTitle}>写真の並び順</p>
-                <p className={styles.reorderHint}>
-                  「メインにする」で先頭へ。「左へ」「右へ」で隣と入れ替えます。保存までは未反映の画面だけ変わります。
-                </p>
-                <ul className={styles.reorderList}>
-                  {photos.map((p, i) => (
-                    <li key={`${p.url}-${i}`} className={styles.reorderRow}>
-                      <span className={styles.reorderIndex}>{i + 1}</span>
-                      <div className={styles.reorderThumbWrap}>
-                        <img
-                          src={p.url}
-                          alt=""
-                          className={styles.reorderThumb}
-                          style={{ objectPosition: `center ${clampPhotoPositionY(p.position)}%` }}
-                          draggable={false}
-                        />
-                      </div>
-                      <div className={styles.reorderMeta}>
-                        {i === 0 ? (
-                          <span className={styles.mainBadge}>メイン</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.mainBtn}
-                            onClick={() => setMainPhoto(i)}
-                          >
-                            メインにする
-                          </button>
-                        )}
-                      </div>
-                      <div className={styles.reorderMove}>
-                        <button
-                          type="button"
-                          className={styles.moveBtn}
-                          disabled={i === 0}
-                          onClick={() => movePhotoLeft(i)}
-                          aria-label={`写真 ${i + 1} を左へ`}
-                        >
-                          左へ
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.moveBtn}
-                          disabled={i >= photos.length - 1}
-                          onClick={() => movePhotoRight(i)}
-                          aria-label={`写真 ${i + 1} を右へ`}
-                        >
-                          右へ
-                        </button>
-                      </div>
-                    </li>
+          <div className={styles.content}>
+            <div
+              role="group"
+              aria-label="編集する写真"
+              className={styles.thumbs}
+              onDragOver={e => {
+                e.preventDefault();
+                if (!addDisabled) setDragOver(true);
+              }}
+              onDragLeave={e => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+              }}
+              onDrop={e => {
+                e.preventDefault();
+                setDragOver(false);
+                void processFileList(e.dataTransfer.files);
+              }}
+            >
+              {photos.map((photo, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={styles.thumb}
+                  aria-label={`写真 ${i + 1}${i === 0 ? '（メイン）' : ''}`}
+                  aria-pressed={current === i}
+                  onClick={() => setCurrent(i)}
+                >
+                  <img
+                    src={photo.url}
+                    alt=""
+                    draggable={false}
+                    style={{ objectPosition: `center ${clampPhotoPositionY(photo.position)}%` }}
+                  />
+                  {i === 0 && <span className={styles.badge}>メイン</span>}
+                </button>
+              ))}
+              {remaining > 0 && (
+                <button
+                  type="button"
+                  className={`${styles.add} ${dragOver ? styles.dragOver : ''}`}
+                  style={{ gridColumn: `span ${remaining}` }}
+                  disabled={addDisabled}
+                  aria-label="写真を追加"
+                  aria-describedby="photoStatus"
+                  title="写真を追加（複数選択・ドラッグ＆ドロップ可）"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {Array.from({ length: remaining }, (_, i) => (
+                    <span key={i}><Icon name="plus" /></span>
                   ))}
-                </ul>
-              </div>
-            ) : null}
-
-            <div className={styles.actions}>
-              <label
-                htmlFor="photoInput"
-                className={`${styles.dropZone} ${dragOver ? styles.dragOver : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDragOver(true);
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-                  const next = e.relatedTarget as Node | null;
-                  if (next && e.currentTarget.contains(next)) return;
-                  setDragOver(false);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDragOver(false);
-                  void processFileList(e.dataTransfer.files);
-                }}
-              >
-                <p className={styles.dropHint}>
-                  クリックまたはドラッグ＆ドロップで追加（1〜5枚・JPEG/PNG など）
-                </p>
-                <span className={styles.chooseBtn}>画像を選択</span>
-              </label>
-
-              <button
-                type="button"
-                id="savePhotosBtn"
-                className={`${styles.saveBtn} ${isSavingPhotos ? styles.saveBtnBusy : ''}`}
-                onClick={() => void savePhotos()}
-                disabled={isSavingPhotos}
-                aria-busy={isSavingPhotos}
-              >
-                {isSavingPhotos ? (
-                  <span className={styles.saveBtnInner}>
-                    <span className={styles.saveBtnSpinner} aria-hidden />
-                    写真を保存中...
-                  </span>
-                ) : (
-                  '写真を保存'
-                )}
-              </button>
+                </button>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                id="photoInput"
+                ref={inputRef}
+                disabled={addDisabled}
+                onChange={handlePhotoInput}
+              />
             </div>
 
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              id="photoInput"
-              className={styles.visuallyHidden}
-              onChange={handlePhotoInput}
-              aria-label="プロフィール用の画像ファイルを選択"
-            />
-
-            <p className={styles.status}>{statusLine}</p>
-
-            {showPhotoCarousel && photos.length > 0 ? (
-              <div className={styles.positionBlock}>
-                <p className={styles.positionTitle}>写真の見え方（トリミング位置）</p>
-                {photos.length > 1 ? (
-                  <div className={styles.photoIndexRow} role="group" aria-label="調整する写真">
-                    {photos.map((_, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        className={i === current ? styles.idxActive : styles.idxBtn}
-                        onClick={() => setCurrent(i)}
-                      >
-                        {i + 1}
+            <div role="tabpanel" id="photo-panel" aria-labelledby={`photo-tab-${tab}`}>
+              {!photos.length ? (
+                <p className={styles.empty}>＋ から写真を追加できます（最大{MAX_PROFILE_PHOTOS}枚）</p>
+              ) : tab === 'photos' ? (
+                <div className={styles.actions}>
+                  <button type="button" disabled={current === 0} onClick={() => movePhotoLeft(current)}
+                    title="左へ移動" aria-label={`写真 ${current + 1} を左へ`}>
+                    <Icon name="left" />
+                  </button>
+                  <button type="button" disabled={current === photos.length - 1} onClick={() => movePhotoRight(current)}
+                    title="右へ移動" aria-label={`写真 ${current + 1} を右へ`}>
+                    <Icon name="right" />
+                  </button>
+                  <button type="button" className={styles.main} disabled={current === 0}
+                    onClick={() => setMainPhoto(current)} title="先頭の写真がメインになります">
+                    <Icon name="star" />
+                    {current === 0 ? 'メイン写真' : 'メインにする'}
+                  </button>
+                  <button type="button" className={styles.remove} onClick={() => removePhoto(current)}
+                    title="選択した写真を削除" aria-label={`写真 ${current + 1} を削除`}>
+                    <Icon name="trash" />
+                    <span>削除</span>
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.adjust}>
+                  <div className={styles.row} title={view ? '拡大中はプレビューをドラッグして位置を調整できます' : undefined}>
+                    <label htmlFor="photoPositionY">縦位置</label>
+                    <input
+                      id="photoPositionY"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={currentY}
+                      disabled={!!view}
+                      onChange={e => setPositionY(Number(e.target.value))}
+                    />
+                    <span>{view ? '—' : `${Math.round(currentY)}%`}</span>
+                  </div>
+                  <div className={styles.presets}>
+                    {['上', '中央', '下'].map((label, i) => (
+                      <button key={label} type="button" disabled={!!view} onClick={() => setPositionY(i * 50)}>
+                        {label}
                       </button>
                     ))}
                   </div>
-                ) : null}
-                <div className={styles.positionRow}>
-                  <label className={styles.positionLabel} htmlFor="photoPositionYLegacy">
-                    縦の位置 {currentY}%
-                  </label>
-                  <input
-                    id="photoPositionYLegacy"
-                    className={styles.positionRange}
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={currentY}
-                    onChange={(e) => setPositionY(Number(e.target.value))}
-                  />
+                  <div className={styles.row}>
+                    <label htmlFor="photoZoom-zoom">拡大</label>
+                    <input
+                      id="photoZoom-zoom"
+                      type="range"
+                      min={1}
+                      max={3}
+                      step={0.01}
+                      value={view?.zoom ?? 1}
+                      onChange={e => setCurrentView(zoomPhotoView(
+                        view ?? { zoom: 1, x: 0.5, y: 0.5 }, Number(e.target.value)
+                      ))}
+                    />
+                    <span>{view ? `${view.zoom.toFixed(2)}×` : '自動'}</span>
+                  </div>
+                  <div className={styles.presets}>
+                    <button type="button" onClick={() => setCurrentView({ zoom: 1, x: 0.5, y: 0.5 })}>
+                      全体表示
+                    </button>
+                    <button type="button" onClick={clearCurrentView} disabled={!view}>リセット</button>
+                  </div>
                 </div>
-                <div className={styles.positionPresets}>
-                  <button type="button" className={styles.presetBtn} onClick={() => setPositionY(0)}>
-                    上
-                  </button>
-                  <button type="button" className={styles.presetBtn} onClick={() => setPositionY(50)}>
-                    中央
-                  </button>
-                  <button type="button" className={styles.presetBtn} onClick={() => setPositionY(100)}>
-                    下
-                  </button>
-                </div>
-                <p className={styles.positionHint}>下部プレビューと連動します。「写真を保存」で確定してください。</p>
-              </div>
-            ) : null}
+              )}
+            </div>
           </div>
-        </div>
+        </section>
       )}
     </>
   );

@@ -7,6 +7,7 @@ import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { isAuthUnavailable } from '@/lib/activeSession';
 import { getLoggedInUid } from '@/lib/session';
 import Header from '@/components/Headerlogin';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import Script from 'next/script';
 import { coerceAppsFromFirestore } from '@/lib/appProjects';
@@ -130,9 +131,7 @@ export default async function UserPage({
       <>
         <Header
           topGalleryPhotos={[]}
-          showPhotoEditor={false}
           photoEditorUid={uid}
-          photoEditorPhotos={[]}
         />
         <main style={{ maxWidth: 720, margin: '48px auto', padding: '0 16px', textAlign: 'center' }}>
           <h1 style={{ fontSize: '1.25rem', color: '#0f172a' }}>このプロフィールは公開されていません</h1>
@@ -155,9 +154,7 @@ export default async function UserPage({
       <>
         <Header
           topGalleryPhotos={[]}
-          showPhotoEditor={false}
           photoEditorUid={uid}
-          photoEditorPhotos={[]}
         />
         <main style={{ maxWidth: 720, margin: '48px auto', padding: '0 16px', textAlign: 'center' }}>
           <h1 style={{ fontSize: '1.25rem', color: '#0f172a' }}>このプロフィールは公開されていません</h1>
@@ -219,14 +216,13 @@ export default async function UserPage({
 
   return (
     <>
-      <Header
-        topGalleryPhotos={photos.slice(0, 5)}
-        showPhotoEditor={isEditable}
-        photoEditorUid={uid}
-        photoEditorPhotos={photos}
-        showProfileActivityTabs={isEditable}
-        visitorActivityHref={showVisitorActivity ? `/user/${uid}/activity` : undefined}
-      />
+      {isEditable ? <UserPageNavHeader /> : (
+        <Header
+          topGalleryPhotos={photos.slice(0, 5)}
+          photoEditorUid={uid}
+          visitorActivityHref={showVisitorActivity ? `/user/${uid}/activity` : undefined}
+        />
+      )}
 
       <UserPageSectionsClient
         key={preview ? 'preview' : 'profile'}

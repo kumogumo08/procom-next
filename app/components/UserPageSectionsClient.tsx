@@ -101,6 +101,7 @@ import {
   FREE_BLOCK_LIMIT,
   isKnownBlockType,
   layoutFieldsForSave,
+  placedBlocks,
   resolveSectionOrder,
   resolveVisibleSectionOrder,
   sectionOrderDraftFromReorder,
@@ -755,7 +756,7 @@ export default function UserPageSectionsClient({
   );
   const freeBlockCount = freePlanReservedCount === null
     ? null
-    : visibleOrder.filter(isKnownBlockType).length + freePlanReservedCount;
+    : placedBlocks({ ...draftProfile.settings, sectionOrder }).length + freePlanReservedCount;
 
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {

@@ -41,6 +41,7 @@ import {
   showsFixedCalendar,
 } from '@/lib/blockLayout';
 import { meaningfulProfileChanged, nextContentStamp } from '@/lib/profileContent';
+import { initialNewUserProfile } from '@/lib/registration';
 import {
   buildProfileDocumentTitle,
   buildProfileMetaDescription,
@@ -77,6 +78,15 @@ const contentBefore = JSON.stringify(content);
 same([...DEFAULT_SECTION_ORDER], HISTORICAL_DEFAULT, '既定順は従来の8セクション');
 
 assert(FREE_BLOCK_LIMIT === 8, '無料会員の上限は8個');
+const initial = initialNewUserProfile('テスト').settings;
+same(placedBlocks(initial), ['Bio'], '登録時の自己紹介は1個');
+same(placedBlocks({ ...initial, sectionOrder: [] }), ['Bio'], '自動補完した自己紹介も1個');
+const detached = editBlockPlacement(initial, { op: 'remove', block: 'Bio' });
+const afterRemoval = mergeProfileSettings(initial, detached);
+same(placedBlocks(afterRemoval), [], '自己紹介を外して保存したら補完せず0個');
+const reattached = editBlockPlacement(afterRemoval, { op: 'add', block: 'Bio' });
+same(placedBlocks(mergeProfileSettings(afterRemoval, reattached)), ['Bio'], '自己紹介を再追加して保存したら1個');
+
 const eight = placedBlocks({ blockLayoutVersion: 1, sectionOrder: ['Bio', ...HISTORICAL_DEFAULT.slice(0, 7)] });
 const seven = eight.slice(0, 7);
 const nine = placedBlocks({}); // 旧形式の既定順と補完された自己紹介

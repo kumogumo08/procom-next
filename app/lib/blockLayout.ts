@@ -9,6 +9,7 @@
  */
 
 import { COUNTDOWN_IDS } from './countdown';
+import { isProBlock } from './proBlocks';
 
 export const BLOCK_TYPES = [
   'YouTube',
@@ -146,6 +147,17 @@ export function resolveVisibleSectionOrder(
   const order = resolveSectionOrder(sectionOrder, blockLayoutVersion);
   if (order.includes('Bio') || bioDismissed === true) return order;
   return ['Bio', ...order];
+}
+
+/** 画面と保存時の上限判定で共通。権限で非表示の配置は保存順にだけ残す。 */
+export function filterSectionOrderByAccess<T extends string>(
+  order: readonly T[],
+  access: { photoBoardVisible: boolean; calendarProVisible: boolean },
+): T[] {
+  return order.filter((id) =>
+    (access.photoBoardVisible || !isProBlock(id)) &&
+    (access.calendarProVisible || id !== 'CalendarPro')
+  );
 }
 
 /** 旧形式の補完と自己紹介を含め、表示設定や内容の有無にかかわらず配置を数える。 */

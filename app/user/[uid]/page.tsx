@@ -14,7 +14,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import UserPageSectionsClient from '@/components/UserPageSectionsClient';
 import { photoForClient, type ClientPhoto } from '@/lib/photoPosition';
-import { resolveSectionOrder } from '@/lib/blockLayout';
+import { filterSectionOrderByAccess, resolveSectionOrder } from '@/lib/blockLayout';
 import { FAN_ACCOUNT_KIND } from '@/lib/accountKind';
 import { isOnboardingBlocked, isProfilePublicWithOnboarding, readOnboardingGate } from '@/lib/onboarding';
 import {
@@ -24,9 +24,9 @@ import {
   visibleProfileBio,
 } from '@/lib/userSeo';
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
-import { photoBoardViewerAccess, withoutPhotoBoardPlacement } from '@/lib/photoBoardAccess';
+import { photoBoardViewerAccess } from '@/lib/photoBoardAccess';
 import { hasUnlimitedBlockPlacement, memberPhotoBoardEnabled, photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
-import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer, withoutCalendarPro } from '@/lib/calendarProAccess';
+import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer } from '@/lib/calendarProAccess';
 import { CALENDAR_TWITCASTING_FIELD, calendarTwitcastingEnabled, readCalendarTwitcasting } from '@/lib/calendarProTwitcastingStore';
 import { calendarYouTubeEnabled } from '@/lib/calendarProYouTubeApi';
 import { CALENDAR_YOUTUBE_FIELD, readCalendarYouTube } from '@/lib/calendarProYouTubeStore';
@@ -212,11 +212,10 @@ export default async function UserPage({
     : { ...clientProfile, bannerLinks: [] };
   const photoBoardVisible = boardAccess.show;
   const photoBoardEnabled = boardAccess.edit;
-  const boardOrder = photoBoardVisible ? sectionOrder : withoutPhotoBoardPlacement(sectionOrder);
-  const initialSectionOrder = calendarAccess.show ? boardOrder : withoutCalendarPro(boardOrder);
-  const freePlanReservedCount = isEditable && !(await hasUnlimitedBlockPlacement(userDoc, boardAccess))
-    ? sectionOrder.length - initialSectionOrder.length
-    : null;
+  const initialSectionOrder = filterSectionOrderByAccess(sectionOrder, {
+    photoBoardVisible, calendarProVisible: calendarAccess.show,
+  });
+  const hasFreeBlockLimit = isEditable && !(await hasUnlimitedBlockPlacement(userDoc, boardAccess));
 
   return (
     <>
@@ -254,7 +253,7 @@ export default async function UserPage({
         initialCalendarProTwitch={twitch}
         initialProfile={initialProfile}
         initialSectionOrder={initialSectionOrder}
-        freePlanReservedCount={freePlanReservedCount}
+        hasFreeBlockLimit={hasFreeBlockLimit}
         initialApps={appProjectsInitial}
         verifiedBaseProducts={verifiedBaseProducts}
         verifiedBaseShopUrl={verifiedBaseShopUrl}

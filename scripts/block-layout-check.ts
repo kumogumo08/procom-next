@@ -27,6 +27,7 @@ import {
   comparableLayoutFields,
   DEFAULT_SECTION_ORDER,
   editBlockPlacement,
+  filterSectionOrderByAccess,
   FREE_BLOCK_LIMIT,
   isBlockPlaced,
   layoutFieldsForSave,
@@ -98,7 +99,19 @@ assert(!placementRequiresPro([...nine, 'FAQ'], nine), '超過中も削除可能'
 assert(placementRequiresPro(nine, [...eight, 'Calendar']), '超過したままの入れ替えは禁止');
 assert(placementRequiresPro(nine, [...eight, 'X']), '旧形式での複製による入れ替えは禁止');
 assert(!placementRequiresPro(nine, [...seven, 'Calendar']), '7個まで外した後は同じ保存で再追加可能');
-assert(placementRequiresPro([...seven, 'FAQ'], [...eight, 'FAQ']), '解約後に残る有料配置も総数に含める');
+const freeAccess = { photoBoardVisible: false, calendarProVisible: true };
+const retained = { blockLayoutVersion: 1, calendarLayout: 'section', sectionOrder: ['PhotoBoard'], bioDismissed: true };
+const freeBlocks = (order: string[]) =>
+  filterSectionOrderByAccess(placedBlocks({ ...retained, sectionOrder: order }), freeAccess);
+same(freeBlocks(retained.sectionOrder), [], '自己紹介を外し、非表示のPHOTO BOARDだけが残る場合は0個');
+same(filterSectionOrderByAccess(placedBlocks(retained), { ...freeAccess, photoBoardVisible: true }),
+  ['PhotoBoard'], '権限が戻れば保持した配置が表示される');
+same(freeBlocks(['PhotoBoard', 'FAQ', 'Countdown', 'GalleryPro', 'CalendarPro', 'Bio']),
+  ['CalendarPro', 'Bio'], '表示可能なLIVE CALENDARと自己紹介は数える');
+const freeEight = freeBlocks(['PhotoBoard', ...HISTORICAL_DEFAULT]);
+same(freeEight, HISTORICAL_DEFAULT, '非表示の有料配置があっても8枠使える');
+assert(!placementRequiresPro(freeBlocks(['PhotoBoard', ...seven]), freeBlocks(['PhotoBoard', ...eight])), '表示中の8個目は追加可能');
+assert(placementRequiresPro(freeEight, freeBlocks([...freeEight, 'Calendar', 'PhotoBoard'])), '表示中の9個目は拒否');
 
 assert(blockLayoutMode(undefined) === 'legacy', 'version 未設定は旧形式');
 assert(blockLayoutMode(1) === 'v1', 'version 1 は新形式');

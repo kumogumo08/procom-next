@@ -27,7 +27,7 @@ import {
 } from '@/lib/appProjects';
 import { enrichAppsWithStoreIcons } from '@/lib/appIcons';
 import { clampPhotoPositionY, clampPhotoView, photoForClient, readPhotoView, type ClientPhoto } from '@/lib/photoPosition';
-import { FREE_BLOCK_LIMIT, mergeProfileSettings, placedBlocks, placementRequiresPro } from '@/lib/blockLayout';
+import { filterSectionOrderByAccess, FREE_BLOCK_LIMIT, mergeProfileSettings, placedBlocks, placementRequiresPro } from '@/lib/blockLayout';
 import {
   coerceProductGallery,
   coerceProductGallerySettings,
@@ -859,8 +859,11 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       if (!isDeepStrictEqual(current.get('profile'), userDoc.get('profile'))) {
         return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてお試しください。' }, { status: 409 });
       }
-      // 権限により復元された配置も含め、保存と同じトランザクションで解約・同時更新を検出する。
-      if (placementRequiresPro(placedBlocks(existingPlacement), placedBlocks(mergedSettings)) &&
+      // 復元した非表示の配置は保存するが、編集画面と同じく無料枠には含めない。
+      const access = { photoBoardVisible: boardAccess.show, calendarProVisible: calendarAccess.show };
+      const before = filterSectionOrderByAccess(placedBlocks(existingPlacement), access);
+      const after = filterSectionOrderByAccess(placedBlocks(mergedSettings), access);
+      if (placementRequiresPro(before, after) &&
           !(await hasUnlimitedBlockPlacement(current, boardAccess, tx))) {
         return NextResponse.json({
           error: `無料会員は最大${FREE_BLOCK_LIMIT}個まで配置できます。ブロックを減らすか、PROにご加入ください。`,

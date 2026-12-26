@@ -649,7 +649,7 @@ export default function UserPageSectionsClient({
   isEditable,
   initialProfile,
   initialSectionOrder,
-  freePlanReservedCount,
+  hasFreeBlockLimit,
   initialApps,
   verifiedBaseProducts = [],
   verifiedBaseShopUrl = null,
@@ -682,8 +682,7 @@ export default function UserPageSectionsClient({
   initialCalendarProTwitch: CalendarTwitchView | null;
   initialProfile: Profile;
   initialSectionOrder: string[];
-  /** 権限により編集用の並びから除かれた保存済みの配置数。上限の適用外なら null。 */
-  freePlanReservedCount: number | null;
+  hasFreeBlockLimit: boolean;
   initialApps: AppProject[];
   verifiedBaseProducts?: readonly VerifiedBaseEmbed[];
   verifiedBaseShopUrl?: string | null;
@@ -754,9 +753,9 @@ export default function UserPageSectionsClient({
       ),
     [draftProfile.settings?.bioDismissed, draftProfile.settings?.blockLayoutVersion, sectionOrder]
   );
-  const freeBlockCount = freePlanReservedCount === null
-    ? null
-    : placedBlocks({ ...draftProfile.settings, sectionOrder }).length + freePlanReservedCount;
+  const freeBlockCount = hasFreeBlockLimit
+    ? placedBlocks({ ...draftProfile.settings, sectionOrder }).length
+    : null;
 
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {

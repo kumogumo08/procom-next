@@ -109,7 +109,8 @@ export async function DELETE(req: NextRequest) {
   }
 
   const snap = await db.collection('users').doc(uid).get();
-  const action = photoBoardGcAction(uid, parsed.objectPath, snap.get('profile.photoBoard'), bucket.name, snap.get('profile.galleryPro'));
+  const action = photoBoardGcAction(uid, parsed.objectPath, snap.get('profile.photoBoard'), bucket.name,
+    snap.get('profile.galleryPro'), snap.get('profile.serviceMenu'));
   if (action !== 'orphan') {
     return NextResponse.json({ kept: true });
   }

@@ -8,6 +8,7 @@ import 'server-only';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { bucket, db } from '@/lib/firebase-admin';
 import { sanitizeGalleryPro } from '@/lib/galleryPro';
+import { sanitizeServiceMenu } from '@/lib/serviceMenu';
 import { coercePhotoBoard } from '@/lib/photoBoard';
 import { hidePhotoBoard, photoBoardAccess, photoBoardBilling, photoBoardUsesContract, photoBoardViewerAccess, type PhotoBoardAccessInput } from '@/lib/photoBoardAccess';
 import { readPastDueGraceSeconds, type PaidBlockAccess } from '@/lib/proAccess';
@@ -69,7 +70,7 @@ async function readOwnerAccess(
   return photoBoardAccess(input);
 }
 
-export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; settings?: unknown }>(
+export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; serviceMenu?: unknown; settings?: unknown }>(
   profile: T,
   ownerUid: string,
   viewerUid: string | null,
@@ -81,6 +82,10 @@ export async function photoBoardProfileForViewer<T extends { photoBoard?: unknow
   const ownerAccess = await readOwnerAccess(ownerUid, memberAccess, Math.floor(Date.now() / 1000));
   const access = photoBoardViewerAccess(ownerUid, viewerUid, ownerAccess, memberAccess, profile);
   if (!access.show) return { profile: hidePhotoBoard(profile), access };
+  if (profile.serviceMenu !== undefined) {
+    const menu = sanitizeServiceMenu(profile.serviceMenu, ownerUid, bucket.name);
+    profile = { ...profile, serviceMenu: menu.ok ? menu.value : undefined };
+  }
   if (profile.galleryPro !== undefined) {
     const gallery = sanitizeGalleryPro(profile.galleryPro, ownerUid, bucket.name);
     profile = { ...profile, galleryPro: gallery.ok ? gallery.value : undefined };

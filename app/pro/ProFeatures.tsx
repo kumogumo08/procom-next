@@ -5,6 +5,7 @@ import { FAQ_LIMIT } from '@/lib/faq';
 import { GALLERY_LAYOUTS, GALLERY_LIMIT } from '@/lib/galleryPro';
 import { MAX_PHOTO_BOARD_ITEMS, PHOTO_BOARD_THEMES } from '@/lib/photoBoard';
 import { PRO_BLOCKS } from '@/lib/proBlocks';
+import { SERVICE_LIMIT, SERVICE_THEMES } from '@/lib/serviceMenu';
 
 import styles from './landing.module.css';
 import photos from './photography.module.css';
@@ -57,7 +58,20 @@ function Countdown() {
   );
 }
 
+function ServiceMenuExample() {
+  return (
+    <div className={styles.service}>
+      <span>● 受付中</span>
+      <b>楽曲制作</b>
+      <strong>30,000円〜</strong>
+      <small>納期目安　3週間</small>
+      <div>制作を依頼する　↗</div>
+    </div>
+  );
+}
+
 const examples = {
+  ServiceMenu: { Preview: ServiceMenuExample, limit: `最大${SERVICE_LIMIT}件・${SERVICE_THEMES.length}テーマ` },
   PhotoBoard: { Preview: PhotoBoard, limit: `最大${MAX_PHOTO_BOARD_ITEMS}枚・${PHOTO_BOARD_THEMES.length}テーマ` },
   GalleryPro: { Preview: Gallery, limit: `最大${GALLERY_LIMIT}枚・${GALLERY_LAYOUTS.length}形式` },
   FAQ: { Preview: Questions, limit: `最大${FAQ_LIMIT}問` },

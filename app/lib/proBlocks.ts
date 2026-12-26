@@ -7,10 +7,11 @@ import type { BlockType } from '@/lib/blockLayout';
 import { COUNTDOWN_IDS } from './countdown';
 
 const summary = 'イベント開始までの日・時・分・秒を表示します。最大3件まで設置できます。';
-export const PRO_BLOCKS = ['PhotoBoard', 'GalleryPro', 'FAQ', ...COUNTDOWN_IDS] as const satisfies readonly BlockType[];
+export const PRO_BLOCKS = ['PhotoBoard', 'GalleryPro', 'FAQ', ...COUNTDOWN_IDS, 'ServiceMenu'] as const satisfies readonly BlockType[];
 
 export const PRO_BLOCK_SUMMARY: Record<(typeof PRO_BLOCKS)[number], string> = {
   FAQ: 'よくある質問と回答を最大10問まで掲載できます。',
+  ServiceMenu: 'サービス内容や料金、受付状況をまとめて、依頼先へ案内できます。',
   Countdown: summary, Countdown2: summary, Countdown3: summary,
   GalleryPro: '作品を最大20枚まで掲載し、グリッド・縦横比を生かした配置・スライド・カードの4形式で紹介できます。',
   PhotoBoard: '写真を最大10枚、7種類のテーマで並べるボードです。PROで最初に提供する機能です。',

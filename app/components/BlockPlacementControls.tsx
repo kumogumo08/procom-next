@@ -90,6 +90,15 @@ function positionBlockTooltip(button: HTMLElement, tip: HTMLElement) {
 function BlockInfo({ block }: { block: BlockType }) {
   const id = useId();
   const label = BLOCK_LABELS[block];
+  return (
+    <BlockInfoPopup id={id} label={label}>
+      <strong>{label}</strong>
+      {BLOCK_DESCRIPTIONS[block]}
+    </BlockInfoPopup>
+  );
+}
+
+export function BlockInfoPopup({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLSpanElement>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
@@ -177,8 +186,7 @@ function BlockInfo({ block }: { block: BlockType }) {
         onPointerEnter={cancelHover}
         onPointerLeave={handleLeave}
       >
-        <strong>{label}</strong>
-        {BLOCK_DESCRIPTIONS[block]}
+        {children}
       </span>
     </>
   );
@@ -632,6 +640,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   ProductGallery: '品',
   BaseProducts: 'B',
   StoresProducts: 'S',
+  ServiceMenu: '📋',
   WORKS: '💼',
   FAQ: '💬',
   Countdown: '⏳', Countdown2: '⏳', Countdown3: '⏳',

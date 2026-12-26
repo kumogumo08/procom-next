@@ -22,6 +22,7 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
   ProductGallery: '商品を画像で一覧表示し、気になる商品を見つけやすくします。',
   BaseProducts: 'BASEの商品を紹介し、購入ページへスムーズに案内できます。',
   StoresProducts: 'STORESの商品を紹介し、気になる商品をショップで確認してもらえます。',
+  ServiceMenu: '料金や納期、受付状況をまとめて掲載し、サービスごとに依頼先へ案内できます。',
   WORKS: 'これまでの活動実績をまとめ、仕事を依頼したい人に得意分野を伝えられます。',
   FAQ: 'よくある質問と回答を掲載し、同じ内容の問い合わせを減らせます。',
   Countdown: countdownDescription,
@@ -53,9 +54,9 @@ export const BLOCK_ADD_CATEGORIES = [
   {
     id: 'shop',
     label: 'SHOP',
-    description: '商品の紹介と購入',
+    description: '商品の購入・サービスの依頼',
     // Shopify は実装したときにこの配列へ足す。未実装の間は選択画面に出さない。
-    blocks: ['ProductGallery', 'BaseProducts', 'StoresProducts'],
+    blocks: ['ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu'],
   },
   {
     id: 'works',

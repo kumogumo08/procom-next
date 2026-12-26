@@ -106,7 +106,7 @@ const freeBlocks = (order: string[]) =>
 same(freeBlocks(retained.sectionOrder), [], '自己紹介を外し、非表示のPHOTO BOARDだけが残る場合は0個');
 same(filterSectionOrderByAccess(placedBlocks(retained), { ...freeAccess, photoBoardVisible: true }),
   ['PhotoBoard'], '権限が戻れば保持した配置が表示される');
-same(freeBlocks(['PhotoBoard', 'FAQ', 'Countdown', 'GalleryPro', 'CalendarPro', 'Bio']),
+same(freeBlocks(['PhotoBoard', 'FAQ', 'Countdown', 'GalleryPro', 'ServiceMenu', 'CalendarPro', 'Bio']),
   ['CalendarPro', 'Bio'], '表示可能なLIVE CALENDARと自己紹介は数える');
 const freeEight = freeBlocks(['PhotoBoard', ...HISTORICAL_DEFAULT]);
 same(freeEight, HISTORICAL_DEFAULT, '非表示の有料配置があっても8枠使える');
@@ -224,12 +224,12 @@ assert(!isBlockPlaced(['YouTube'], 'X'), '未配置を判定できる');
 assert(!isBlockPlaced(['YouTube', 'Foo'], 'Foo'), '不明なキーは配置済みにしない');
 same(
   availableBlocks(['YouTube', 'X']),
-  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
+  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
   '未配置の種類だけを返す'
 );
 same(
   availableBlocks(HISTORICAL_DEFAULT),
-  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
+  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro'],
   '従来の8件が配置済みでも自己紹介とカレンダーと商品系は明示追加できる'
 );
 

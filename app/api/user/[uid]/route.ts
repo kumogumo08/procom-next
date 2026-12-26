@@ -72,6 +72,7 @@ import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { validateWorks } from '@/lib/works';
 import { sanitizeGalleryPro, type GalleryPro } from '@/lib/galleryPro';
+import { sanitizeServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
@@ -85,6 +86,24 @@ initializeFirebaseAdmin();
 const db = getFirestore();
 
 const bucket = getStorage().bucket();
+
+/** 保存済みのURLは再照会せず、新規分だけ所有先とダウンロードトークンを検証する。 */
+async function validNewBoardImages(uid: string, items: { imageUrl: string }[], previous?: { imageUrl: string }[]) {
+  const saved = new Set(previous?.map(item => item.imageUrl));
+  const added = new Set(items.map(item => item.imageUrl).filter(url => url && !saved.has(url)));
+  const valid = await Promise.all([...added].map(async imageUrl => {
+    const parsed = parseOwnedPhotoBoardImage(imageUrl, uid, bucket.name);
+    if (!parsed) return false;
+    try {
+      const [metadata] = await bucket.file(parsed.objectPath).getMetadata();
+      return metadata.metadata?.firebaseStorageDownloadTokens === parsed.token;
+    } catch (error) {
+      if ((error as { code?: number }).code === 404) return false;
+      throw error;
+    }
+  }));
+  return !valid.includes(false);
+}
 
 function hasOwn(obj: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
@@ -302,6 +321,7 @@ export async function GET(
       })(),
       ...(rawProfile.works ? { works: rawProfile.works } : {}),
       ...(rawProfile.galleryPro ? { galleryPro: rawProfile.galleryPro } : {}),
+      ...(rawProfile.serviceMenu ? { serviceMenu: rawProfile.serviceMenu } : {}),
       ...(rawProfile.faq ? { faq: rawProfile.faq } : {}),
       ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
@@ -747,20 +767,28 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       const result = sanitizeGalleryPro(incomingProfileForGallery.galleryPro, uid, bucket.name);
       if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
       galleryPro = result.value;
-      const previous = new Set(existingProfile.galleryPro?.items?.map((item: GalleryPro['items'][number]) => item.imageUrl));
-      const valid = await Promise.all(galleryPro.items.map(async ({ imageUrl }) => {
-        if (previous.has(imageUrl)) return true;
-        const parsed = parseOwnedPhotoBoardImage(imageUrl, uid, bucket.name);
-        if (!parsed) return false;
-        try {
-          const [metadata] = await bucket.file(parsed.objectPath).getMetadata();
-          return metadata.metadata?.firebaseStorageDownloadTokens === parsed.token;
-        } catch (error) {
-          if ((error as { code?: number }).code === 404) return false;
-          throw error;
-        }
-      }));
-      if (valid.includes(false)) {
+      if (!await validNewBoardImages(uid, galleryPro.items, existingProfile.galleryPro?.items)) {
+        return NextResponse.json({ error: MISSING_PHOTO_BOARD_IMAGE_MESSAGE }, { status: 400 });
+      }
+    }
+
+    const sendsMenu = hasOwn(incomingProfileForGallery, 'serviceMenu');
+    const menuCount = Array.isArray(requestedOrder) ? requestedOrder.filter(id => id === 'ServiceMenu').length : 0;
+    if (!boardAccess.edit && (sendsMenu || menuCount)) {
+      return NextResponse.json({ error: 'SERVICE MENUにはPRO権限が必要です。' }, { status: 403 });
+    }
+    const menuPlaced = Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('ServiceMenu');
+    if (menuCount > 1 || (sendsMenu && !menuPlaced) || (menuCount && !sendsMenu && !existingProfile.serviceMenu)) {
+      return NextResponse.json({ error: 'SERVICE MENUの配置と内容を確認してください。' }, { status: 400 });
+    }
+    const removeMenu = boardAccess.edit && !menuPlaced && Array.isArray(requestedOrder) &&
+      Array.isArray(existingPlacement.sectionOrder) && existingPlacement.sectionOrder.includes('ServiceMenu');
+    let serviceMenu: ServiceMenu | undefined;
+    if (sendsMenu) {
+      const result = sanitizeServiceMenu(incomingProfileForGallery.serviceMenu, uid, bucket.name);
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+      serviceMenu = result.value;
+      if (!await validNewBoardImages(uid, serviceMenu.items, existingProfile.serviceMenu?.items)) {
         return NextResponse.json({ error: MISSING_PHOTO_BOARD_IMAGE_MESSAGE }, { status: 400 });
       }
     }
@@ -835,6 +863,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       faq: sendsFaq ? faq : undefined,
       countdowns: sendsCountdowns ? countdowns : undefined,
       galleryPro,
+      serviceMenu,
       photoBoard: photoBoardForSave,
       calendarPro: calendarProForSave,
     });
@@ -877,6 +906,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       delete cleanedProfile.calendarPerformances;
       updateProfileFields(tx, current.ref, cleanedProfile);
       if (removeGallery) tx.update(current.ref, 'profile.galleryPro', FieldValue.delete());
+      if (removeMenu) tx.update(current.ref, 'profile.serviceMenu', FieldValue.delete());
       if (hasOwn(existingProfile.settings ?? {}, 'showLiveCalendar')) {
         tx.update(current.ref, 'profile.settings.showLiveCalendar', FieldValue.delete());
       }
@@ -902,19 +932,21 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
         })
       );
     }
-    if (prunePhotoBoardImages || galleryPro || removeGallery) {
+    if (prunePhotoBoardImages || galleryPro || removeGallery || serviceMenu || removeMenu) {
       const removedBoardImages = [
         ...(prunePhotoBoardImages ? removedPhotoBoardImagePaths(existingProfile.photoBoard, photoBoardForSave, uid, bucket.name) : []),
         ...(galleryPro || removeGallery ? removedPhotoBoardImagePaths(existingProfile.galleryPro, galleryPro, uid, bucket.name) : []),
+        ...(serviceMenu || removeMenu ? removedPhotoBoardImagePaths(existingProfile.serviceMenu, serviceMenu, uid, bucket.name) : []),
       ];
       if (removedBoardImages.length > 0) {
         try {
           const fresh = await userRef.get();
           const board = fresh.get('profile.photoBoard');
           const gallery = fresh.get('profile.galleryPro');
+          const menu = fresh.get('profile.serviceMenu');
           await Promise.all(
-            removedBoardImages.map(async (objectPath) => {
-              if (photoBoardGcAction(uid, objectPath, board, bucket.name, gallery) !== 'orphan') return;
+            [...new Set(removedBoardImages)].map(async (objectPath) => {
+              if (photoBoardGcAction(uid, objectPath, board, bucket.name, gallery, menu) !== 'orphan') return;
               await bucket.file(objectPath).delete({ ignoreNotFound: true });
             })
           );
@@ -939,6 +971,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       ...(storesProductsForSave ? { storesProducts: storesProductsForSave } : {}),
       ...(storesProductsSettingsForSave ? { storesProductsSettings: storesProductsSettingsForSave } : {}),
       ...(galleryPro ? { galleryPro } : {}),
+      ...(serviceMenu ? { serviceMenu } : {}),
       ...(prunePhotoBoardImages ? { photoBoard: photoBoardForSave } : {}),
       ...(calendarProForSave ? { calendarPro: calendarProForSave } : {}),
     });

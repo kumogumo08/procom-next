@@ -282,11 +282,11 @@ export function photoBoardGcAction(
   objectPath: unknown,
   photoBoard: unknown,
   bucketName: string,
-  galleryPro?: unknown
+  ...otherBlocks: unknown[]
 ): PhotoBoardGcAction {
-  // 同じアップロード先を使うため、両方から外れた画像だけを削除する。
-  if (galleryPro != null) {
-    const action = photoBoardGcAction(uid, objectPath, galleryPro, bucketName);
+  // 同じアップロード先を使う全ブロックから外れた画像だけを削除する。
+  for (const block of otherBlocks) {
+    const action = photoBoardGcAction(uid, objectPath, block, bucketName);
     if (action !== 'orphan') return action;
   }
   if (typeof uid !== 'string' || !isSafePhotoBoardObject(uid, objectPath)) return 'unsafe';

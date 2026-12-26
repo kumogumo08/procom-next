@@ -117,6 +117,7 @@ const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock')
 const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
 import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
 import { EMPTY_GALLERY, type GalleryPro } from '@/lib/galleryPro';
+import { newService, validateServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { isProBlock } from '@/lib/proBlocks';
 import { validateFaq, type Faq } from '@/lib/faq';
 import { validateWorks, type Works } from '@/lib/works';
@@ -125,6 +126,7 @@ import FaqBlock from './FaqBlock';
 import CountdownBlock from './CountdownBlock';
 
 const GalleryProBlock = dynamic(() => import('@/components/GalleryProBlock'));
+const ServiceMenuBlock = dynamic(() => import('@/components/ServiceMenuBlock'));
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
 
@@ -160,6 +162,7 @@ type Profile = {
   faq?: Faq;
   countdowns?: Countdowns;
   galleryPro?: GalleryPro;
+  serviceMenu?: ServiceMenu;
   photoBoard?: PhotoBoard;
   calendarPro?: CalendarProEvent[];
   bannerLinks?: BannerLink[];
@@ -296,6 +299,7 @@ function buildDraftSavePayload(
   }
   if (draft.works) payload.works = draft.works;
   if (includePhotoBoard && draft.galleryPro) payload.galleryPro = draft.galleryPro;
+  if (includePhotoBoard && draft.serviceMenu) payload.serviceMenu = draft.serviceMenu;
   if (includePhotoBoard && draft.faq) payload.faq = draft.faq;
   if (includePhotoBoard && draft.countdowns) payload.countdowns = draft.countdowns;
   if (includePhotoBoard && Object.prototype.hasOwnProperty.call(draft, 'photoBoard')) {
@@ -714,6 +718,7 @@ export default function UserPageSectionsClient({
   const photosDirty = photosChanged(savedPhotos, photos);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [galleryUploading, setGalleryUploading] = useState(false);
+  const [menuUploading, setMenuUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formEpoch, setFormEpoch] = useState(0);
   const savingLockRef = useRef(false);
@@ -781,6 +786,9 @@ export default function UserPageSectionsClient({
       }
       if (edit.block === 'GalleryPro') {
         updateDraftProfile({ galleryPro: edit.op === 'add' ? EMPTY_GALLERY : undefined });
+      }
+      if (edit.block === 'ServiceMenu') {
+        updateDraftProfile({ serviceMenu: edit.op === 'add' ? { theme: 'SIMPLE', items: [newService()] } : undefined });
       }
       if (edit.op === 'remove' && edit.block === 'FAQ') {
         updateDraftProfile({ faq: { theme: 'modern', items: [] } });
@@ -1056,7 +1064,7 @@ export default function UserPageSectionsClient({
   );
 
   const isDirty = profileDirty || photosDirty || addingPhotos;
-  const uploading = galleryUploading || addingPhotos;
+  const uploading = galleryUploading || menuUploading || addingPhotos;
 
   const saveDraftProfile = useCallback(async (
     onError?: (error: DraftSaveError) => void,
@@ -1090,6 +1098,10 @@ export default function UserPageSectionsClient({
         if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
         const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
         if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
+        if (photoBoardEnabled && draft.serviceMenu) {
+          const menuError = validateServiceMenu(draft.serviceMenu);
+          if (menuError) return fail({ kind: 'validation', message: menuError, blockName: BLOCK_LABELS.ServiceMenu });
+        }
         const countdownError = validateCountdowns(profilePayload.countdowns, draft.settings?.sectionOrder);
         if (countdownError) return fail({ kind: 'validation', message: countdownError, blockName: BLOCK_LABELS.Countdown });
         const rawEmail = typeof profilePayload.emailForContact === 'string' ? profilePayload.emailForContact : '';
@@ -1124,6 +1136,7 @@ export default function UserPageSectionsClient({
         storesProducts?: StoresProduct[];
         storesProductsSettings?: StoresProductsSettings;
         galleryPro?: GalleryPro;
+        serviceMenu?: ServiceMenu;
         photoBoard?: PhotoBoard;
         calendarPro?: CalendarProEvent[];
       };
@@ -1208,6 +1221,8 @@ export default function UserPageSectionsClient({
       if (draft.works) savedProfile.works = draft.works;
       if (data.galleryPro) savedProfile.galleryPro = data.galleryPro;
       else if (!draft.galleryPro) delete savedProfile.galleryPro;
+      if (data.serviceMenu) savedProfile.serviceMenu = data.serviceMenu;
+      else if (!draft.serviceMenu) delete savedProfile.serviceMenu;
       if (draft.faq) savedProfile.faq = draft.faq;
       if (draft.countdowns) savedProfile.countdowns = draft.countdowns;
       if (data.calendarPro) savedProfile.calendarPro = data.calendarPro;
@@ -1411,6 +1426,11 @@ export default function UserPageSectionsClient({
       FAQ: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <FaqBlock value={draftProfile.faq} editable={isEditable && photoBoardEnabled}
           onChange={faq => updateDraftProfile({ faq })} />
+      ) : null,
+      ServiceMenu: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
+        <ServiceMenuBlock value={draftProfile.serviceMenu} editable={isEditable && photoBoardEnabled}
+          saving={isSaving} onUploading={setMenuUploading}
+          onChange={serviceMenu => updateDraftProfile({ serviceMenu })} />
       ) : null,
       GalleryPro: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <GalleryProBlock value={draftProfile.galleryPro} preview={!!preview} editable={isEditable && photoBoardEnabled}

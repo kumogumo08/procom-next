@@ -14,6 +14,7 @@ type FooterProps = {
 
 const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 'auth' }) => {
   const auth = tone === 'auth';
+  const actionLink = auth ? styles.registerLink : 'inline-block text-white underline hover:text-pink-400 text-sm';
   return (
     <footer
       className={
@@ -40,14 +41,9 @@ const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 
         </Link>
       </div>
 
-      {/* ✅ 新規登録リンクを追加 */}
-      <div className={auth ? undefined : 'my-2'}>
-        <Link
-          href="/login"
-          className={auth ? styles.registerLink : 'inline-block text-white underline hover:text-pink-400 text-sm'}
-        >
-          ▶ 新規会員登録はこちら
-        </Link>
+      <div className={`flex flex-wrap items-center justify-center gap-x-5 ${auth ? '' : 'my-2 gap-y-2'}`}>
+        <Link href="/login" className={actionLink}>▶ 新規会員登録はこちら</Link>
+        <Link href="/pro" prefetch={false} className={actionLink}>Procom PRO</Link>
       </div>
 
       <p className={auth ? styles.links : 'text-sm text-white'}>

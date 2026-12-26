@@ -12,17 +12,20 @@ import { formatYenMonthly, type ProContractLoad, type PublicProOffer } from '@/l
 import { loadProContract, loadProOffer } from '@/lib/proOfferServer';
 import { getLoggedInUid } from '@/lib/session';
 
-import styles from './pro.module.css';
+import { Benefits, BlockShowcase, Comparison, HeroArtwork } from './ProFeatures';
+import styles from './landing.module.css';
 
 export const dynamic = 'force-dynamic';
 
-const title = 'Procom PRO';
-const description = 'Procom PROの月額料金、初期会員、PHOTO BOARD、GALLERY PRO、解約と返金の条件です。';
+const title = 'Procom PRO｜プロフィールのブロック配置数が無制限に';
+const description = 'Procom PROなら、ブロックの配置数は無制限。PRO限定ブロックの表示例、無料プランとの違い、月額料金と解約・返金の条件をご確認いただけます。';
 
 export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: '/pro' },
+  openGraph: { title, description, url: '/pro', siteName: 'Procom', locale: 'ja_JP', images: ['/og-image.jpg'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/og-image.jpg'], site: '@Procom_next' },
   robots: { index: true, follow: true },
 };
 
@@ -32,9 +35,9 @@ function OfferCopy({ offer }: { offer: PublicProOffer }) {
   }
   return (
     <>
-      <p className={styles.priceLabel}>{offer.phase === 'intro' ? '初回加入の初期価格（税込）' : '通常価格（税込）'}</p>
+      <p className={styles.priceLabel}>{offer.phase === 'intro' ? `初回加入・先着${offer.introLimit}人の初期価格` : '通常価格'}</p>
       <p className={styles.price}>{formatYenMonthly(offer.currentAmount)}</p>
-      {offer.phase === 'intro' && <p className={styles.standardPrice}>通常価格（税込） {formatYenMonthly(offer.standardAmount)}</p>}
+      {offer.phase === 'intro' && <p className={styles.standardPrice}>通常価格 {formatYenMonthly(offer.standardAmount)}</p>}
       {offer.closed ? <p className={styles.note}>購入の受付はまだ始まっていません。</p> : null}
     </>
   );
@@ -123,65 +126,69 @@ export default async function ProPage() {
 
   const offer = await loadProOffer(uid);
 
+  const hasContract = contract?.ok && contract.contract.state !== 'none';
+  const heroAction = hasContract ? '契約状況を確認する'
+    : offer.canPurchase && !authNote && !blocked && contract?.ok ? '料金を確認してPROに加入'
+    : '料金・加入方法を見る';
+
   return (
     <>
       <UserPageNavHeader />
       <main className={styles.page}>
-        <section className={styles.card}>
-          <p className={styles.kicker}>Procom PRO</p>
-          <h1 className={styles.title}>月額のPRO</h1>
-          {offer.canPurchase ? <OfferCopy offer={offer} /> : <p className={styles.note}>準備中</p>}
-          <p className={styles.note}>申し込み時に、適用される月額（税込）が決済されます。</p>
-          <p className={styles.note}>その後は毎月、自動で更新されます。</p>
-          <p className={styles.note}>決済後、契約の反映に時間がかかる場合があります。完了画面で確認し、反映されない場合は再購入せず info@procom.jp にご連絡ください。</p>
-          {authNote ? (
-            <p className={styles.note}>{authNote}</p>
-          ) : offer.canPurchase || (contract?.ok && contract.contract.state !== 'none') ? (
-            <PurchaseAction viewer={viewer} blocked={blocked} offer={offer} contract={contract} />
-          ) : null}
+        <section className={styles.hero}>
+          <div className={styles.heroInner}>
+            <div className={styles.copy}>
+              <p className={styles.brand}>
+                <svg aria-hidden="true" viewBox="0 0 32 26" width="30" height="25" fill="currentColor">
+                  <path d="m2 6 8 5 6-10 6 10 8-5-3 14H5zm3 16h22v3H5z" />
+                </svg>
+                Procom PRO
+              </p>
+              <h1>もっと自由に。<br />もっと、<span>あなたらしく。</span></h1>
+              <p className={styles.lead}>
+                ブロックの配置数は無制限。<br />
+                作品も告知も、ひとつのプロフィールに。
+              </p>
+              <a href="#pricing" className={styles.cta}>
+                {heroAction}
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 4v16m-7-7 7 7 7-7" />
+                </svg>
+              </a>
+            </div>
+            <HeroArtwork />
+          </div>
         </section>
+        <div className={styles.content}>
+          <Benefits />
+          <BlockShowcase />
+          <Comparison />
 
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>
-            PHOTO BOARD
-            <span className={styles.badge}>PRO</span>
-          </h2>
-          <p className={styles.note}>
-            利用資格のあるPRO会員は、PHOTO BOARDに写真を最大10枚、7種類のテーマで並べられます。公開プロフィールに掲載したボードは、ログインしていない訪問者も閲覧できます。契約終了で利用資格を失うとプロフィール上の公開と編集は停止し、ボードのデータは残ります。
-          </p>
-        </section>
+          <section id="pricing" tabIndex={-1} className={styles.pricing}>
+            <h2>PROの料金・お申し込み</h2>
+            {offer.canPurchase ? <OfferCopy offer={offer} /> : <p className={styles.priceLabel}>準備中</p>}
+            <p className={styles.note}>申し込み時に、適用される月額（税込）が決済されます。その後は毎月、自動で更新されます。</p>
+            {authNote ? (
+              <p className={styles.note}>{authNote}</p>
+            ) : offer.canPurchase || hasContract ? (
+              <PurchaseAction viewer={viewer} blocked={blocked} offer={offer} contract={contract} />
+            ) : null}
+            <p className={styles.note}>決済後、契約の反映に時間がかかる場合があります。完了画面で確認し、反映されない場合は再購入せず info@procom.jp にご連絡ください。</p>
+          </section>
 
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>
-            GALLERY PRO
-            <span className={styles.badge}>PRO</span>
-          </h2>
-          <p className={styles.note}>
-            作品を最大20枚まで掲載し、ART GALLERY・MASONRY・SLIDE・CARDの4形式から表示方法を選べます。訪問者は画像を拡大して作品の説明を読んだり、ギャラリー下部のリンクから外部サイトに移動したりできます。
-          </p>
-        </section>
-
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>開発予定</h2>
-          <p className={styles.note}>今後の有料機能は開発予定です。内容も提供時期も未定で、提供を保証しません。</p>
-        </section>
-
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>更新・解約・返金</h2>
-          <ul className={styles.list}>
-            <li>初期価格は初回加入の先着{offer.introLimit}人限定で、契約を継続する間はその料金を維持します。成立した契約が終了した後の再加入は通常価格です。適用額はStripeの決済画面でご確認ください。</li>
-            <li>料金は月額（税込）で、申し込み時に決済されます。その後は毎月、自動で更新されます。適用される月額以外に、申し込みで負担する料金はありません。</li>
-            <li>解約は、アカウント設定で「PRO契約管理」を開き、「契約を管理する」から期間末に予約できます。アカウントは残り、契約期間が終わるまでPROを利用できます。</li>
-            <li>利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害は状況に応じて返金等で対応し、法令上必要な返金は法令に従います。</li>
-            <li>退会はアカウントの削除です。退会が完了すると継続請求が停止し、契約・請求記録は法令上必要な期間保存します。</li>
-          </ul>
-          <p className={styles.links}>
-            <Link href="/terms">利用規約</Link>
-            <Link href="/privacy">プライバシーポリシー</Link>
-            <Link href="/tokusho">特定商取引法に基づく表記</Link>
-            <Link href="/withdraw">退会方法</Link>
-          </p>
-        </section>
+          <div className={styles.terms}>
+            <details>
+              <summary>初期価格・自動更新・解約・返金について</summary>
+              <ul className={styles.list}>
+                <li>初期価格は初回加入の先着{offer.introLimit}人限定で、契約を継続する間はその料金を維持します。成立した契約が終了した後の再加入は通常価格です。適用額はStripeの決済画面でご確認ください。</li>
+                <li>料金は月額（税込）で、申し込み時に決済されます。その後は毎月、自動で更新されます。適用される月額以外に、申し込みで負担する料金はありません。</li>
+                <li>解約は、アカウント設定で「PRO契約管理」を開き、「契約を管理する」から期間末に予約できます。アカウントは残り、契約期間が終わるまでPROを利用できます。</li>
+                <li>利用者都合の解約では日割り返金を行いません。誤請求、二重請求、重大なサービス障害は状況に応じて返金等で対応し、法令上必要な返金は法令に従います。</li>
+                <li>退会はアカウントの削除です。退会が完了すると継続請求が停止し、契約・請求記録は法令上必要な期間保存します。</li>
+              </ul>
+            </details>
+          </div>
+        </div>
       </main>
       <Footer />
     </>

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { addCategoryAvailability } from '@/lib/proBlocks';
+import { addCategoryAvailability, isProBlock } from '@/lib/proBlocks';
 import { hostedStripeUrl } from '@/lib/proHostedUrl';
 import { publicProOffer, readContractView } from '@/lib/proOffer';
 
@@ -94,7 +94,7 @@ for (const source of [page, card, actions]) {
 assert(actions.includes("body: '{}'") && actions.includes('/api/stripe/checkout'), '購入は空のCheckout API');
 assert(actions.includes('/api/stripe/portal'), '契約管理はPortal API');
 assert(!read('app/pro/complete/CompleteStatus.tsx').includes('/api/stripe/checkout'), '完了画面からCheckoutを作らない');
-assert(blocks.includes("edit.block === 'PhotoBoard'") && blocks.includes('photoBoardEnabled'), 'PHOTO BOARDの追加拒否は残す');
+assert(isProBlock('PhotoBoard') && blocks.includes("!photoBoardEnabled && edit.op === 'add' && isProBlock(edit.block)"), 'PHOTO BOARDの追加拒否は残す');
 assert(access.includes('paidBlockAccess('), 'PHOTO BOARDは共通権限を使う');
 assert(!access.includes('body.isAdmin'), 'クライアントの管理者フラグは見ない');
 

@@ -115,7 +115,7 @@ export async function sweepExpiredPhotos(
     }
   }
   const referencedCache = new Map<string, { profile: Set<string>; listing: Set<string> } | null>();
-  const boardCache = new Map<string, { board: unknown; gallery: unknown; menu: unknown } | null>();
+  const boardCache = new Map<string, { board: unknown; gallery: unknown; menu: unknown; music: unknown } | null>();
 
   for (const doc of snap.docs) {
     const data = doc.data();
@@ -130,7 +130,10 @@ export async function sweepExpiredPhotos(
       if (board === undefined) {
         try {
           const user = await db.collection('users').doc(uid).get();
-          board = { board: user.get('profile.photoBoard'), gallery: user.get('profile.galleryPro'), menu: user.get('profile.serviceMenu') };
+          board = {
+            board: user.get('profile.photoBoard'), gallery: user.get('profile.galleryPro'),
+            menu: user.get('profile.serviceMenu'), music: user.get('profile.music'),
+          };
           boardCache.set(uid, board);
         } catch (err: unknown) {
           console.error('photo board gc read failed:', err instanceof Error ? err.name : 'error');
@@ -138,7 +141,7 @@ export async function sweepExpiredPhotos(
         }
       }
       if (board == null) continue;
-      const action = photoBoardGcAction(uid, objectPath, board.board, bucket.name, board.gallery, board.menu);
+      const action = photoBoardGcAction(uid, objectPath, board.board, bucket.name, board.gallery, board.menu, { items: [board.music] });
       if (action === 'referenced') {
         await keep(doc.ref.delete());
         continue;

@@ -53,7 +53,7 @@ export function servicePrice(item: ServiceItem) {
   return `${Number(item.amount).toLocaleString('ja-JP')}円${item.price === 'from' ? '〜' : ''}`;
 }
 
-function validText(value: unknown, limit: number, multiline = false): value is string {
+export function validText(value: unknown, limit: number, multiline = false): value is string {
   return typeof value === 'string' && value.length <= limit && !value.includes('\0') &&
     (multiline || !/[\r\n]/.test(value));
 }

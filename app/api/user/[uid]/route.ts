@@ -72,6 +72,7 @@ import { isOnboardingBlocked } from '@/lib/onboarding';
 import { resolveSessionUid } from '@/lib/session';
 import { validateWorks } from '@/lib/works';
 import { sanitizeGalleryPro, type GalleryPro } from '@/lib/galleryPro';
+import { sanitizeMusic, type Music } from '@/lib/music';
 import { sanitizeServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
@@ -321,6 +322,7 @@ export async function GET(
       })(),
       ...(rawProfile.works ? { works: rawProfile.works } : {}),
       ...(rawProfile.galleryPro ? { galleryPro: rawProfile.galleryPro } : {}),
+      ...(rawProfile.music ? { music: rawProfile.music } : {}),
       ...(rawProfile.serviceMenu ? { serviceMenu: rawProfile.serviceMenu } : {}),
       ...(rawProfile.faq ? { faq: rawProfile.faq } : {}),
       ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
@@ -772,6 +774,24 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       }
     }
 
+    const sendsMusic = hasOwn(incomingProfileForGallery, 'music');
+    const musicCount = Array.isArray(requestedOrder) ? requestedOrder.filter(id => id === 'Music').length : 0;
+    const musicPlaced = Array.isArray(mergedSettings.sectionOrder) && mergedSettings.sectionOrder.includes('Music');
+    if (musicCount > 1 || (sendsMusic && !musicPlaced) || (musicCount && !sendsMusic && !existingProfile.music)) {
+      return NextResponse.json({ error: 'MUSICの配置と内容を確認してください。' }, { status: 400 });
+    }
+    const removeMusic = !musicPlaced && Array.isArray(requestedOrder) &&
+      Array.isArray(existingPlacement.sectionOrder) && existingPlacement.sectionOrder.includes('Music');
+    let music: Music | undefined;
+    if (sendsMusic) {
+      const result = sanitizeMusic(incomingProfileForGallery.music, uid, bucket.name, existingProfile.music);
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+      music = result.value;
+      if (!await validNewBoardImages(uid, [music], existingProfile.music ? [existingProfile.music] : [])) {
+        return NextResponse.json({ error: 'MUSICの画像をもう一度選択してください。' }, { status: 400 });
+      }
+    }
+
     const sendsMenu = hasOwn(incomingProfileForGallery, 'serviceMenu');
     const menuCount = Array.isArray(requestedOrder) ? requestedOrder.filter(id => id === 'ServiceMenu').length : 0;
     if (!boardAccess.edit && (sendsMenu || menuCount)) {
@@ -864,6 +884,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       countdowns: sendsCountdowns ? countdowns : undefined,
       galleryPro,
       serviceMenu,
+      music,
       photoBoard: photoBoardForSave,
       calendarPro: calendarProForSave,
     });
@@ -906,6 +927,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       delete cleanedProfile.calendarPerformances;
       updateProfileFields(tx, current.ref, cleanedProfile);
       if (removeGallery) tx.update(current.ref, 'profile.galleryPro', FieldValue.delete());
+      if (removeMusic) tx.update(current.ref, 'profile.music', FieldValue.delete());
       if (removeMenu) tx.update(current.ref, 'profile.serviceMenu', FieldValue.delete());
       if (hasOwn(existingProfile.settings ?? {}, 'showLiveCalendar')) {
         tx.update(current.ref, 'profile.settings.showLiveCalendar', FieldValue.delete());
@@ -932,8 +954,10 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
         })
       );
     }
-    if (prunePhotoBoardImages || galleryPro || removeGallery || serviceMenu || removeMenu) {
+    if (prunePhotoBoardImages || galleryPro || removeGallery || serviceMenu || removeMenu || music || removeMusic) {
       const removedBoardImages = [
+        ...(music || removeMusic ? removedPhotoBoardImagePaths(
+          { items: [existingProfile.music] }, { items: [music] }, uid, bucket.name) : []),
         ...(prunePhotoBoardImages ? removedPhotoBoardImagePaths(existingProfile.photoBoard, photoBoardForSave, uid, bucket.name) : []),
         ...(galleryPro || removeGallery ? removedPhotoBoardImagePaths(existingProfile.galleryPro, galleryPro, uid, bucket.name) : []),
         ...(serviceMenu || removeMenu ? removedPhotoBoardImagePaths(existingProfile.serviceMenu, serviceMenu, uid, bucket.name) : []),
@@ -944,9 +968,10 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
           const board = fresh.get('profile.photoBoard');
           const gallery = fresh.get('profile.galleryPro');
           const menu = fresh.get('profile.serviceMenu');
+          const musicImages = { items: [fresh.get('profile.music')] };
           await Promise.all(
             [...new Set(removedBoardImages)].map(async (objectPath) => {
-              if (photoBoardGcAction(uid, objectPath, board, bucket.name, gallery, menu) !== 'orphan') return;
+              if (photoBoardGcAction(uid, objectPath, board, bucket.name, gallery, menu, musicImages) !== 'orphan') return;
               await bucket.file(objectPath).delete({ ignoreNotFound: true });
             })
           );
@@ -971,6 +996,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       ...(storesProductsForSave ? { storesProducts: storesProductsForSave } : {}),
       ...(storesProductsSettingsForSave ? { storesProductsSettings: storesProductsSettingsForSave } : {}),
       ...(galleryPro ? { galleryPro } : {}),
+      ...(music ? { music } : {}),
       ...(serviceMenu ? { serviceMenu } : {}),
       ...(prunePhotoBoardImages ? { photoBoard: photoBoardForSave } : {}),
       ...(calendarProForSave ? { calendarPro: calendarProForSave } : {}),

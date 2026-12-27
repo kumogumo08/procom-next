@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
-import { BlockInfoPopup } from './BlockPlacementControls';
-import { releaseIfOrphan, uploadBoardPhoto } from '@/lib/photoBoardUpload';
+import BlockEditorTabs from './BlockEditorTabs';
+import BlockImageField from './BlockImageField';
+import { blockImageSrc, releaseIfOrphan } from '@/lib/photoBoardUpload';
 import {
   SERVICE_LENGTH, SERVICE_LIMIT, SERVICE_PRICES, SERVICE_STATUS, SERVICE_THEMES,
   isServiceUrl, newService, serviceItemError, servicePrice, suggestedServiceButton,
@@ -24,7 +25,7 @@ function ServiceCard({ item }: { item: ServiceItem }) {
   const link = item.status !== 'paused' && isServiceUrl(item.url);
   return (
     <article className={styles.card}>
-      {item.imageUrl && <Image src={item.imageUrl} alt="" width={640} height={640} unoptimized />}
+      {item.imageUrl && <Image src={blockImageSrc(item.imageUrl)} alt="" width={640} height={640} unoptimized />}
       <div className={styles.body}>
         <span className={styles.status} data-status={item.status}>{SERVICE_STATUS[item.status]}</span>
         <h3>{item.name.trim() || 'サービス名'}</h3>
@@ -48,28 +49,8 @@ function Editor({ value, saving, onChange, onUploading }: Props & { value: Servi
   const id = 'service-menu-panel';
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const mounted = useRef(false);
-  const tabs = useRef<HTMLDivElement>(null);
-  const file = useRef<HTMLInputElement>(null);
   const index = Math.min(selected, items.length - 1);
   const item = items[index];
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      onUploading(false);
-    };
-  }, [onUploading]);
-  useEffect(() => {
-    const active = tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (active && tabs.current) tabs.current.scrollLeft = active.offsetLeft - tabs.current.clientWidth / 2 + active.offsetWidth / 2;
-  }, [index]);
-
-  function select(i: number) {
-    setSelected(i);
-    setError('');
-  }
 
   function edit(patch: Partial<ServiceItem>) {
     onChange({ theme, items: items.map((row, i) => i === index ? { ...row, ...patch } : row) });
@@ -80,41 +61,14 @@ function Editor({ value, saving, onChange, onUploading }: Props & { value: Servi
     next.splice(index, 1);
     next.splice(index + delta, 0, item);
     onChange({ theme, items: next });
-    select(index + delta);
+    setSelected(index + delta);
   }
 
   function remove() {
     const next = items.filter((_, i) => i !== index);
     onChange({ theme, items: next });
-    select(Math.max(0, Math.min(index, next.length - 1)));
+    setSelected(Math.max(0, Math.min(index, next.length - 1)));
     void releaseIfOrphan(item.imageUrl, next);
-  }
-
-  function setImage(imageUrl: string) {
-    edit({ imageUrl });
-    setError('');
-    void releaseIfOrphan(item.imageUrl, items.filter((_, i) => i !== index));
-  }
-
-  async function upload(input: HTMLInputElement) {
-    const image = input.files?.[0];
-    input.value = '';
-    if (!image || busy) return;
-    setBusy(true);
-    onUploading(true);
-    setError('');
-    try {
-      const url = await uploadBoardPhoto(image);
-      if (mounted.current) setImage(url);
-      else void releaseIfOrphan(url, []);
-    } catch (err) {
-      if (mounted.current) setError(err instanceof Error ? err.message : '画像を追加できませんでした。');
-    } finally {
-      if (mounted.current) {
-        setBusy(false);
-        onUploading(false);
-      }
-    }
   }
 
   const amountRequired = item?.price === 'fixed' || item?.price === 'from';
@@ -131,25 +85,11 @@ function Editor({ value, saving, onChange, onUploading }: Props & { value: Servi
         <strong>メニュー {items.length} / {SERVICE_LIMIT}</strong>
         <button type="button" disabled={items.length >= SERVICE_LIMIT} onClick={() => {
           onChange({ theme, items: [...items, newService()] });
-          select(items.length);
+          setSelected(items.length);
         }}>＋ メニューを追加</button>
       </div>
-      {!!items.length && <div className={styles.tabs} role="tablist" aria-label="メニューを選択" ref={tabs}>
-        {items.map((row, i) => (
-          <button key={i} type="button" id={id + '-tab-' + i} role="tab" aria-selected={index === i}
-            tabIndex={index === i ? 0 : -1} aria-controls={id} onClick={() => select(i)}
-            onKeyDown={event => {
-              const target = { ArrowRight: (i + 1) % items.length, ArrowLeft: (i + items.length - 1) % items.length,
-                Home: 0, End: items.length - 1 }[event.key];
-              if (target === undefined) return;
-              event.preventDefault();
-              select(target);
-              tabs.current?.querySelectorAll('button')[target]?.focus();
-            }}>
-            {i + 1}. {row.name.trim() || '未入力'}
-          </button>
-        ))}
-      </div>}
+      {!!items.length && <BlockEditorTabs panelId={id} label="メニューを選択" selected={index} onSelect={setSelected}
+        tabs={items.map((row, i) => ({ label: `${i + 1}. ${row.name.trim() || '未入力'}` }))} />}
       {item && <div role="tabpanel" id={id} aria-labelledby={id + '-tab-' + index} className={styles.fields}>
         <div className={styles.actions}>
           <button type="button" disabled={index === 0} onClick={() => move(-1)}>← 前へ</button>
@@ -160,23 +100,9 @@ function Editor({ value, saving, onChange, onUploading }: Props & { value: Servi
           <input required maxLength={SERVICE_LENGTH.name} placeholder="例：SNSアイコン制作" value={item.name}
             onChange={e => edit({ name: e.target.value })} />
         </label>
-        <div className={styles.imageLabel}>
-          サービス画像
-          <BlockInfoPopup id="service-menu-image-info" label="サービス画像">
-            <strong>推奨画像サイズ：1024 × 1024px（正方形）</strong>
-            正方形の画像が表示枠に最適です。縦長・横長の画像も、切り取らずに全体を表示します。
-          </BlockInfoPopup>
-        </div>
-        <div className={styles.imageTools} data-theme={theme}>
-          {item.imageUrl && <Image src={item.imageUrl} width={48} height={48} alt="選択中の画像" unoptimized />}
-          <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="サービス画像"
-            onChange={e => void upload(e.currentTarget)} />
-          <button type="button" onClick={() => file.current?.click()}>
-            {busy ? '追加中…' : item.imageUrl ? '画像を変更' : '＋ 画像を追加'}
-          </button>
-          {item.imageUrl && <button type="button" onClick={() => setImage('')}>画像を外す</button>}
-          {error && <p role="alert">{error}</p>}
-        </div>
+        <BlockImageField key={index} label="サービス画像" id="service-menu-image-info"
+          imageUrl={item.imageUrl} theme={theme} otherItems={items.filter((_, i) => i !== index)}
+          onChange={imageUrl => edit({ imageUrl })} busy={busy} setBusy={setBusy} onUploading={onUploading} />
         <div className={styles.pair}>
           <label>料金
             <select value={item.price} onChange={e => {

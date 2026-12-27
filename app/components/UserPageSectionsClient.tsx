@@ -117,6 +117,7 @@ const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock')
 const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
 import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
 import { EMPTY_GALLERY, type GalleryPro } from '@/lib/galleryPro';
+import { newMusic, validateMusic, type Music } from '@/lib/music';
 import { newService, validateServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { isProBlock } from '@/lib/proBlocks';
 import { validateFaq, type Faq } from '@/lib/faq';
@@ -126,6 +127,7 @@ import FaqBlock from './FaqBlock';
 import CountdownBlock from './CountdownBlock';
 
 const GalleryProBlock = dynamic(() => import('@/components/GalleryProBlock'));
+const MusicBlock = dynamic(() => import('@/components/MusicBlock'));
 const ServiceMenuBlock = dynamic(() => import('@/components/ServiceMenuBlock'));
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
 const UnsavedChangesLeaveGuard = dynamic(() => import('@/components/UnsavedChangesLeaveGuard'));
@@ -163,6 +165,7 @@ type Profile = {
   countdowns?: Countdowns;
   galleryPro?: GalleryPro;
   serviceMenu?: ServiceMenu;
+  music?: Music;
   photoBoard?: PhotoBoard;
   calendarPro?: CalendarProEvent[];
   bannerLinks?: BannerLink[];
@@ -297,6 +300,7 @@ function buildDraftSavePayload(
   if (Object.prototype.hasOwnProperty.call(draft, 'storesProductsSettings')) {
     payload.storesProductsSettings = draft.storesProductsSettings ?? { description: '', shopUrl: '' };
   }
+  if (draft.music) payload.music = draft.music;
   if (draft.works) payload.works = draft.works;
   if (includePhotoBoard && draft.galleryPro) payload.galleryPro = draft.galleryPro;
   if (includePhotoBoard && draft.serviceMenu) payload.serviceMenu = draft.serviceMenu;
@@ -718,6 +722,7 @@ export default function UserPageSectionsClient({
   const photosDirty = photosChanged(savedPhotos, photos);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [galleryUploading, setGalleryUploading] = useState(false);
+  const [musicUploading, setMusicUploading] = useState(false);
   const [menuUploading, setMenuUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formEpoch, setFormEpoch] = useState(0);
@@ -786,6 +791,9 @@ export default function UserPageSectionsClient({
       }
       if (edit.block === 'GalleryPro') {
         updateDraftProfile({ galleryPro: edit.op === 'add' ? EMPTY_GALLERY : undefined });
+      }
+      if (edit.block === 'Music') {
+        updateDraftProfile({ music: edit.op === 'add' ? newMusic() : undefined });
       }
       if (edit.block === 'ServiceMenu') {
         updateDraftProfile({ serviceMenu: edit.op === 'add' ? { theme: 'SIMPLE', items: [newService()] } : undefined });
@@ -1064,7 +1072,7 @@ export default function UserPageSectionsClient({
   );
 
   const isDirty = profileDirty || photosDirty || addingPhotos;
-  const uploading = galleryUploading || menuUploading || addingPhotos;
+  const uploading = galleryUploading || musicUploading || menuUploading || addingPhotos;
 
   const saveDraftProfile = useCallback(async (
     onError?: (error: DraftSaveError) => void,
@@ -1098,6 +1106,10 @@ export default function UserPageSectionsClient({
         if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
         const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
         if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
+        if (draft.music) {
+          const error = validateMusic(draft.music, profile.music);
+          if (error) return fail({ kind: 'validation', message: error, blockName: BLOCK_LABELS.Music });
+        }
         if (photoBoardEnabled && draft.serviceMenu) {
           const menuError = validateServiceMenu(draft.serviceMenu);
           if (menuError) return fail({ kind: 'validation', message: menuError, blockName: BLOCK_LABELS.ServiceMenu });
@@ -1137,6 +1149,7 @@ export default function UserPageSectionsClient({
         storesProductsSettings?: StoresProductsSettings;
         galleryPro?: GalleryPro;
         serviceMenu?: ServiceMenu;
+        music?: Music;
         photoBoard?: PhotoBoard;
         calendarPro?: CalendarProEvent[];
       };
@@ -1221,6 +1234,8 @@ export default function UserPageSectionsClient({
       if (draft.works) savedProfile.works = draft.works;
       if (data.galleryPro) savedProfile.galleryPro = data.galleryPro;
       else if (!draft.galleryPro) delete savedProfile.galleryPro;
+      if (data.music) savedProfile.music = data.music;
+      else if (!draft.music) delete savedProfile.music;
       if (data.serviceMenu) savedProfile.serviceMenu = data.serviceMenu;
       else if (!draft.serviceMenu) delete savedProfile.serviceMenu;
       if (draft.faq) savedProfile.faq = draft.faq;
@@ -1427,6 +1442,11 @@ export default function UserPageSectionsClient({
         <FaqBlock value={draftProfile.faq} editable={isEditable && photoBoardEnabled}
           onChange={faq => updateDraftProfile({ faq })} />
       ) : null,
+      Music: (
+        <MusicBlock value={draftProfile.music} editable={isEditable}
+          saving={isSaving} onUploading={setMusicUploading}
+          onChange={music => updateDraftProfile({ music })} />
+      ),
       ServiceMenu: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
         <ServiceMenuBlock value={draftProfile.serviceMenu} editable={isEditable && photoBoardEnabled}
           saving={isSaving} onUploading={setMenuUploading}
@@ -1624,7 +1644,7 @@ export default function UserPageSectionsClient({
       if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
-        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro'}>
+        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music'}>
           {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}

@@ -1,3 +1,4 @@
+import { assertClientEmulator } from '@/lib/firebaseEmulator';
 import { PRODUCT_IMAGE_MAX_BYTES } from '@/lib/productGallery';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -57,9 +58,20 @@ async function preparePhoto(file: File): Promise<File> {
   return new File([blob], `photo.${ext}`, { type: blob.type || outputType });
 }
 
-export const releaseIfOrphan = async (url: string | undefined, nextItems: readonly { imageUrl: string }[]) => {
+// 保存・所有者確認には正規URLを使い、Emulatorでの表示だけローカルStorageに向ける。
+export function blockImageSrc(url: string): string {
+  if (process.env.NEXT_PUBLIC_PROCOM_EMULATOR !== '1') return url;
+  const { storageHost, storageBucket } = assertClientEmulator();
+  const prefix = `https://firebasestorage.googleapis.com/v0/b/${storageBucket}/`;
+  return url.startsWith(prefix) ? url.replace(prefix, `http://${storageHost}/v0/b/${storageBucket}/`) : url;
+}
+
+export type ImageEndpoint = '/api/photo-board/image' | '/api/music/image';
+
+export const releaseIfOrphan = async (url: string | undefined, nextItems: readonly { imageUrl: string }[],
+  endpoint: ImageEndpoint = '/api/photo-board/image') => {
   if (!url || nextItems.some((item) => item.imageUrl === url)) return;
-  await fetch('/api/photo-board/image', {
+  await fetch(endpoint, {
     method: 'DELETE',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -67,11 +79,11 @@ export const releaseIfOrphan = async (url: string | undefined, nextItems: readon
   }).catch(() => undefined);
 };
 
-export async function uploadBoardPhoto(file: File): Promise<string> {
+export async function uploadBoardPhoto(file: File, endpoint: ImageEndpoint = '/api/photo-board/image'): Promise<string> {
   const prepared = await preparePhoto(file);
   const body = new FormData();
   body.append('file', prepared);
-  const res = await fetch('/api/photo-board/image', {
+  const res = await fetch(endpoint, {
     method: 'POST',
     credentials: 'include',
     body,

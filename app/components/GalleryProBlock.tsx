@@ -159,7 +159,10 @@ function GalleryEditor({ value = EMPTY_GALLERY, saving, onChange, onUploading }:
 
   return (
     <section style={cardBase} className={styles.root}>
-      <h2 data-block-title>GALLERY PRO</h2>
+      <h2 data-block-title="">
+        <span data-block-handle-slot="" style={{ display: 'contents' }} />
+        <span>GALLERY PRO</span>
+      </h2>
       <fieldset disabled={saving || !!progress} className={styles.editor}>
         <label>ブロックタイトル<input maxLength={GALLERY_LENGTH.title} value={value.title}
           onChange={e => update({ title: e.target.value })} /></label>

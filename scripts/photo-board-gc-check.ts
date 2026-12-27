@@ -57,7 +57,8 @@ const uploadedAt = 1_700_000_000_000;
 assert(uploadedAt + retentionMs > uploadedAt, 'アップロード直後は期限前');
 
 const photoGc = read('app/lib/photoGc.ts');
-const imageRoute = read('app/api/photo-board/image/route.ts');
+const imageRoute = read('app/lib/blockImageServer.ts');
+assert(read('app/api/photo-board/image/route.ts').includes("blockImageHandlers('PhotoBoard')"), 'PHOTO BOARD用の権限を指定する');
 const userRoute = read('app/api/user/[uid]/route.ts');
 const page = read('app/user/[uid]/page.tsx');
 const deletion = read('app/lib/accountDeletion.ts');

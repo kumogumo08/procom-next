@@ -8,6 +8,7 @@ import 'server-only';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { bucket, db } from '@/lib/firebase-admin';
 import { sanitizeGalleryPro } from '@/lib/galleryPro';
+import { sanitizeMusic } from '@/lib/music';
 import { sanitizeServiceMenu } from '@/lib/serviceMenu';
 import { coercePhotoBoard } from '@/lib/photoBoard';
 import { hidePhotoBoard, photoBoardAccess, photoBoardBilling, photoBoardUsesContract, photoBoardViewerAccess, type PhotoBoardAccessInput } from '@/lib/photoBoardAccess';
@@ -70,11 +71,15 @@ async function readOwnerAccess(
   return photoBoardAccess(input);
 }
 
-export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; serviceMenu?: unknown; settings?: unknown }>(
+export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; serviceMenu?: unknown; music?: unknown; settings?: unknown }>(
   profile: T,
   ownerUid: string,
   viewerUid: string | null,
 ): Promise<{ profile: T; access: PaidBlockAccess }> {
+  if (profile.music !== undefined) {
+    const music = sanitizeMusic(profile.music, ownerUid, bucket.name, profile.music);
+    profile = { ...profile, music: music.ok ? music.value : undefined };
+  }
   const memberAccess = memberPhotoBoardEnabled();
   if (!memberAccess && viewerUid !== ownerUid) {
     return { profile: hidePhotoBoard(profile), access: { edit: false, show: false } };

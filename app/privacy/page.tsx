@@ -80,6 +80,7 @@ const PrivacyPolicy: FC = () => {
             LIVE CALENDARのYouTube連携では、YouTube API ServicesへチャンネルID・動画IDを送信し、公開配信予定のタイトル、開始予定時刻、公開状態を取得します。
             連携設定と公開予定はFirestoreに保存します。公開プロフィールのカレンダーには確認から24時間以内の予定を表示し、期限切れの予定は定期処理で削除します。
             連携設定はカレンダーの編集画面から解除できます。掲載・削除に関するお問い合わせはヘルプページで受け付けます。
+            MUSIC PROでは動画の登録・確認時やプロフィール表示時に動画IDをYouTube API Servicesに送信します。公開動画のタイトル、チャンネル名、サムネイルURLと埋め込み可否は最長24時間メモリに保持します。サムネイルの表示や試聴の際はYouTubeにIPアドレスなどが送信されます。
             YouTubeによる情報の取り扱いは、<a href="https://policies.google.com/privacy?hl=ja" className="text-blue-600 underline">Googleプライバシーポリシー</a>をご確認ください。
           </p>
 

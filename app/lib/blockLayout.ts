@@ -33,6 +33,7 @@ export const BLOCK_TYPES = [
   'PhotoBoard',
   'GalleryPro',
   'Music',
+  'MusicPro',
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -61,6 +62,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   PhotoBoard: 'PHOTO BOARD',
   GalleryPro: 'GALLERY PRO',
   Music: 'MUSIC',
+  MusicPro: 'MUSIC PRO',
 };
 
 /** 新形式の現在バージョン。旧データには書き込まない。 */

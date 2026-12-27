@@ -1,3 +1,4 @@
+import { musicProImages } from './musicPro';
 import { limitImageRequest, MULTIPART_OVERHEAD, discardUpload, imageUploadResponse, readImageFile, validateImage } from '@/lib/imageUpload';
 import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { NextRequest, NextResponse } from 'next/server';
@@ -119,7 +120,7 @@ async function remove(req: NextRequest, source: ImageSource) {
 
   const snap = await db.collection('users').doc(uid).get();
   const action = photoBoardGcAction(uid, parsed.objectPath, snap.get('profile.photoBoard'), bucket.name,
-    snap.get('profile.galleryPro'), snap.get('profile.serviceMenu'), { items: [snap.get('profile.music')] });
+    snap.get('profile.galleryPro'), snap.get('profile.serviceMenu'), { items: [snap.get('profile.music'), ...musicProImages(snap.get('profile.musicPro'))] });
   if (action !== 'orphan') {
     return NextResponse.json({ kept: true });
   }

@@ -8,6 +8,7 @@ import 'server-only';
 import { readUserSuspended } from '@/lib/accountSuspension';
 import { bucket, db } from '@/lib/firebase-admin';
 import { sanitizeGalleryPro } from '@/lib/galleryPro';
+import { sanitizeMusicPro } from '@/lib/musicPro';
 import { sanitizeMusic } from '@/lib/music';
 import { sanitizeServiceMenu } from '@/lib/serviceMenu';
 import { coercePhotoBoard } from '@/lib/photoBoard';
@@ -71,7 +72,7 @@ async function readOwnerAccess(
   return photoBoardAccess(input);
 }
 
-export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; serviceMenu?: unknown; music?: unknown; settings?: unknown }>(
+export async function photoBoardProfileForViewer<T extends { photoBoard?: unknown; galleryPro?: unknown; serviceMenu?: unknown; music?: unknown; musicPro?: unknown; settings?: unknown }>(
   profile: T,
   ownerUid: string,
   viewerUid: string | null,
@@ -90,6 +91,10 @@ export async function photoBoardProfileForViewer<T extends { photoBoard?: unknow
   if (profile.serviceMenu !== undefined) {
     const menu = sanitizeServiceMenu(profile.serviceMenu, ownerUid, bucket.name);
     profile = { ...profile, serviceMenu: menu.ok ? menu.value : undefined };
+  }
+  if (profile.musicPro !== undefined) {
+    const music = sanitizeMusicPro(profile.musicPro, ownerUid, bucket.name);
+    profile = { ...profile, musicPro: music.ok ? music.value : undefined };
   }
   if (profile.galleryPro !== undefined) {
     const gallery = sanitizeGalleryPro(profile.galleryPro, ownerUid, bucket.name);

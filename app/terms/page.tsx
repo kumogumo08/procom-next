@@ -116,14 +116,14 @@ const TermsPage: FC = () => {
             が適用されます。配信日時や掲載内容は配信者によって変更される場合があります。
           </p>
 
-          <h2 className="text-xl font-semibold border-b border-gray-300 mt-8 mb-2">第12条（YouTube予定連携）</h2>
+          <h2 className="text-xl font-semibold border-b border-gray-300 mt-8 mb-2">第12条（YouTube連携）</h2>
           <p>
-            LIVE CALENDARのYouTube連携はYouTube API Servicesを利用します。ユーザーはこの連携を利用することで、
+            LIVE CALENDARとMUSIC PROのYouTube連携はYouTube API Servicesを利用します。ユーザーはこの連携を利用することで、
             <a href="https://www.youtube.com/t/terms" className="text-blue-600 underline hover:text-blue-800">YouTube利用規約</a>
-            に従うことに同意します。公開予定を掲載する権限を有するチャンネルを登録してください。
+            に従うことに同意します。公開予定を掲載する権限を有するチャンネルを登録してください。MUSIC PROでは掲載権限のある楽曲・画像を使用し、動画の視聴に課金しないでください。
           </p>
           <p className="text-right text-sm text-gray-500 mt-12">
-            最終更新日：2026年11月28日
+            最終更新日：2026年12月27日
           </p>
         </div>
       </main>

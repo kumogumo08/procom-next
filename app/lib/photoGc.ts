@@ -1,3 +1,4 @@
+import { musicProImages } from './musicPro';
 import 'server-only';
 
 import { createHash } from 'crypto';
@@ -115,7 +116,7 @@ export async function sweepExpiredPhotos(
     }
   }
   const referencedCache = new Map<string, { profile: Set<string>; listing: Set<string> } | null>();
-  const boardCache = new Map<string, { board: unknown; gallery: unknown; menu: unknown; music: unknown } | null>();
+  const boardCache = new Map<string, { board: unknown; gallery: unknown; menu: unknown; music: unknown[] } | null>();
 
   for (const doc of snap.docs) {
     const data = doc.data();
@@ -132,7 +133,7 @@ export async function sweepExpiredPhotos(
           const user = await db.collection('users').doc(uid).get();
           board = {
             board: user.get('profile.photoBoard'), gallery: user.get('profile.galleryPro'),
-            menu: user.get('profile.serviceMenu'), music: user.get('profile.music'),
+            menu: user.get('profile.serviceMenu'), music: [user.get('profile.music'), ...musicProImages(user.get('profile.musicPro'))],
           };
           boardCache.set(uid, board);
         } catch (err: unknown) {
@@ -141,7 +142,7 @@ export async function sweepExpiredPhotos(
         }
       }
       if (board == null) continue;
-      const action = photoBoardGcAction(uid, objectPath, board.board, bucket.name, board.gallery, board.menu, { items: [board.music] });
+      const action = photoBoardGcAction(uid, objectPath, board.board, bucket.name, board.gallery, board.menu, { items: board.music });
       if (action === 'referenced') {
         await keep(doc.ref.delete());
         continue;

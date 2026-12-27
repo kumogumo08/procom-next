@@ -25,6 +25,7 @@ import {
   visibleProfileBio,
 } from '@/lib/userSeo';
 import { resolveVerifiedBaseProducts, resolveVerifiedBaseShopUrl } from '@/lib/baseProductDns';
+import { profileVideos } from '@/lib/musicProYouTubeServer';
 import { photoBoardViewerAccess } from '@/lib/photoBoardAccess';
 import { hasUnlimitedBlockPlacement, memberPhotoBoardEnabled, photoBoardProfileForViewer } from '@/lib/photoBoardAccessServer';
 import { calendarProAccess, calendarProPlacementSettings, calendarProProfileForViewer } from '@/lib/calendarProAccess';
@@ -247,6 +248,7 @@ export default async function UserPage({
         initialCalendarProYouTube={youtube}
         calendarProTwitchEnabled={twitchEnabled}
         initialCalendarProTwitch={twitch}
+        initialMusicVideos={photoBoardVisible && initialSectionOrder.includes('MusicPro') ? await profileVideos(initialProfile.musicPro) : {}}
         initialProfile={initialProfile}
         initialSectionOrder={initialSectionOrder}
         hasFreeBlockLimit={hasFreeBlockLimit}

@@ -642,6 +642,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   StoresProducts: 'S',
   ServiceMenu: '📋',
   Music: '♫',
+  MusicPro: '♬',
   WORKS: '💼',
   FAQ: '💬',
   Countdown: '⏳', Countdown2: '⏳', Countdown3: '⏳',

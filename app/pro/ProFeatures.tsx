@@ -4,6 +4,7 @@ import { COUNTDOWN_IDS, isCountdown } from '@/lib/countdown';
 import { FAQ_LIMIT } from '@/lib/faq';
 import { GALLERY_LAYOUTS, GALLERY_LIMIT } from '@/lib/galleryPro';
 import { MAX_PHOTO_BOARD_ITEMS, PHOTO_BOARD_THEMES } from '@/lib/photoBoard';
+import { MUSIC_SERVICES, TRACK_LIMIT } from '@/lib/musicPro';
 import { PRO_BLOCKS } from '@/lib/proBlocks';
 import { SERVICE_LIMIT, SERVICE_THEMES } from '@/lib/serviceMenu';
 
@@ -70,7 +71,19 @@ function ServiceMenuExample() {
   );
 }
 
+function MusicExample() {
+  return (
+    <div className={styles.service}>
+      <span>♫ TRACK 01</span>
+      <b>Summer night</b>
+      <small>▶ YouTube動画で試聴</small>
+      <div>聴く ↗　 購入する ↗</div>
+    </div>
+  );
+}
+
 const examples = {
+  MusicPro: { Preview: MusicExample, limit: `最大${TRACK_LIMIT}件・${MUSIC_SERVICES.length}サービス` },
   ServiceMenu: { Preview: ServiceMenuExample, limit: `最大${SERVICE_LIMIT}件・${SERVICE_THEMES.length}テーマ` },
   PhotoBoard: { Preview: PhotoBoard, limit: `最大${MAX_PHOTO_BOARD_ITEMS}枚・${PHOTO_BOARD_THEMES.length}テーマ` },
   GalleryPro: { Preview: Gallery, limit: `最大${GALLERY_LIMIT}枚・${GALLERY_LAYOUTS.length}形式` },

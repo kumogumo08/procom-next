@@ -22,6 +22,7 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
   ProductGallery: '商品を画像で一覧表示し、気になる商品を見つけやすくします。',
   BaseProducts: 'BASEの商品を紹介し、購入ページへスムーズに案内できます。',
   StoresProducts: 'STORESの商品を紹介し、気になる商品をショップで確認してもらえます。',
+  MusicPro: '楽曲・アルバムを最大20件紹介できます。YouTubeの動画情報を自動表示し、試聴や5サービスの配信・購入先へ案内できます。',
   Music: '自分の楽曲やお気に入りの音楽を、配信・購入先へのリンクとともに紹介できます。',
   ServiceMenu: '料金や納期、受付状況をまとめて掲載し、サービスごとに依頼先へ案内できます。',
   WORKS: 'これまでの活動実績をまとめ、仕事を依頼したい人に得意分野を伝えられます。',
@@ -69,7 +70,7 @@ export const BLOCK_ADD_CATEGORIES = [
     id: 'music-voice',
     label: 'MUSIC・VOICE',
     description: 'アーティストと楽曲の紹介・配信先へのリンク',
-    blocks: ['Music'],
+    blocks: ['Music', 'MusicPro'],
   },
 ] as const satisfies readonly {
   id: string;

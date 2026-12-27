@@ -5,6 +5,9 @@ import { hidePhotoBoard } from '@/lib/photoBoardAccess';
 import { isProBlock } from '@/lib/proBlocks';
 import { MUSIC_THEMES, musicService, musicTrackFields, newMusic, sanitizeMusic, suggestedMusicLabel } from '@/lib/music';
 
+import { automaticTitles, validateMusicPro, musicProImages, newMusicPro, releaseType, sanitizeMusicPro, serviceFields, serviceSlot, updateService, videoId } from '@/lib/musicPro';
+import { photoBoardGcAction } from '@/lib/photoBoard';
+
 const uid = 'music_owner';
 const bucket = 'demo-music';
 const path = 'photo-board/music_owner/11111111-2222-4333-8444-555555555555.webp';
@@ -82,3 +85,69 @@ for (const [url, label] of Object.entries({
 assert.deepEqual(sanitizeMusic({ ...music, extra: 'ignored', links: [{ ...link, title: ' 星の舟 ', label: ' 試聴する ' }] }, uid, bucket),
   { ok: true, value: { ...music, links: [link] } });
 console.log('music-check ok');
+
+const destination = { url: 'https://music.youtube.com/watch?v=abcdefghijk', label: '' };
+const song = { title: '夜空', imageUrl, description: '', links: Array(6).fill(destination) };
+const pro = { ...newMusicPro(), artist: '星', tracks: Array(20).fill(song) };
+const checkPro = (raw: unknown) => sanitizeMusicPro(raw, uid, bucket);
+for (const theme of MUSIC_THEMES) assert(checkPro({ ...pro, theme }).ok);
+assert(!checkPro({ ...pro, tracks: Array(21).fill(song) }).ok);
+for (const patch of [{ links: Array(7).fill(destination) }, { title: ' ', links: [] }, { imageUrl: destination.url },
+  { links: [{ url: 'javascript:alert(1)', label: '' }] }, { links: [null] }]) {
+  assert(!checkPro({ ...pro, tracks: [{ ...song, ...patch }] }).ok);
+}
+assert(!sanitizeMusicPro(pro, 'other', bucket).ok);
+assert.deepEqual(checkPro({ ...pro, audio: 'invalid' }), { ok: true, value: pro });
+assert.equal(photoBoardGcAction(uid, path, { items: musicProImages(pro) }, bucket), 'referenced');
+const previewLink = { ...destination, preview: true };
+assert(checkPro({ ...pro, tracks: [{ ...song, links: [previewLink] }] }).ok);
+assert(!checkPro({ ...pro, tracks: [{ ...song, links: [previewLink, previewLink] }] }).ok);
+assert(!checkPro({ ...pro, tracks: [{ ...song, links: [{ ...previewLink, url: oldLink.url }] }] }).ok);
+assert.equal(videoId(destination.url), 'abcdefghijk');
+assert.equal(videoId('https://youtu.be/abcdefghijk'), 'abcdefghijk');
+for (const url of ['https://youtube.com.evil.test/watch?v=abcdefghijk', 'https://youtu.be@evil.test/abcdefghijk',
+  'https://youtube.com/watch?v=abc', 'https://127.0.0.1/watch?v=abcdefghijk']) assert.equal(videoId(url), null);
+assert.equal(releaseType(destination.url), 'video');
+assert.equal(releaseType('https://www.youtube.com/playlist?list=PL123'), 'playlist');
+assert.equal(releaseType('https://open.spotify.com/album/demo'), 'album');
+assert.equal(releaseType('https://music.apple.com/jp/album/demo/123?i=456'), 'single');
+const auto = { ...song, kind: 'video', title: '', links: [previewLink] };
+const automatic = { ...newMusicPro(), tracks: [auto] };
+assert.deepEqual(checkPro({ ...automatic, tracks: [{ ...auto, thumbnail: 'bad', expiresAt: 1, channel: 'bad' }] }),
+  { ok: true, value: automatic });
+const album = { ...auto, kind: 'album' as const, links: [oldLink, previewLink] };
+const release = { ...newMusicPro(), tracks: [album] };
+const info = { title: '動画名', channel: '', thumbnail: '', embeddable: true, expiresAt: Date.now() + 60000 };
+const videos = { abcdefghijk: info };
+assert(validateMusicPro(release));
+assert.equal(validateMusicPro(release, automaticTitles([album], undefined, videos)), null);
+assert.equal(validateMusicPro(release, automaticTitles([album], release)), null);
+assert.deepEqual(automaticTitles([album, album], release), [true, false]);
+assert.deepEqual(automaticTitles([album], undefined, { abcdefghijk: { ...info, expiresAt: 0 } }), [false]);
+assert.deepEqual(automaticTitles([{ ...album, links: [{ ...previewLink, url: 'https://youtu.be/ABCDEFGHIJK' }] }],
+  release, videos), [false]);
+assert.deepEqual(checkPro(release), { ok: true, value: release });
+assert.equal(validateMusicPro({ ...release, tracks: [{ ...album, title: '手入力' }] }), null);
+const legacyLinks = [
+  { url: 'https://soundcloud.com/demo/song', label: '旧リンク' }, destination, previewLink,
+];
+assert.deepEqual(serviceFields(legacyLinks).extra, [0, 2]);
+const apple = 'https://music.apple.com/jp/album/demo/123';
+assert.equal(serviceSlot(apple), 'Apple Music');
+assert.equal(serviceSlot(apple + '?app=itunes'), 'iTunes Store');
+assert.equal(serviceSlot('https://itunes.apple.com/jp/album/demo/123'), 'iTunes Store');
+assert.equal(serviceSlot('https://open.spotify.com/track/demo'), 'Spotify');
+assert.equal(serviceSlot('https://music.amazon.co.jp/albums/demo'), 'Amazon Music');
+assert.equal(serviceSlot('https://youtu.be/abcdefghijk'), 'YouTube');
+assert.equal(serviceSlot(destination.url), 'YouTube');
+assert.equal(serviceSlot('https://spotify.com.example.org/track/demo'), undefined);
+const withApple = updateService(legacyLinks, 'Apple Music', apple, true);
+const saved = checkPro({ ...pro, tracks: [{ ...song, links: withApple }] });
+assert(saved.ok);
+assert.deepEqual(saved.value.tracks[0].links, [...legacyLinks, { url: apple, label: '' }]);
+assert.deepEqual(updateService(withApple, 'Apple Music', '', true), legacyLinks);
+assert(!checkPro({ ...pro, tracks: [{ ...song, links: updateService([], 'Spotify', apple, true) }] }).ok);
+const proOrder = ['Music', 'MusicPro'] as const;
+assert.deepEqual(addBlock(proOrder, 'MusicPro'), proOrder);
+assert.deepEqual(hidePhotoBoard({ musicPro: pro, settings: { sectionOrder: proOrder } }), { settings: { sectionOrder: ['Music'] } });
+console.log('MUSIC PRO OK');

@@ -117,6 +117,7 @@ const BaseProductsBlock = dynamic(() => import('@/components/BaseProductsBlock')
 const StoresProductsBlock = dynamic(() => import('@/components/StoresProductsBlock'));
 import { COUNTDOWN_IDS, isCountdown, validateCountdowns, type Countdowns } from '@/lib/countdown';
 import { EMPTY_GALLERY, type GalleryPro } from '@/lib/galleryPro';
+import { automaticTitles, trackVideoId, newMusicPro, validateMusicPro, type MusicPro, type VideoMap } from '@/lib/musicPro';
 import { newMusic, validateMusic, type Music } from '@/lib/music';
 import { newService, validateServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { isProBlock } from '@/lib/proBlocks';
@@ -127,6 +128,7 @@ import FaqBlock from './FaqBlock';
 import CountdownBlock from './CountdownBlock';
 
 const GalleryProBlock = dynamic(() => import('@/components/GalleryProBlock'));
+const MusicProBlock = dynamic(() => import('@/components/MusicProBlock'));
 const MusicBlock = dynamic(() => import('@/components/MusicBlock'));
 const ServiceMenuBlock = dynamic(() => import('@/components/ServiceMenuBlock'));
 const PhotoBoardBlock = dynamic(() => import('@/components/PhotoBoardBlock'));
@@ -165,6 +167,7 @@ type Profile = {
   countdowns?: Countdowns;
   galleryPro?: GalleryPro;
   serviceMenu?: ServiceMenu;
+  musicPro?: MusicPro;
   music?: Music;
   photoBoard?: PhotoBoard;
   calendarPro?: CalendarProEvent[];
@@ -300,6 +303,7 @@ function buildDraftSavePayload(
   if (Object.prototype.hasOwnProperty.call(draft, 'storesProductsSettings')) {
     payload.storesProductsSettings = draft.storesProductsSettings ?? { description: '', shopUrl: '' };
   }
+  if (includePhotoBoard && draft.musicPro) payload.musicPro = draft.musicPro;
   if (draft.music) payload.music = draft.music;
   if (draft.works) payload.works = draft.works;
   if (includePhotoBoard && draft.galleryPro) payload.galleryPro = draft.galleryPro;
@@ -671,6 +675,7 @@ export default function UserPageSectionsClient({
   calendarProTwitcastingEnabled,
   initialCalendarProTwitcasting,
   calendarProYouTubeEnabled,
+  initialMusicVideos,
   initialCalendarProYouTube,
   calendarProTwitchEnabled,
   initialCalendarProTwitch,
@@ -687,6 +692,7 @@ export default function UserPageSectionsClient({
   calendarProTwitcastingEnabled: boolean;
   initialCalendarProTwitcasting: CalendarTwitcastingView | null;
   calendarProYouTubeEnabled: boolean;
+  initialMusicVideos: VideoMap;
   initialCalendarProYouTube: CalendarYouTubeView | null;
   calendarProTwitchEnabled: boolean;
   initialCalendarProTwitch: CalendarTwitchView | null;
@@ -698,6 +704,21 @@ export default function UserPageSectionsClient({
   verifiedBaseShopUrl?: string | null;
 }) {
   const [calendarProTwitcasting, setCalendarProTwitcasting] = useState(initialCalendarProTwitcasting);
+  const [musicVideos, setMusicVideos] = useState(initialMusicVideos);
+  useEffect(() => {
+    const expiry = Math.min(...Object.values(musicVideos).map(item => item.expiresAt));
+    if (!Number.isFinite(expiry)) return;
+    const purge = () => {
+      if (Date.now() >= expiry) setMusicVideos(prev =>
+        Object.fromEntries(Object.entries(prev).filter(([, item]) => item.expiresAt > Date.now())));
+    };
+    const timer = setTimeout(purge, Math.max(0, expiry - Date.now() + 1));
+    document.addEventListener('visibilitychange', purge);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', purge);
+    };
+  }, [musicVideos]);
   const [calendarProYouTube, setCalendarProYouTube] = useState(initialCalendarProYouTube);
   const [calendarProTwitch, setCalendarProTwitch] = useState(initialCalendarProTwitch);
   /** 最後に保存成功した状態（savedProfile） */
@@ -722,6 +743,8 @@ export default function UserPageSectionsClient({
   const photosDirty = photosChanged(savedPhotos, photos);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [galleryUploading, setGalleryUploading] = useState(false);
+  const musicProErrorRef = useRef<((index?: number) => void) | null>(null);
+  const [musicProUploading, setMusicProUploading] = useState(false);
   const [musicUploading, setMusicUploading] = useState(false);
   const [menuUploading, setMenuUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -791,6 +814,9 @@ export default function UserPageSectionsClient({
       }
       if (edit.block === 'GalleryPro') {
         updateDraftProfile({ galleryPro: edit.op === 'add' ? EMPTY_GALLERY : undefined });
+      }
+      if (edit.block === 'MusicPro') {
+        updateDraftProfile({ musicPro: edit.op === 'add' ? newMusicPro() : undefined });
       }
       if (edit.block === 'Music') {
         updateDraftProfile({ music: edit.op === 'add' ? newMusic() : undefined });
@@ -1072,7 +1098,7 @@ export default function UserPageSectionsClient({
   );
 
   const isDirty = profileDirty || photosDirty || addingPhotos;
-  const uploading = galleryUploading || musicUploading || menuUploading || addingPhotos;
+  const uploading = galleryUploading || musicProUploading || musicUploading || menuUploading || addingPhotos;
 
   const saveDraftProfile = useCallback(async (
     onError?: (error: DraftSaveError) => void,
@@ -1106,6 +1132,15 @@ export default function UserPageSectionsClient({
         if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
         const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
         if (faqError) return fail({ kind: 'validation', message: faqError, blockName: BLOCK_LABELS.FAQ });
+        if (photoBoardEnabled && draft.musicPro) {
+          const titles = automaticTitles(draft.musicPro.tracks, profile.musicPro, musicVideos);
+          const error = validateMusicPro(draft.musicPro, titles);
+          if (error) {
+            setPreviewOpen(false);
+            musicProErrorRef.current?.();
+            return fail({ kind: 'validation', message: error, blockName: BLOCK_LABELS.MusicPro });
+          }
+        }
         if (draft.music) {
           const error = validateMusic(draft.music, profile.music);
           if (error) return fail({ kind: 'validation', message: error, blockName: BLOCK_LABELS.Music });
@@ -1149,11 +1184,24 @@ export default function UserPageSectionsClient({
         storesProductsSettings?: StoresProductsSettings;
         galleryPro?: GalleryPro;
         serviceMenu?: ServiceMenu;
+        musicPro?: MusicPro;
+        musicProMissingTitle?: number;
         music?: Music;
         photoBoard?: PhotoBoard;
         calendarPro?: CalendarProEvent[];
       };
       if (!res.ok) {
+        const missing = data.musicProMissingTitle;
+        if (typeof missing === 'number' && draft.musicPro?.tracks[missing]) {
+          const id = trackVideoId(draft.musicPro.tracks[missing]);
+          if (id) setMusicVideos(prev => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
+          setPreviewOpen(false);
+          musicProErrorRef.current?.(missing);
+        }
         return fail({
           kind: res.status === 400 || res.status === 422 ? 'validation' : 'save',
           message: typeof data.error === 'string' ? data.error : '保存に失敗しました',
@@ -1234,6 +1282,8 @@ export default function UserPageSectionsClient({
       if (draft.works) savedProfile.works = draft.works;
       if (data.galleryPro) savedProfile.galleryPro = data.galleryPro;
       else if (!draft.galleryPro) delete savedProfile.galleryPro;
+      if (data.musicPro) savedProfile.musicPro = data.musicPro;
+      else if (!draft.musicPro) delete savedProfile.musicPro;
       if (data.music) savedProfile.music = data.music;
       else if (!draft.music) delete savedProfile.music;
       if (data.serviceMenu) savedProfile.serviceMenu = data.serviceMenu;
@@ -1265,7 +1315,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, sectionOrder, uid]);
+  }, [apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, musicVideos, sectionOrder, uid]);
 
   useEffect(() => {
     if (isDirty && saveMessageTone === 'ok') {
@@ -1341,7 +1391,7 @@ export default function UserPageSectionsClient({
       ),
       Bio: (
         <BioBlock
-          bio={(preview ? draftProfile : profile).bio ?? ''}
+          bio={(preview ? draftProfile.bio : profile.bio) ?? ''}
           isEditable={isEditable}
           isSaving={isSaving}
           onDraftChange={isEditable ? onBioDraftChange : undefined}
@@ -1442,6 +1492,12 @@ export default function UserPageSectionsClient({
         <FaqBlock value={draftProfile.faq} editable={isEditable && photoBoardEnabled}
           onChange={faq => updateDraftProfile({ faq })} />
       ) : null,
+      MusicPro: (preview?.photoBoardVisible ?? photoBoardVisible) ? (
+        <MusicProBlock value={draftProfile.musicPro} saved={profile.musicPro} videos={musicVideos} setVideos={setMusicVideos} editable={isEditable && photoBoardEnabled}
+          showErrorRef={isEditable ? musicProErrorRef : undefined}
+          saving={isSaving} onUploading={setMusicProUploading}
+          onChange={musicPro => updateDraftProfile({ musicPro })} />
+      ) : null,
       Music: (
         <MusicBlock value={draftProfile.music} editable={isEditable}
           saving={isSaving} onUploading={setMusicUploading}
@@ -1493,6 +1549,7 @@ export default function UserPageSectionsClient({
       calendarProTwitch,
       calendarProTwitchEnabled,
       photoBoardEnabled,
+      musicVideos,
       photoBoardVisible,
       verifiedBaseProducts,
       verifiedBaseShopUrl,
@@ -1502,6 +1559,7 @@ export default function UserPageSectionsClient({
       draftProfile,
       isSaving,
       profile.bio,
+      profile.musicPro,
       saveDraftProfile,
       uid,
     ]
@@ -1644,7 +1702,7 @@ export default function UserPageSectionsClient({
       if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
-        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music'}>
+        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music' && key !== 'MusicPro'}>
           {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}

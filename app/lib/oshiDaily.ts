@@ -141,7 +141,7 @@ function readTargets(value: unknown): Record<string, number> {
 export async function resolveOshiActor(req: NextRequest): Promise<OshiActor> {
   const session = await readSessionIdentity(req);
   if (session) {
-    const sessionUid = await confirmActiveUid(session.uid, session.authTime);
+    const sessionUid = await confirmActiveUid(session.uid, session.authTime, req.method === 'POST');
     if (!sessionUid || !isSafeProfileUid(sessionUid)) throw new AuthRejectedError();
     const actorSnap = await db.collection('users').doc(sessionUid).get();
     if (readUserSuspended(actorSnap.data())) throw new AccountSuspendedError();

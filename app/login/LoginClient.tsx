@@ -11,6 +11,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link'
 import { FirebaseError } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithEmailAndPassword, type User } from 'firebase/auth';
+import type { ConsentTerms } from '@/lib/terms';
 import GoogleButton from '@/components/GoogleButton';
 import { firebaseApp } from '@/lib/firebaseClient';
 import { readFanName, type AccountKind } from '@/lib/accountKind';
@@ -44,9 +45,15 @@ function isFirebaseAuthCredentialError(code: string): boolean {
 type LoginPageProps = {
   /** /register などから開いたときの初期表示（未指定時はログイン） */
   initialMode?: 'login' | 'register';
+  terms: ConsentTerms | null;
 };
 
-export default function LoginPage({ initialMode }: LoginPageProps) {
+export default function LoginPage({ initialMode, terms }: LoginPageProps) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const [acceptedVersion, setAcceptedVersion] = useState<string | null>(null);
+  const accepted = !terms || acceptedVersion === terms.version;
+  const consent = terms ? { accepted, version: terms.version } : undefined;
   const [mode, setMode] = useState<'login' | 'register'>(initialMode ?? 'login');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
@@ -97,6 +104,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
     if (isLoading) return;
     setSocial(null);
     setLoginError(null);
+    setAcceptedVersion(null);
     setMode(mode === 'login' ? 'register' : 'login');
   };
 
@@ -149,7 +157,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...credential, ...registration }),
+        body: JSON.stringify({ ...credential, ...registration, ...(registration && { consent }) }),
         signal: apple ? AbortSignal.timeout(30_000) : undefined,
       });
       if (!res.ok) {
@@ -200,7 +208,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
 
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || !accepted) return;
     const form = e.currentTarget;
     const username = (form.username as HTMLInputElement).value.trim();
     if (accountKind !== 'fan' && accountKind !== 'creator') {
@@ -223,7 +231,7 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, password, accountKind }),
+        body: JSON.stringify({ username, email, password, accountKind, consent }),
         credentials: 'include',
       });
       if (res.ok) {
@@ -319,6 +327,28 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
               <p className="mt-1 leading-snug">{loginError.detail}</p>
             </div>
           )}
+          {mode === 'register' && !terms && (
+            <p className="mb-4 text-sm leading-6">
+              登録前に<a href="/terms" target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">利用規約</a>と
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">プライバシーポリシー</a>をご確認ください。
+            </p>
+          )}
+          {mode === 'register' && terms && (
+            <label className="mb-4 flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm leading-6">
+              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={accepted}
+                disabled={!ready || isLoading} onChange={event => setAcceptedVersion(event.target.checked ? terms.version : null)} />
+              <span>
+                {terms.currentVersion !== terms.version && (
+                  <span className="block mb-1">
+                    <a href={'/terms?version=' + terms.currentVersion} target="_blank" rel="noopener noreferrer" className="underline">現行版（{terms.currentVersion}）</a>
+                    は改訂版の効力発生まで適用されます。改訂版の効力発生日は{terms.effective ?? '未定'}です。
+                  </span>
+                )}
+                <a href={'/terms?version=' + terms.version} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">利用規約（{terms.version}）</a>に同意し、
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">プライバシーポリシー</a>を確認しました。
+              </span>
+            </label>
+          )}
           {social ? (
             <div className="mb-4 break-all text-sm">
               <p>{social.email} で登録します。</p>
@@ -330,10 +360,10 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
           ) : (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || appleEnabled) && (
             <>
               <div className="grid grid-cols-1 gap-3">
-                <GoogleButton mode={mode} disabled={isLoading} onCredential={googleCredential => handleSocial({ googleCredential })} />
+                <GoogleButton mode={mode} disabled={isLoading || (mode === 'register' && !accepted)} onCredential={googleCredential => handleSocial({ googleCredential })} />
                 {appleEnabled && (appleChallenge === 'failed'
                   ? <p role="status" className="text-sm">Apple認証を読み込めませんでした。再読み込みしてください。</p>
-                  : <AppleButton mode={mode} disabled={isLoading || appleChallenge === 'loading'} onClick={() => handleSocial('apple')} />
+                  : <AppleButton mode={mode} disabled={isLoading || (mode === 'register' && !accepted) || appleChallenge === 'loading'} onClick={() => handleSocial('apple')} />
                 )}
               </div>
               <div className="my-5 flex items-center gap-4 text-xs font-medium text-gray-500">
@@ -479,9 +509,9 @@ export default function LoginPage({ initialMode }: LoginPageProps) {
                   </>
                 )}
                 <button
-                  disabled={isLoading}
+                  disabled={isLoading || !accepted}
                   type="submit"
-                  className="w-full bg-blue-600 text-white py-2 rounded font-bold"
+                  className="w-full bg-blue-600 text-white py-2 rounded font-bold disabled:bg-gray-400"
                 >
                   登録する
                 </button>

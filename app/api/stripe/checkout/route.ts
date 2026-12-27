@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 
 export async function POST(req: NextRequest) {
-  const session = await resolveVerifiedSession(req);
+  const session = await resolveVerifiedSession(req, 'proCheckout');
   if (session instanceof NextResponse) return session;
   if (!session?.uid) {
     return NextResponse.json({ error: '未ログインです' }, { status: 401, headers: PRIVATE });

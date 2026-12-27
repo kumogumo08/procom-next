@@ -2,9 +2,13 @@
 
 import { useState } from 'react';
 
+import TermsConsent from './TermsConsent';
+import type { ConsentTerms } from '@/lib/terms';
 import { hostedStripeUrl } from '@/lib/proHostedUrl';
 
 function useHostedPost(path: string, kind: 'checkout' | 'portal', fallback: string) {
+  type Prompt = { uid: string; terms: ConsentTerms & { required: boolean } };
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +23,12 @@ function useHostedPost(path: string, kind: 'checkout' | 'portal', fallback: stri
           headers: { 'Content-Type': 'application/json' },
           body: '{}',
         });
-        const body = (await res.json().catch(() => null)) as { url?: unknown; error?: unknown } | null;
+        const body = (await res.json().catch(() => null)) as { url?: unknown; error?: unknown; checkout?: Prompt } | null;
+        if (kind === 'checkout' && res.status === 403 && body?.checkout) {
+          setPrompt(body.checkout);
+          setPending(false);
+          return;
+        }
         const url = hostedStripeUrl(kind, body?.url);
         if (!res.ok || !url) {
           setError(typeof body?.error === 'string' && body.error.trim() ? body.error : fallback);
@@ -34,7 +43,7 @@ function useHostedPost(path: string, kind: 'checkout' | 'portal', fallback: stri
     })();
   };
 
-  return { pending, error, start };
+  return { pending, error, start, prompt, close: () => setPrompt(null) };
 }
 
 export function ProPurchaseButton({
@@ -46,12 +55,13 @@ export function ProPurchaseButton({
   noteClassName: string;
   label: string;
 }) {
-  const { pending, error, start } = useHostedPost('/api/stripe/checkout', 'checkout', '購入を開始できません');
+  const { pending, error, start, prompt, close } = useHostedPost('/api/stripe/checkout', 'checkout', '購入を開始できません');
   return (
     <div>
       <button type="button" className={className} disabled={pending} onClick={start}>
         {pending ? '移動しています' : label}
       </button>
+      {prompt && <TermsConsent {...prompt} checkout onLater={close} onDone={close} />}
       {error ? (
         <p className={noteClassName} role="alert">
           {error}

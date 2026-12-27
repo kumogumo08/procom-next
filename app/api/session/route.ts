@@ -5,8 +5,8 @@ import type { SessionData } from "@/lib/session-types";
 import { readAccountKind } from "@/lib/accountKind";
 import { readUserSuspended } from "@/lib/accountSuspension";
 import { isAdmin } from "@/lib/isAdmin";
-import { db } from "@/lib/firebase-admin";
-import { authRejectedResponse, authUnavailableResponse, confirmActiveUid } from "@/lib/activeSession";
+import { pendingConsent } from "@/lib/terms";
+import { authRejectedResponse, authUnavailableResponse, confirmActiveDocument } from "@/lib/activeSession";
 
 export const runtime = "nodejs";
 
@@ -17,17 +17,18 @@ export async function GET(req: NextRequest) {
     const session = await getIronSession<SessionData>(req, res, sessionOptions);
 
     const rawUid = typeof session?.uid === 'string' ? session.uid : null;
-    const uid = await confirmActiveUid(rawUid, session.authTime);
+    const snap = await confirmActiveDocument(rawUid, session.authTime);
+    const uid = snap?.id ?? null;
     let suspended = false;
     let accountKind: ReturnType<typeof readAccountKind> = null;
-    if (uid) {
-      const snap = await db.collection('users').doc(uid).get();
+    if (snap) {
       suspended = readUserSuspended(snap.data());
       accountKind = readAccountKind(snap.get('accountKind'));
     }
 
     return NextResponse.json({
       loggedIn: !!uid,
+      pendingTerms: snap ? pendingConsent(snap) : null,
       uid,
       username: uid ? session?.username ?? null : null,
       name: uid ? session?.user?.name ?? null : null,

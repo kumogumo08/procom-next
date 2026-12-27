@@ -1,3 +1,5 @@
+import { consentTerms } from '../../app/lib/terms';
+
 /**
  * 初期設定の結合テスト専用。値はローカルの固定値で、本番の環境変数は使わない。
  * 一覧テストの Firestore Emulator（127.0.0.1:8181）とはポートを分けている。
@@ -70,4 +72,9 @@ export function browserRequestHeaders(origin: string, init: RequestInit): Header
     headers.set('origin', origin);
   }
   return headers;
+}
+
+export function registrationConsent() {
+  const target = consentTerms();
+  return target ? { accepted: true, version: target.version } : undefined;
 }

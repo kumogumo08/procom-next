@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { acceptsTerms, consentTerms } from '@/lib/terms';
 import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import bcrypt from 'bcryptjs';
@@ -99,6 +100,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (social && !('accountKind' in body)) {
     return NextResponse.json({ registrationRequired: true, email: social.email }, { headers: { 'Cache-Control': 'no-store' } });
   }
+  const terms = consentTerms();
+  if (terms ? !('consent' in body && acceptsTerms(body.consent, terms)) : 'consent' in body) {
+    return new NextResponse('同意対象の利用規約をご確認ください。ページを再読み込みしてご確認ください。', { status: 400 });
+  }
   const kindResult = parseRegistrationAccountKind(body);
   if (!kindResult.ok) {
     return new NextResponse(kindResult.error, { status: 400 });
@@ -169,6 +174,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       kind: accountKind,
       name: displayName,
     }),
+    ...(terms && { termsConsents: { [terms.version]: admin.firestore.FieldValue.serverTimestamp() } }),
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 

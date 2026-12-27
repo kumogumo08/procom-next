@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { unstable_noStore as noStore } from 'next/cache';
 import { redirect } from 'next/navigation';
 
+import { consentTerms } from '@/lib/terms';
 import LoginClient from '@/login/LoginClient';
 import { ACCOUNT_SUSPENDED_PATH, readUserSuspended } from '@/lib/accountSuspension';
 import { db } from '@/lib/firebase';
@@ -35,7 +36,7 @@ export default async function RegisterPage() {
 
   return (
     <Suspense fallback={<div>読み込み中...</div>}>
-      <LoginClient initialMode="register" />
+      <LoginClient terms={consentTerms()} initialMode="register" />
     </Suspense>
   );
 }

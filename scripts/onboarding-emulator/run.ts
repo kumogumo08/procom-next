@@ -4,6 +4,7 @@
  *
  * 実行: npm run test:onboarding:integration
  */
+import { registrationConsent } from './isolate';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -320,7 +321,7 @@ async function main(): Promise<number> {
     const registered = await request('/api/register', mainJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: mainName, email: mainEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: mainName, email: mainEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     const registeredJson = registered.status === 200 ? (JSON.parse(registered.text) as { redirectTo?: string }) : {};
     if (registered.status === 200) await sessionLogin(await signIn(mainEmail, PASSWORD), mainJar);
@@ -598,7 +599,7 @@ async function main(): Promise<number> {
     await request('/api/register', hiddenJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: hiddenName, email: hiddenEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: hiddenName, email: hiddenEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     const hiddenUser = await admin.auth().getUserByEmail(hiddenEmail);
     const sync = await request('/api/internal/listing-sync', new Map(), {
@@ -728,7 +729,7 @@ async function main(): Promise<number> {
     const pendingRetry = await request('/api/register', new Map(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     const pendingStill = await admin.auth().getUser(pendingAuth.uid);
     const pendingDoc = await db.collection('users').doc(pendingAuth.uid).get();
@@ -738,13 +739,13 @@ async function main(): Promise<number> {
     const bareRetry = await request('/api/register', new Map(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuBare${suffix}`, email: bareEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: `EmuBare${suffix}`, email: bareEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     const bareStill = await admin.auth().getUser(bareAuth.uid).then(() => true).catch(() => false);
     const bareDoc = await db.collection('users').doc(bareAuth.uid).get();
 
     const raceEmail = `race-${suffix}@demo.local`;
-    const raceBody = JSON.stringify({ username: `EmuRace${suffix}`, email: raceEmail, password: PASSWORD, accountKind: 'creator' });
+    const raceBody = JSON.stringify({ username: `EmuRace${suffix}`, email: raceEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() });
     const raced = await Promise.all([
       request('/api/register', new Map(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: raceBody }),
       request('/api/register', new Map(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: raceBody }),
@@ -796,7 +797,7 @@ async function main(): Promise<number> {
     await request('/api/register', otherJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuOther${suffix}`, email: otherEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: `EmuOther${suffix}`, email: otherEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     await sessionLogin(await signIn(otherEmail, PASSWORD), otherJar);
     const beforeCross = profileOf((await db.collection('users').doc(mainUser.uid).get()).data());
@@ -840,7 +841,7 @@ async function main(): Promise<number> {
       request('/api/register', new Map(), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
-        body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator' }),
+        body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
       })
     ));
     const limitAfter = await registerBucket.ref.get();

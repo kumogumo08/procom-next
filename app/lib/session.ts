@@ -71,11 +71,14 @@ export async function readSessionIdentity(req: NextRequest): Promise<Pick<Sessio
 }
 
 export async function verifySessionFromRequest(
-  req: NextRequest
+  req: NextRequest,
+  purpose?: 'terms' | 'billingPortal' | 'proCheckout',
 ): Promise<IronSession<SessionData> | null> {
   const session = await readIronSession(req);
   if (!session?.uid) return null;
-  const live = await confirmActiveUid(session.uid, session.authTime);
+  const requireTerms = purpose === 'proCheckout' ? purpose :
+    !purpose && req.method !== 'GET' && req.method !== 'HEAD';
+  const live = await confirmActiveUid(session.uid, session.authTime, requireTerms);
   return live ? session : null;
 }
 
@@ -103,10 +106,11 @@ export async function resolveSessionUid(req: NextRequest): Promise<string | null
 }
 
 export async function resolveVerifiedSession(
-  req: NextRequest
+  req: NextRequest,
+  purpose?: 'terms' | 'billingPortal' | 'proCheckout',
 ): Promise<IronSession<SessionData> | null | NextResponse> {
   try {
-    return await verifySessionFromRequest(req);
+    return await verifySessionFromRequest(req, purpose);
   } catch (err: unknown) {
     const failure = sessionFailureResponse(err);
     if (failure) return failure;

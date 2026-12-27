@@ -3,6 +3,7 @@
  * demo-procom-local の Emulator 以外には接続しない。
  * 実行: npx tsx scripts/onboarding-emulator/auth-outage-check.ts
  */
+import { registrationConsent } from './isolate';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { writeFileSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
@@ -473,7 +474,7 @@ async function main(): Promise<number> {
     const reg = await request('/api/register', new Map(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `Reg${suffix}`, email: regEmail, password: PASSWORD, accountKind: 'creator' }),
+      body: JSON.stringify({ username: `Reg${suffix}`, email: regEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
     });
     let regCreated = true;
     try {

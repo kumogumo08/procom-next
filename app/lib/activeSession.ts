@@ -1,3 +1,4 @@
+import { pendingConsent } from '@/lib/terms';
 import { readFileSync } from 'node:fs';
 import { NextResponse } from 'next/server';
 import { admin, db } from '@/lib/firebase';
@@ -122,14 +123,31 @@ export function assertSessionAuthTime(
 }
 
 /** 有効な Auth ユーザーのときだけ UID を返す。無効化は拒否、一時障害は例外。Cookie は消さない。 */
-export async function confirmActiveUid(uid: string | null | undefined, authTime: unknown): Promise<string | null> {
+export async function confirmActiveUid(uid: string | null | undefined, authTime: unknown, requireTerms: boolean | 'proCheckout' = false) {
+  const document = await confirmActiveDocument(uid, authTime);
+  if (document && requireTerms) {
+    const terms = pendingConsent(document);
+    if (terms && requireTerms === 'proCheckout' && terms.version === 'v2') {
+      throw new TermsRequiredError({ uid: document.id, terms });
+    }
+    if (terms?.required) throw new TermsRequiredError();
+  }
+  return document?.id ?? null;
+}
+
+class TermsRequiredError extends AuthRejectedError {
+  constructor(readonly checkout?: { uid: string; terms: NonNullable<ReturnType<typeof pendingConsent>> }) {
+    super();
+  }
+}
+
+export async function confirmActiveDocument(uid: string | null | undefined, authTime: unknown) {
   if (!uid) return null;
   assertSessionAuthTime(authTime, {});
   try {
     const user = await loadAuthUser(uid);
     assertSessionAuthTime(authTime, user);
-    await requireActiveAccount(user);
-    return uid;
+    return (await requireActiveAccount(user)).document;
   } catch (err: unknown) {
     if (isAuthRejected(err) || classifyGetUserError(err) === 'rejected') throw new AuthRejectedError();
     if (isAuthUnavailable(err)) throw err;
@@ -148,6 +166,9 @@ export function authUnavailableResponse(err: unknown): NextResponse | null {
 }
 
 export function authRejectedResponse(err: unknown): NextResponse | null {
+  if (err instanceof TermsRequiredError) {
+    return NextResponse.json({ code: 'TERMS_REQUIRED', error: '利用規約への同意が必要です。', checkout: err.checkout }, { status: 403 });
+  }
   if (!isAuthRejected(err)) return null;
   return NextResponse.json(
     { error: AUTH_REJECTED_MESSAGE },

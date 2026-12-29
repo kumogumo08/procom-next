@@ -7,7 +7,12 @@ import useHeaderSession from './useHeaderSession';
 import { FAN_ACCOUNT_KIND, readAccountKind } from '@/lib/accountKind';
 import styles from './UserPageNavHeader.module.css';
 
-export default function UserPageNavHeader() {
+type Props = {
+  searchQuery?: string;
+  showAdminLinks?: boolean;
+};
+
+export default function UserPageNavHeader({ searchQuery, showAdminLinks = false }: Props) {
   const session = useHeaderSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const userAreaRef = useRef<HTMLDivElement>(null);
@@ -41,14 +46,17 @@ export default function UserPageNavHeader() {
         </Link>
 
         <div className={styles.center}>
-          <form action="/users" method="get" className={styles.searchForm}>
+          <form action="/users" method="get" role="search" className={styles.searchForm}>
             <input
+              key={searchQuery}
+              defaultValue={searchQuery}
               type="search"
               name="q"
               placeholder="検索"
               className={styles.searchInput}
               autoComplete="off"
-              aria-label="検索"
+              aria-label={searchQuery === undefined ? '検索' : '名前や肩書きで検索'}
+              enterKeyHint={searchQuery === undefined ? undefined : 'search'}
             />
           </form>
         </div>
@@ -116,6 +124,26 @@ export default function UserPageNavHeader() {
                         onClick={() => setDropdownOpen(false)}
                       >
                         ファン管理
+                      </Link>
+                    </>
+                  )}
+                  {showAdminLinks && session.isAdmin && (
+                    <>
+                      <Link
+                        href="/admin/news"
+                        className={styles.dropdownItem}
+                        role="menuitem"
+                        onClick={() => setDropdownOpen(false)}
+                      >
+                        NEWS管理
+                      </Link>
+                      <Link
+                        href="/admin/users"
+                        className={styles.dropdownItem}
+                        role="menuitem"
+                        onClick={() => setDropdownOpen(false)}
+                      >
+                        新規登録者
                       </Link>
                     </>
                   )}

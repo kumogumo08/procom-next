@@ -5,6 +5,9 @@ import { filterLegacySearch, getLegacyDirectory } from '@/lib/listing/legacyDire
 import { searchListed } from '@/lib/listing/firestoreListing';
 import { isListingDirectoryReady } from '@/lib/listing/readiness';
 import { matchesSubstring, queryToken } from '@/lib/listing/searchText';
+import { getSpotlightSource } from '@/lib/listing/spotlightSource';
+import { selectSpotlight } from '@/lib/listing/spotlight';
+import { matchesTitleAlias, titleAliases } from '@/lib/titleDictionary';
 import { clientKey } from '@/lib/rateLimit';
 import { allowDistributed } from '@/lib/rateLimitStore';
 
@@ -23,16 +26,43 @@ function toUser(uid: string, name: string, title: string, photoUrl: string) {
   };
 }
 
+type SearchRow = { uid: string; name: string; title: string; photoUrl: string };
+
+async function searchResponse(
+  rows: SearchRow[],
+  direct: SearchRow[],
+  aliases: string[],
+  truncated: boolean
+) {
+  const ids = new Set(direct.map(row => row.uid));
+  const related = aliases.length
+    ? rows.filter(row => !ids.has(row.uid) && matchesTitleAlias(row.title, aliases))
+    : [];
+  const users = [...direct, ...related].map(row => toUser(row.uid, row.name, row.title, row.photoUrl));
+  const recommendations: ReturnType<typeof toUser>[] = [];
+  if (!users.length) {
+    try {
+      const source = await getSpotlightSource();
+      const picks = selectSpotlight(source, Date.now(), Math.random);
+      for (const row of picks.users.slice(0, 6)) {
+        recommendations.push(toUser(row.uid, row.name, row.title, row.photoUrl));
+      }
+    } catch (error) {
+      console.error('紹介ユーザーの取得に失敗しました', error);
+    }
+  }
+  return NextResponse.json({ users, truncated, recommendations }, { headers: PRIVATE });
+}
+
 export async function GET(req: NextRequest) {
   const qRaw = new URL(req.url).searchParams.get('q')?.trim() ?? '';
   if (!qRaw) {
     return NextResponse.json({ error: '検索キーワード q が必要です' }, { status: 400, headers: PRIVATE });
   }
-  if (isListingDirectoryReady()) {
-    const token = queryToken(qRaw);
-    if (!token) {
-      return NextResponse.json({ error: '2文字以上で検索してください' }, { status: 400, headers: PRIVATE });
-    }
+  const aliases = titleAliases(qRaw);
+  const query = !queryToken(qRaw) && aliases.length ? qRaw.normalize('NFKC') : qRaw;
+  if (isListingDirectoryReady() && !queryToken(query)) {
+    return NextResponse.json({ error: '2文字以上で検索してください' }, { status: 400, headers: PRIVATE });
   }
 
   try {
@@ -43,21 +73,12 @@ export async function GET(req: NextRequest) {
       );
     }
     if (!isListingDirectoryReady()) {
-      const rows = filterLegacySearch(await getLegacyDirectory(), qRaw);
-      return NextResponse.json(
-        { users: rows.map((row) => toUser(row.uid, row.name, row.title, row.photoUrl)), truncated: false },
-        { headers: PRIVATE }
-      );
+      const rows = await getLegacyDirectory();
+      return searchResponse(rows, filterLegacySearch(rows, query), aliases, false);
     }
-    const token = queryToken(qRaw);
-    if (!token) {
-      return NextResponse.json({ error: '2文字以上で検索してください' }, { status: 400, headers: PRIVATE });
-    }
-    const found = await searchListed(qRaw);
-    const users = found.rows
-      .filter((row) => matchesSubstring(row.searchName, row.searchTitle, qRaw))
-      .map((row) => toUser(row.uid, row.name, row.title, row.photoUrl));
-    return NextResponse.json({ users, truncated: found.truncated }, { headers: PRIVATE });
+    const found = await searchListed(query, aliases);
+    const direct = found.rows.filter(row => matchesSubstring(row.searchName, row.searchTitle, query));
+    return searchResponse(found.rows, direct, aliases, found.truncated);
   } catch (error) {
     console.error('ユーザー検索エラー:', error);
     return NextResponse.json({ error: 'ユーザー情報の取得に失敗しました' }, { status: 500, headers: PRIVATE });

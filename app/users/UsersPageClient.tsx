@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-import Header from '@/components/Header';
+import UserPageNavHeader from '@/components/UserPageNavHeader';
 import Footer from '@/components/Footer';
 import { resolveFirstPhotoUrl, type CategoryUser } from '@/components/TopCategoryUserCards';
 import { PUBLIC_USERS_PAGE_SIZE, usersPageHref } from '@/lib/publicUserDirectory';
@@ -63,11 +63,13 @@ export default function UsersPageClient({
   crawlPages: number[];
 }) {
   const [users, setUsers] = useState<CategoryUser[]>([]);
+  const [recommendations, setRecommendations] = useState<CategoryUser[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(() => Boolean(q));
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
+    setRecommendations([]);
     if (!q) {
       setUsers([]);
       setTruncated(false);
@@ -78,8 +80,14 @@ export default function UsersPageClient({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/users?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
-      const data = (await res.json()) as { users?: CategoryUser[]; error?: string; truncated?: boolean };
+      const res = await fetch(`/api/users?q=${encodeURIComponent(q)}`, { cache: 'no-store', signal });
+      const data = (await res.json()) as {
+        users?: CategoryUser[];
+        recommendations?: CategoryUser[];
+        error?: string;
+        truncated?: boolean;
+      };
+      if (signal.aborted) return;
       if (!res.ok) {
         setError(data.error ?? '取得に失敗しました');
         setUsers([]);
@@ -87,18 +95,22 @@ export default function UsersPageClient({
         return;
       }
       setUsers(Array.isArray(data.users) ? data.users : []);
+      setRecommendations(Array.isArray(data.recommendations) ? data.recommendations : []);
       setTruncated(data.truncated === true);
     } catch {
+      if (signal.aborted) return;
       setError('通信に失敗しました');
       setUsers([]);
       setTruncated(false);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [q]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   const searchPageCount = Math.max(1, Math.ceil(users.length / PUBLIC_USERS_PAGE_SIZE));
@@ -108,31 +120,10 @@ export default function UsersPageClient({
     : users.slice((searchPage - 1) * PUBLIC_USERS_PAGE_SIZE, searchPage * PUBLIC_USERS_PAGE_SIZE);
 
   return (
-    <>
-      <Header />
+    <div className={styles.page}>
+      <UserPageNavHeader searchQuery={q} showAdminLinks />
       <main className={styles.main}>
         <h1 className={styles.title}>ユーザー検索・一覧</h1>
-
-        <form action="/users" method="get" className={styles.searchForm} role="search">
-          <label className={styles.label} htmlFor="users-q">
-            名前・肩書きで検索
-          </label>
-          <div className={styles.searchRow}>
-            <input
-              id="users-q"
-              key={q}
-              type="search"
-              name="q"
-              defaultValue={q}
-              placeholder="名前や肩書きで検索"
-              className={styles.input}
-              autoComplete="off"
-            />
-            <button type="submit" className={styles.submit}>
-              検索
-            </button>
-          </div>
-        </form>
 
         {q ? (
           loading ? (
@@ -140,7 +131,17 @@ export default function UsersPageClient({
           ) : error ? (
             <p className={styles.error}>{error}</p>
           ) : users.length === 0 ? (
-            <p className={styles.empty}>「{q}」に一致するユーザーは見つかりませんでした。</p>
+            <>
+              <p className={styles.empty}>「{q}」に一致するユーザーは見つかりませんでした。</p>
+              {recommendations.length > 0 && (
+                <section className={styles.recommendations} aria-labelledby="recommendations-heading">
+                  <h2 id="recommendations-heading" className={styles.sectionHeading}>
+                    新しい推しを見つけよう
+                  </h2>
+                  <UserList users={recommendations} />
+                </section>
+              )}
+            </>
           ) : searchOutOfRange ? (
             <p className={styles.empty}>
               このページには検索結果がありません。{' '}
@@ -163,11 +164,10 @@ export default function UsersPageClient({
           )
         ) : (
           <>
-            <p className={styles.hint}>キーワードを入力して検索してください。</p>
             {listError ? (
               <p className={styles.error}>ユーザー一覧の取得に失敗しました。</p>
             ) : showDirectory ? (
-              <section className={styles.recent} aria-labelledby="users-list-heading">
+              <section aria-labelledby="users-list-heading">
                 <h2 id="users-list-heading" className={styles.sectionHeading}>
                   {directoryMode === 'newest'
                     ? '新着のユーザー'
@@ -205,6 +205,6 @@ export default function UsersPageClient({
         )}
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

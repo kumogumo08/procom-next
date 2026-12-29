@@ -417,7 +417,8 @@ export const getCachedListingPageCount = unstable_cache(
 );
 
 export async function searchListed(
-  query: string
+  query: string,
+  aliases: readonly string[] = []
 ): Promise<{ rows: Array<ListedCard & { searchName: string; searchTitle: string }>; truncated: boolean }> {
   const tokens = bigrams(query);
   const first = tokens[0];
@@ -430,14 +431,14 @@ export async function searchListed(
   const docs = [...initial.docs];
   let truncated = initial.size === primaryLimit;
 
+  let remaining = SEARCH_READ_BUDGET - Math.max(1, initial.size);
   if (alternate && truncated) {
     const alternateQuery = profiles.where('searchTokens', 'array-contains', alternate);
     // 上限付きの集計1件分を予約し、後半のトークンが絞り込みに使える場合だけ取得する。
-    const alternateBudget = SEARCH_READ_BUDGET - primaryLimit - 1;
-    const count = (await alternateQuery.limit(alternateBudget + 1).count().get()).data().count;
-    let remaining = alternateBudget;
-    if (count > 0 && count <= alternateBudget) {
-      const secondary = await alternateQuery.limit(alternateBudget).get();
+    remaining -= 1;
+    const count = (await alternateQuery.limit(remaining + 1).count().get()).data().count;
+    if (count > 0 && count <= remaining) {
+      const secondary = await alternateQuery.limit(remaining).get();
       docs.push(...secondary.docs);
       remaining -= Math.max(1, secondary.size);
     }
@@ -445,6 +446,18 @@ export async function searchListed(
       const rest = await primary.startAfter(initial.docs[initial.size - 1]).limit(remaining).get();
       docs.push(...rest.docs);
       truncated = rest.size === remaining;
+      remaining -= Math.max(1, rest.size);
+    }
+  }
+
+  // 元の検索を優先し、残りの枠だけで別表記の先頭2文字をまとめて引く。
+  if (remaining > 0 && aliases.length) {
+    const extraTokens = [...new Set(aliases.map(alias => alias.slice(0, 2)))].filter(t => t !== first);
+    if (extraTokens.length) {
+      const extra = await profiles.where('searchTokens', 'array-contains-any', extraTokens)
+        .limit(remaining).get();
+      docs.push(...extra.docs);
+      truncated = extra.size === remaining;
     }
   }
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import ProfileShare from './ProfileShare';
+import TitleInput from './TitleInput';
 import { ONBOARDING_TEXT_MAX } from '@/lib/onboarding';
 
 type Props = {
@@ -103,16 +104,13 @@ export default function ProfileHeader({
               onChange={(event) => update(event.target.value, draftTitle)}
             />
           </label>
-          <label className="profile-inline-field">
-            <span className="sr-only">肩書</span>
-            <input
-              className="profile-inline-input profile-inline-input--title"
-              value={draftTitle}
-              maxLength={Math.max(ONBOARDING_TEXT_MAX, draftTitle.length)}
-              aria-label="肩書"
-              onChange={(event) => update(draftName, event.target.value)}
-            />
-          </label>
+          <TitleInput
+            className="profile-inline-input profile-inline-input--title"
+            value={draftTitle}
+            maxLength={Math.max(ONBOARDING_TEXT_MAX, draftTitle.length)}
+            aria-label="肩書"
+            onValueChange={value => update(draftName, value)}
+          />
           <div className="profile-inline-actions">
             <button type="submit" className="profile-text-btn" disabled={isSaving}>
               {isSaving ? '保存中...' : '保存'}

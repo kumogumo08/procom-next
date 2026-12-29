@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import TitleInput from '@/components/TitleInput';
 import { ONBOARDING_TEXT_MAX } from '@/lib/onboarding';
 import { readSetupText } from '@/lib/onboardingSetup';
 import styles from './ProfileSetupForm.module.css';
@@ -211,19 +212,20 @@ export default function ProfileSetupForm({
           {errors.name ? <p className={styles.error}>{errors.name}</p> : null}
         </label>
 
-        <label className={styles.field}>
-          <span>
-            肩書き
+        <div className={styles.field}>
+          <label htmlFor="setup-title">
+            <span>肩書き</span>
             <span className={styles.required}>必須</span>
-          </span>
-          <input
+          </label>
+          <TitleInput
+            id="setup-title"
             value={title}
             maxLength={ONBOARDING_TEXT_MAX}
             disabled={busy || done}
-            onChange={(event) => setTitle(event.target.value)}
+            onValueChange={setTitle}
           />
           {errors.title ? <p className={styles.error}>{errors.title}</p> : null}
-        </label>
+        </div>
 
         {errors.form ? <p className={styles.error}>{errors.form}</p> : null}
         {status ? <p className={styles.status}>{status}</p> : null}

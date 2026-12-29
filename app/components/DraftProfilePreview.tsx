@@ -47,15 +47,15 @@ export default function DraftProfilePreview({
       }}
     >
       <div className="draft-profile-preview__scroll" tabIndex={0} aria-label="公開プロフィールのプレビュー">
-        <div inert>
+        <div inert style={{ display: 'contents' }}>
           <Header
             topGalleryPhotos={options.photos}
             photoEditorUid={uid}
             visitorActivityHref={options.showVisitorActivity ? `/user/${uid}/activity` : undefined}
           />
         </div>
-        {children}
-        <div inert>
+        <div className="draft-profile-preview__body">{children}</div>
+        <div inert style={{ display: 'contents' }}>
           <Footer analytics={false} />
         </div>
       </div>

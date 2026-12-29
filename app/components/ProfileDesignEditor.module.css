@@ -1,9 +1,9 @@
-.wall, .wall :global(.draft-profile-preview__scroll) {
+.wall, .wall :global(.draft-profile-preview__body) {
   background: var(--design-art);
   display: flow-root;
   padding-top: 12px;
 }
-.wall:not(:global(.profile-edit-with-save-bar)), .wall :global(.draft-profile-preview__scroll) {
+.wall:not(:global(.profile-edit-with-save-bar)), .wall :global(.draft-profile-preview__body) {
   padding-bottom: 12px;
 }
 /* カードの外側の見出しと、カード内の本文は別々に配色する。 */

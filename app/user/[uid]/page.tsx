@@ -16,7 +16,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import UserPageSectionsClient from '@/components/UserPageSectionsClient';
 import { photoForClient, type ClientPhoto } from '@/lib/photoPosition';
-import { filterSectionOrderByAccess, resolveSectionOrder } from '@/lib/blockLayout';
+import { filterSectionOrderByAccess, legacyPlacementOverride, resolveSectionOrder } from '@/lib/blockLayout';
 import { FAN_ACCOUNT_KIND } from '@/lib/accountKind';
 import { isOnboardingBlocked, isProfilePublicWithOnboarding, readOnboardingGate } from '@/lib/onboarding';
 import {
@@ -177,8 +177,10 @@ export default async function UserPage({
     .map((item) => photoForClient(item))
     .filter((item): item is ClientPhoto => item != null);
 
-  const sectionOrder = resolveSectionOrder(
-    calendarProPlacementSettings(profile?.settings).sectionOrder,
+  const layout = calendarProPlacementSettings(profile?.settings);
+  const placement = legacyPlacementOverride(layout);
+  const sectionOrder = placement?.sectionOrder ?? resolveSectionOrder(
+    layout.sectionOrder,
     profile?.settings?.blockLayoutVersion
   );
 
@@ -217,6 +219,7 @@ export default async function UserPage({
   const initialSectionOrder = filterSectionOrderByAccess(sectionOrder, {
     photoBoardVisible, calendarProVisible: calendarAccess.show,
   });
+  if (placement) initialProfile.settings = { ...clientProfile.settings, ...placement, sectionOrder: initialSectionOrder };
   const hasFreeBlockLimit = isEditable && !(await hasUnlimitedBlockPlacement(userDoc, boardAccess));
 
   return (

@@ -33,27 +33,20 @@ type Profile = {
   instagramPostUrl?: string;
   tiktokUrls?: string[];
   calendarEvents?: { date: string; events: string[] }[];
-  settings?: {
-    showX?: boolean;
-    showApps?: boolean;
-    showInstagram?: boolean;
-    showTikTok?: boolean;
-    showFacebook?: boolean;
-    sectionOrder?: string[];
-    blockLayoutVersion?: number;
-  };
   facebookPageUrl?: string;
 };
 
 type Props = {
   uid: string;
   profile: Profile;
+  visibleOrder: string[];
   isEditable: boolean;
 };
 
 const UserPageClient = ({
   uid,
   profile,
+  visibleOrder,
   isEditable,
 }: Props) => {
   const lastInstagramUrlRef = useRef<string | null>(null);
@@ -75,7 +68,7 @@ const UserPageClient = ({
     }
 
     // YouTube設定
-if (profile.youtubeMode === 'manual') {
+if (visibleOrder.includes('YouTube') && profile.youtubeMode === 'manual') {
   (document.querySelector('input[name="youtubeMode"][value="manual"]') as HTMLInputElement | null)?.click();
 
   const latestInput = document.getElementById('youtube-latest-input');
@@ -85,7 +78,7 @@ if (profile.youtubeMode === 'manual') {
   if (manualInput) manualInput.style.display = 'block';
 
   window.displayManualYouTubeVideos?.(profile.manualYouTubeUrls || []);
-} else if (profile.youtubeChannelId) {
+} else if (visibleOrder.includes('YouTube') && profile.youtubeChannelId) {
   (document.querySelector('input[name="youtubeMode"][value="latest"]') as HTMLInputElement | null)?.click();
 
   const latestInput = document.getElementById('youtube-latest-input');
@@ -101,22 +94,22 @@ if (profile.youtubeMode === 'manual') {
 }
 
     // SNS表示
-    if (profile.settings?.showX && profile.xUsername) {
+    if (visibleOrder.includes('X') && profile.xUsername) {
       window.showXProfile?.(profile.xUsername);
     }
 
-    if (profile.settings?.showInstagram && profile.instagramPostUrl) {
+    if (visibleOrder.includes('Instagram') && profile.instagramPostUrl) {
       if (lastInstagramUrlRef.current !== profile.instagramPostUrl) {
         lastInstagramUrlRef.current = profile.instagramPostUrl;
         window.embedInstagramPost?.(profile.instagramPostUrl);
       }
     }
 
-    if (profile.settings?.showTikTok && Array.isArray(profile.tiktokUrls)) {
+    if (visibleOrder.includes('TikTok') && Array.isArray(profile.tiktokUrls)) {
       window.displayTikTokVideos?.(profile.tiktokUrls);
     }
 
-    if (profile.settings?.showFacebook && profile.facebookPageUrl) {
+    if (visibleOrder.includes('Facebook') && profile.facebookPageUrl) {
       if (lastFacebookUrlRef.current !== profile.facebookPageUrl) {
         lastFacebookUrlRef.current = profile.facebookPageUrl;
         window.embedFacebookPage?.(profile.facebookPageUrl);
@@ -148,7 +141,7 @@ if (profile.youtubeMode === 'manual') {
       (el as HTMLElement).style.display = own ? 'block' : 'none';
     });
 
-  }, [uid, profile, isEditable]);
+  }, [uid, profile, isEditable, visibleOrder]);
 
   return null;
 };

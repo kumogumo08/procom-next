@@ -3,8 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import type { AppProject, AppProjectReleaseStatus } from '@/lib/appProjects';
-import SnsVisibilityToggle from '@/components/SnsVisibilityToggle';
-import SnsHelpTooltip from '@/components/SnsHelpTooltip';
 import {
   appProjectsContentEqual,
   filterAppsForPublicView,
@@ -13,7 +11,7 @@ import {
   MAX_APP_PROJECTS_PER_PROFILE,
 } from '@/lib/appProjects';
 import { formatStoreDescription } from '@/lib/storeDescriptionDisplay';
-import { cardActions, cardBase, cardTitle } from '@/components/ui/cardStyles';
+import { cardBase, cardTitle } from '@/components/ui/cardStyles';
 import styles from './AppProjectBlock.module.css';
 
 type AppFieldErrors = {
@@ -71,9 +69,8 @@ function buildAppFieldErrors(apps: AppProject[]): FieldErrorsByApp {
 type Props = {
   uid: string;
   initialApps?: AppProject[];
-  initialShowApps?: boolean;
   isEditable: boolean;
-  onDraftChange?: (draft: { apps: AppProject[]; showApps: boolean }) => void;
+  onDraftChange?: (draft: { apps: AppProject[] }) => void;
 };
 
 function releaseStatusLabel(s: AppProjectReleaseStatus | undefined): string {
@@ -150,12 +147,10 @@ function StoreLink({
 
 export default function AppProjectBlock({
   initialApps = [],
-  initialShowApps,
   isEditable,
   onDraftChange,
 }: Props) {
   const [apps, setApps] = useState<AppProject[]>(() => initialApps.map((a) => ({ ...a })));
-  const [showApps, setShowApps] = useState<boolean>(initialShowApps ?? true);
   const [editingAppId, setEditingAppId] = useState<string | null>(null);
   const [editSnapshot, setEditSnapshot] = useState<AppProject | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrorsByApp>({});
@@ -177,8 +172,8 @@ export default function AppProjectBlock({
   }, [initialApps]);
 
   useEffect(() => {
-    onDraftChange?.({ apps, showApps });
-  }, [apps, showApps, onDraftChange]);
+    onDraftChange?.({ apps });
+  }, [apps, onDraftChange]);
 
   const displayApps = useMemo(() => {
     if (isEditable) return apps;
@@ -350,7 +345,7 @@ export default function AppProjectBlock({
   };
 
   const hasAppContent = displayApps.length > 0;
-  if (!isEditable && !(showApps && hasAppContent)) {
+  if (!isEditable && !hasAppContent) {
     return null;
   }
 
@@ -820,15 +815,6 @@ export default function AppProjectBlock({
           );
         })}
       </div>
-
-      {isEditable && (
-        <div style={cardActions}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <SnsVisibilityToggle label="アプリを表示する" checked={showApps} onChange={setShowApps} />
-            <SnsHelpTooltip />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

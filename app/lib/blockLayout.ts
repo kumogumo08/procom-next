@@ -141,6 +141,26 @@ export function resolveSectionOrder(sectionOrder: unknown, blockLayoutVersion: u
   return uniqueKnownBlocks(sectionOrder);
 }
 
+/** 旧形式では通常保存でも既定順が残るため、並びに含まれるブロックも旧OFFなら未配置とする。 */
+export function legacyPlacementOverride(settings: unknown) {
+  if (!settings || typeof settings !== 'object') return;
+  const record = settings as Record<string, unknown>;
+  if (blockLayoutMode(record.blockLayoutVersion) !== 'legacy') return;
+  const order = legacySectionOrder(record.sectionOrder);
+  const flags: Record<string, unknown> = {
+    YouTube: record.showYouTube,
+    TikTok: record.showTikTok,
+    X: record.showX,
+    Instagram: record.showInstagram,
+    Facebook: record.showFacebook,
+    BannerLinks: record.showBanners,
+    AppProjects: record.showApps,
+  };
+  const sectionOrder = order.filter((id) => flags[id] !== false);
+  // 空配列やアプリ紹介の再補完を防ぎ、再追加後は旧OFFが残っていても配置を優先する。
+  if (sectionOrder.length !== order.length) return { sectionOrder, blockLayoutVersion: BLOCK_LAYOUT_VERSION };
+}
+
 /**
  * 画面上の並び。保存値は変えない。
  * 自己紹介は、並びにも解除記録にも無い既存データだけ先頭へ補う。
@@ -166,14 +186,15 @@ export function filterSectionOrderByAccess<T extends string>(
   );
 }
 
-/** 旧形式の補完と自己紹介を含め、表示設定や内容の有無にかかわらず配置を数える。 */
+/** 保存時の上限判定も画面と同様に旧OFFを除外し、自己紹介を含めて数える。 */
 export function placedBlocks(settings: {
   sectionOrder?: unknown;
   blockLayoutVersion?: unknown;
   bioDismissed?: unknown;
 }): BlockType[] {
+  const layout = legacyPlacementOverride(settings) ?? settings;
   return resolveVisibleSectionOrder(
-    settings.sectionOrder, settings.blockLayoutVersion, settings.bioDismissed
+    layout.sectionOrder, layout.blockLayoutVersion, settings.bioDismissed
   ).filter(isKnownBlockType);
 }
 
@@ -383,7 +404,7 @@ export function editBlockPlacement(
           blockLayoutVersion: BLOCK_LAYOUT_VERSION,
           sectionOrder: resolveSectionOrder(settings?.sectionOrder, version),
         }
-      : activateBlockLayout(settings?.sectionOrder, version);
+      : legacyPlacementOverride(settings) ?? activateBlockLayout(settings?.sectionOrder, version);
   if (!base) return null;
   const sectionOrder =
     edit.op === 'add'

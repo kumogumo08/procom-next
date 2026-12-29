@@ -1,12 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import SnsVisibilityToggle from './SnsVisibilityToggle';
-import SnsHelpTooltip from './SnsHelpTooltip';
 import YouTubeHelpTooltip from '@/components/YouTubeHelpTooltip';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import { shouldFetchYouTubeLatest } from '@/lib/youtubeLatest';
-import { buttonDanger, buttonPrimary, cardActions, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase } from '@/components/ui/cardStyles';
+import { buttonDanger, buttonPrimary, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase } from '@/components/ui/cardStyles';
 
 /** SSR / クライアント双方で同じ結果になる純関数（window / document 非依存） */
 function extractVideoId(url: string): string {
@@ -21,12 +19,10 @@ type Props = {
   initialMode?: 'latest' | 'manual';
   initialChannelId?: string;
   initialManualUrls?: string[];
-  initialShowYouTube?: boolean | undefined;
   onDraftChange?: (draft: {
     youtubeMode: 'latest' | 'manual';
     youtubeChannelId: string;
     manualYouTubeUrls: string[];
-    showYouTube?: boolean;
   }) => void;
 };
 
@@ -37,7 +33,6 @@ export default function YouTubeEmbedBlock({
   initialMode,
   initialChannelId,
   initialManualUrls,
-  initialShowYouTube,
   onDraftChange,
 }: Props) {
   const [mode, setMode] = useState<'latest' | 'manual'>(initialMode ?? 'latest');
@@ -45,7 +40,6 @@ export default function YouTubeEmbedBlock({
   const [manualUrls, setManualUrls] = useState<string[]>(initialManualUrls ?? []);
   const [latest, setLatest] = useState<{ channelId: string; ids: string[] }>();
   const [embedStatus, setEmbedStatus] = useState<{ key: string; allowed: string[] }>();
-  const [showYouTube, setShowYouTube] = useState<boolean | undefined>(initialShowYouTube);
   // 初期化
   useEffect(() => {
     if (hasInitialProfile) return;
@@ -56,7 +50,6 @@ export default function YouTubeEmbedBlock({
         setMode(profile.youtubeMode || 'latest');
         setChannelId(profile.youtubeChannelId || '');
         setManualUrls(profile.manualYouTubeUrls || []);
-        setShowYouTube(profile.settings?.showYouTube);
       } catch (e) {
         console.warn('YouTube設定の取得に失敗しました');
       }
@@ -69,13 +62,12 @@ export default function YouTubeEmbedBlock({
       youtubeMode: mode,
       youtubeChannelId: channelId,
       manualYouTubeUrls: manualUrls,
-      showYouTube,
     });
-  }, [mode, channelId, manualUrls, showYouTube, onDraftChange]);
+  }, [mode, channelId, manualUrls, onDraftChange]);
 
   // latest のみ API 取得。manual は render 時に URL → videoId する（SSR HTML に載せるため）
   useEffect(() => {
-    if (!shouldFetchYouTubeLatest({ mode, channelId, isEditable, showYouTube })) return;
+    if (!shouldFetchYouTubeLatest({ mode, channelId })) return;
     let cancelled = false;
     const id = channelId.trim();
 
@@ -92,13 +84,11 @@ export default function YouTubeEmbedBlock({
     return () => {
       cancelled = true;
     };
-  }, [mode, channelId, isEditable, showYouTube]);
+  }, [mode, channelId]);
 
-  const ids = !isEditable && showYouTube === false
-    ? []
-    : mode === 'manual'
-      ? manualUrls.map((url) => extractVideoId((url ?? '').trim())).filter(Boolean).slice(0, 4)
-      : latest?.channelId === channelId.trim() ? latest.ids : [];
+  const ids = mode === 'manual'
+    ? manualUrls.map((url) => extractVideoId((url ?? '').trim())).filter(Boolean).slice(0, 4)
+    : latest?.channelId === channelId.trim() ? latest.ids : [];
   const idsKey = [...new Set(ids)].join(',');
 
   useEffect(() => {
@@ -151,7 +141,7 @@ export default function YouTubeEmbedBlock({
       ? Boolean(channelId.trim())
       : manualUrls.some((url) => Boolean(extractVideoId((url ?? '').trim())));
 
-  if (!isEditable && (showYouTube === false || !hasYouTubeContent)) {
+  if (!isEditable && !hasYouTubeContent) {
     return null;
   }
 
@@ -245,19 +235,6 @@ export default function YouTubeEmbedBlock({
           <div style={emptyStateBox}>未設定（チャンネルID / URL を入力するとここに表示されます）</div>
         ) : null}
       </div>
-
-      {isEditable && (
-        <div style={cardActions}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <SnsVisibilityToggle
-              label="YouTubeを表示する"
-              checked={showYouTube ?? true}
-              onChange={setShowYouTube}
-            />
-            <SnsHelpTooltip />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

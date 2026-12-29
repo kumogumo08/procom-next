@@ -1,11 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import SnsVisibilityToggle from './SnsVisibilityToggle';
-import SnsHelpTooltip from './SnsHelpTooltip';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import {
-  cardActions,
   cardBody,
   cardTitle,
   emptyStateBox,
@@ -23,8 +20,7 @@ type Props = {
   isEditable: boolean;
   hasInitialProfile?: boolean;
   initialInstagramUrl?: string;
-  initialShowInstagram?: boolean;
-  onDraftChange?: (draft: { instagramPostUrl: string; showInstagram: boolean }) => void;
+  onDraftChange?: (draft: { instagramPostUrl: string }) => void;
 };
 
 /** 公開プロフィールと同じ [Instagramロゴ][@ユーザー名] 横長リンク（プロフィール画像は非表示） */
@@ -61,12 +57,10 @@ export default function InstagramEmbed({
   isEditable,
   hasInitialProfile,
   initialInstagramUrl,
-  initialShowInstagram,
   onDraftChange,
 }: Props) {
   const [username, setUsername] = useState(initialInstagramUrl ?? '');
   const [inputValue, setInputValue] = useState(initialInstagramUrl ?? '');
-  const [showInstagram, setShowInstagram] = useState<boolean>(initialShowInstagram ?? true);
   const [loading, setLoading] = useState(!hasInitialProfile);
 
   useEffect(() => {
@@ -78,11 +72,9 @@ export default function InstagramEmbed({
         });
         const profile = data?.profile || {};
         const name = profile.instagramPostUrl || '';
-        const flag = profile.settings?.showInstagram;
 
         setUsername(name);
         setInputValue(name);
-        setShowInstagram(flag !== undefined ? flag : true);
       } catch (err) {
         console.warn('Instagramユーザー名の取得に失敗:', err);
       } finally {
@@ -95,24 +87,23 @@ export default function InstagramEmbed({
   }, [uid, hasInitialProfile]);
 
   useEffect(() => {
-    onDraftChange?.({ instagramPostUrl: inputValue, showInstagram });
-  }, [inputValue, showInstagram, onDraftChange]);
+    onDraftChange?.({ instagramPostUrl: inputValue });
+  }, [inputValue, onDraftChange]);
 
   const publicUsername = normalizeInstagramUsername(username);
   const hasInstagramContent = Boolean(
     publicUsername && buildInstagramProfileUrl(publicUsername)
   );
-  const canShowPublicLink = Boolean(showInstagram && hasInstagramContent);
 
   // 編集画面プレビュー: 入力中の値を即時反映（不正・空は非表示）
   const previewUsername = normalizeInstagramUsername(inputValue);
   const canShowPreview = Boolean(
-    previewUsername && showInstagram && buildInstagramProfileUrl(previewUsername)
+    previewUsername && buildInstagramProfileUrl(previewUsername)
   );
 
   if (loading) return null;
 
-  if (!isEditable && !canShowPublicLink) return null;
+  if (!isEditable && !hasInstagramContent) return null;
 
   // 公開プロフィール: [Instagramアイコン] [プロフィール画像] @username の横長リンクのみ
   if (!isEditable) {
@@ -139,30 +130,11 @@ export default function InstagramEmbed({
         </div>
       )}
 
-      {(!previewUsername || showInstagram === false) && (
+      {!previewUsername && (
         <div style={{ flex: 1 }}>
           <div style={emptyStateBox}>未設定（ユーザー名を入力するとここに表示されます）</div>
         </div>
       )}
-
-      <div
-        style={{
-          ...cardActions,
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <SnsVisibilityToggle
-            label="Instagramを表示する"
-            checked={showInstagram}
-            onChange={setShowInstagram}
-          />
-          <SnsHelpTooltip />
-        </div>
-      </div>
     </div>
   );
 }

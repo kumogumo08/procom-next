@@ -177,13 +177,6 @@ type Profile = {
   bannerLinks?: BannerLink[];
   customLinks?: CustomLink[];
   settings?: {
-    showYouTube?: boolean;
-    showX?: boolean;
-    showApps?: boolean;
-    showInstagram?: boolean;
-    showTikTok?: boolean;
-    showFacebook?: boolean;
-    showBanners?: boolean;
     sectionOrder?: string[];
     blockLayoutVersion?: number;
     calendarLayout?: 'section';
@@ -269,13 +262,6 @@ function buildDraftSavePayload(
     apps: Array.isArray(draft.apps) ? draft.apps : fallbacks.apps,
     customLinks: Array.isArray(draft.customLinks) ? draft.customLinks : [],
     settings: {
-      showYouTube: settings.showYouTube,
-      showX: settings.showX,
-      showInstagram: settings.showInstagram,
-      showFacebook: settings.showFacebook,
-      showTikTok: settings.showTikTok,
-      showApps: settings.showApps,
-      showBanners: settings.showBanners,
       ...(includeCalendarPro ? { liveCalendarPlacementVersion: CALENDAR_PRO_PLACEMENT_VERSION } : {}),
       ...layoutFieldsForSave(settings, fallbacks.sectionOrder),
       ...(settings.calendarLayout === 'section' ? { calendarLayout: 'section' as const } : {}),
@@ -323,7 +309,6 @@ function buildDraftSavePayload(
   return payload;
 }
 
-const SHOW_FLAG_DEFAULT = true;
 const BLOCK_DRAG_PREVIEW_WIDTH = 220;
 const BLOCK_DRAG_PREVIEW_HEIGHT = 76;
 const BLOCK_DRAG_PREVIEW_STYLE = {
@@ -598,7 +583,7 @@ function pickPaletteInsertion(
   return { index, guide: guideForNewBlock(rows, index), gapIndex: chosen };
 }
 
-/** buildDraftSavePayload と同じ形を、未指定の表示フラグと bannerLinks 欠落だけ揃えて比較する */
+/** buildDraftSavePayload と同じ形を、bannerLinks 欠落だけ揃えて比較する */
 function normalizePayloadForCompare(payload: Record<string, unknown>) {
   const settings = (payload.settings ?? {}) as Record<string, unknown>;
   const bannerLinks = Array.isArray(payload.bannerLinks)
@@ -612,13 +597,6 @@ function normalizePayloadForCompare(payload: Record<string, unknown>) {
     ...payload,
     bannerLinks,
     settings: {
-      showYouTube: settings.showYouTube ?? SHOW_FLAG_DEFAULT,
-      showX: settings.showX ?? SHOW_FLAG_DEFAULT,
-      showInstagram: settings.showInstagram ?? SHOW_FLAG_DEFAULT,
-      showFacebook: settings.showFacebook ?? SHOW_FLAG_DEFAULT,
-      showTikTok: settings.showTikTok ?? SHOW_FLAG_DEFAULT,
-      showApps: settings.showApps ?? SHOW_FLAG_DEFAULT,
-      showBanners: settings.showBanners ?? SHOW_FLAG_DEFAULT,
       ...comparableLayoutFields(settings),
     },
   };
@@ -906,20 +884,15 @@ export default function UserPageSectionsClient({
     [updateDraftSettings]
   );
 
-  const onAppsDraftChange = useCallback((draft: { apps: AppProject[]; showApps: boolean }) => {
+  const onAppsDraftChange = useCallback((draft: { apps: AppProject[] }) => {
     setDraftProfile((prev) => {
       const prevApps = Array.isArray(prev.apps) ? prev.apps : [];
-      const prevShow = prev.settings?.showApps ?? true;
-      if (prevShow === draft.showApps && appProjectsContentEqual(prevApps, draft.apps)) {
+      if (appProjectsContentEqual(prevApps, draft.apps)) {
         return prev;
       }
       return {
         ...prev,
         apps: draft.apps,
-        settings: {
-          ...(prev.settings ?? {}),
-          showApps: draft.showApps,
-        },
       };
     });
   }, []);
@@ -929,51 +902,45 @@ export default function UserPageSectionsClient({
       youtubeMode: 'latest' | 'manual';
       youtubeChannelId: string;
       manualYouTubeUrls: string[];
-      showYouTube?: boolean;
     }) => {
       updateDraftProfile({
         youtubeMode: draft.youtubeMode,
         youtubeChannelId: draft.youtubeChannelId,
         manualYouTubeUrls: draft.manualYouTubeUrls,
       });
-      updateDraftSettings({ showYouTube: draft.showYouTube });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onXDraftChange = useCallback(
-    (draft: { xUsername: string; showX: boolean }) => {
+    (draft: { xUsername: string }) => {
       updateDraftProfile({ xUsername: draft.xUsername });
-      updateDraftSettings({ showX: draft.showX });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onInstagramDraftChange = useCallback(
-    (draft: { instagramPostUrl: string; showInstagram: boolean }) => {
+    (draft: { instagramPostUrl: string }) => {
       updateDraftProfile({ instagramPostUrl: draft.instagramPostUrl });
-      updateDraftSettings({ showInstagram: draft.showInstagram });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onFacebookDraftChange = useCallback(
-    (draft: { facebookUrl: string; facebookUsername: string; showFacebook: boolean }) => {
+    (draft: { facebookUrl: string; facebookUsername: string }) => {
       updateDraftProfile({
         facebookUrl: draft.facebookUrl,
         facebookUsername: draft.facebookUsername,
       });
-      updateDraftSettings({ showFacebook: draft.showFacebook });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onTikTokDraftChange = useCallback(
-    (draft: { tiktokUrls: string[]; showTikTok: boolean }) => {
+    (draft: { tiktokUrls: string[] }) => {
       updateDraftProfile({ tiktokUrls: draft.tiktokUrls });
-      updateDraftSettings({ showTikTok: draft.showTikTok });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onHeaderDraftChange = useCallback(
@@ -1091,11 +1058,10 @@ export default function UserPageSectionsClient({
   }, []);
 
   const onBannerDraftChange = useCallback(
-    (draft: { bannerLinks: BannerLink[]; showBanners: boolean }) => {
+    (draft: { bannerLinks: BannerLink[] }) => {
       updateDraftProfile({ bannerLinks: draft.bannerLinks });
-      updateDraftSettings({ showBanners: draft.showBanners });
     },
-    [updateDraftProfile, updateDraftSettings]
+    [updateDraftProfile]
   );
 
   const onCustomLinksDraftChange = useCallback(
@@ -1379,7 +1345,6 @@ export default function UserPageSectionsClient({
           initialMode={draftProfile?.youtubeMode}
           initialChannelId={draftProfile?.youtubeChannelId}
           initialManualUrls={draftProfile?.manualYouTubeUrls}
-          initialShowYouTube={draftProfile?.settings?.showYouTube}
           onDraftChange={isEditable ? onYouTubeDraftChange : undefined}
         />
       ),
@@ -1389,7 +1354,6 @@ export default function UserPageSectionsClient({
           isEditable={isEditable}
           hasInitialProfile
           initialUsername={draftProfile?.xUsername}
-          initialShowX={draftProfile?.settings?.showX}
           onDraftChange={isEditable ? onXDraftChange : undefined}
         />
       ),
@@ -1399,7 +1363,6 @@ export default function UserPageSectionsClient({
           isEditable={isEditable}
           hasInitialProfile
           initialInstagramUrl={draftProfile?.instagramPostUrl}
-          initialShowInstagram={draftProfile?.settings?.showInstagram}
           onDraftChange={isEditable ? onInstagramDraftChange : undefined}
         />
       ),
@@ -1409,7 +1372,6 @@ export default function UserPageSectionsClient({
           isEditable={isEditable}
           hasInitialProfile
           initialUrls={draftProfile?.tiktokUrls}
-          initialShowTikTok={draftProfile?.settings?.showTikTok}
           onDraftChange={isEditable ? onTikTokDraftChange : undefined}
         />
       ),
@@ -1420,7 +1382,6 @@ export default function UserPageSectionsClient({
           hasInitialProfile
           initialUrl={draftProfile?.facebookUrl}
           initialFacebookUsername={draftProfile?.facebookUsername}
-          initialShowFacebook={draftProfile?.settings?.showFacebook}
           onDraftChange={isEditable ? onFacebookDraftChange : undefined}
         />
       ),
@@ -1438,12 +1399,7 @@ export default function UserPageSectionsClient({
         <BannerLinksBlock
           uid={uid}
           isEditable={isEditable}
-          {...(Array.isArray(draftProfile.bannerLinks)
-            ? {
-                initialBannerLinks: draftProfile.bannerLinks,
-                initialShowBanners: draftProfile.settings?.showBanners,
-              }
-            : {})}
+          initialBannerLinks={draftProfile.bannerLinks}
           onDraftChange={isEditable ? onBannerDraftChange : undefined}
         />
       ),
@@ -1451,7 +1407,6 @@ export default function UserPageSectionsClient({
         <AppProjectBlock
           uid={uid}
           initialApps={Array.isArray(draftProfile.apps) ? draftProfile.apps : apps}
-          initialShowApps={draftProfile?.settings?.showApps}
           isEditable={isEditable}
           onDraftChange={isEditable ? onAppsDraftChange : undefined}
         />
@@ -1821,6 +1776,7 @@ export default function UserPageSectionsClient({
               key={`effects-${formEpoch}`}
               uid={uid}
               profile={profile}
+              visibleOrder={visibleOrder}
               isEditable={editable}
             />
           )}

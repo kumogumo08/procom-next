@@ -53,7 +53,10 @@ const handlers = [
     label: 'banner POST', path: '/api/banner-links', method: 'POST',
     body: { bannerLinks: [], showBanners: false },
     run: banners.POST,
-    verify: (snap: FirebaseFirestore.DocumentSnapshot) => assert.equal(snap.get('profile.settings.showBanners'), false),
+    verify: (snap: FirebaseFirestore.DocumentSnapshot) => {
+      assert.deepEqual(snap.get('profile.bannerLinks'), []);
+      assert.equal(snap.get('profile.settings.showBanners'), true);
+    },
   },
   {
     label: 'favorite POST', path: '/api/favorites/another-user', method: 'POST', body: {},

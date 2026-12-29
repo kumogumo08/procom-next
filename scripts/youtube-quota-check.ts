@@ -206,13 +206,11 @@ async function main(): Promise<number> {
   );
 
   row(
-    '13. 未設定や非表示ではAPIを呼ばない',
-    shouldFetchYouTubeLatest({ mode: 'latest', channelId: '', isEditable: false, showYouTube: true }) === false &&
-      shouldFetchYouTubeLatest({ mode: 'manual', channelId: ID_A, isEditable: false, showYouTube: true }) === false &&
-      shouldFetchYouTubeLatest({ mode: 'latest', channelId: ID_A, isEditable: false, showYouTube: false }) === false &&
-      shouldFetchYouTubeLatest({ mode: 'latest', channelId: ID_A, isEditable: false, showYouTube: undefined }) === true &&
-      shouldFetchYouTubeLatest({ mode: 'latest', channelId: ID_A, isEditable: true, showYouTube: false }) === true,
-    'manual・空・非表示'
+    '13. 手動・未設定では最新動画APIを呼ばない',
+    shouldFetchYouTubeLatest({ mode: 'latest', channelId: '' }) === false &&
+      shouldFetchYouTubeLatest({ mode: 'manual', channelId: ID_A }) === false &&
+      shouldFetchYouTubeLatest({ mode: 'latest', channelId: ID_A }) === true,
+    'manual・空・latest'
   );
 
   reset();

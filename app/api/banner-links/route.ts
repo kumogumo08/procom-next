@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { bannerLinks, showBanners } = body; // ✅ showBannersを取得
+  const { bannerLinks } = body;
 
   if (!Array.isArray(bannerLinks)) {
     return NextResponse.json({ error: '不正なリクエスト' }, { status: 400 });
@@ -71,16 +71,13 @@ export async function POST(req: NextRequest) {
 
   const stamp = await updateActiveUser(session.uid, (tx, user) => {
     const existingProfile = user.get('profile') || {};
-    const visible = showBanners ?? true;
     const nextProfile = {
       ...existingProfile,
       bannerLinks,
-      settings: { ...existingProfile.settings, showBanners: visible },
     };
     const stamp = nextContentStamp(existingProfile, nextProfile);
     tx.update(user.ref, {
       'profile.bannerLinks': bannerLinks,
-      'profile.settings.showBanners': visible,
       ...(stamp != null ? { 'profile.contentUpdatedAtMs': stamp } : {}),
     });
     return stamp;

@@ -7,6 +7,7 @@ import {
   BLOCK_ADD_CATEGORIES,
   blockAddCategoryCoverage,
 } from '@/lib/blockAddCategories';
+import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,7 @@ import {
   FREE_BLOCK_LIMIT,
   isBlockPlaced,
   layoutFieldsForSave,
+  legacyPlacementOverride,
   mergeProfileSettings,
   moveBlock,
   placedBlocks,
@@ -686,4 +688,34 @@ assert(
 assert(pageSource.includes('canonical: `/user/${uid}`'), 'canonical は変えない');
 assert(pageSource.includes('index: isPublic'), 'インデックス判定は変えない');
 
+
+const oldFlags = {
+  YouTube: 'showYouTube', X: 'showX', Instagram: 'showInstagram', TikTok: 'showTikTok',
+  Facebook: 'showFacebook', BannerLinks: 'showBanners', AppProjects: 'showApps',
+};
+for (const block of Object.keys(oldFlags) as (keyof typeof oldFlags)[]) {
+  const flag = oldFlags[block];
+  const implicit = legacyPlacementOverride({ [flag]: false });
+  assert(!!implicit && !placedBlocks(implicit).includes(block), block + ' 旧非表示を自動補完しない');
+  const legacy = { sectionOrder: [block, 'AppProjects'], [flag]: false, showApps: false };
+  const filtered = legacyPlacementOverride(legacy);
+  assert(filtered?.sectionOrder.length === 0, block + ' 旧配置にあってもOFFは除外');
+  same(placedBlocks(legacy), ['Bio'], block + ' 旧OFFを配置数に含めない');
+  const normal = mergeProfileSettings(legacy, layoutFieldsForSave(filtered, []));
+  same(placedBlocks(normal), ['Bio'], block + ' 通常保存で空の配置を再補完しない');
+  const unrelated = editBlockPlacement(legacy, { op: 'add', block: 'SNSButtons' })!;
+  same(unrelated.sectionOrder, ['SNSButtons'], block + ' 他ブロックの追加で旧OFFを公開しない');
+  const added = editBlockPlacement(legacy, { op: 'add', block })!;
+  const saved = mergeProfileSettings(legacy, layoutFieldsForSave(added, []));
+  assert(saved[flag] === false && !legacyPlacementOverride(saved), block + ' 再追加後は旧OFFを無視');
+  same(placedBlocks(saved), ['Bio', block], block + ' 再追加したものだけ表示');
+  assert(!legacyPlacementOverride({ ...legacy, blockLayoutVersion: null }), '未対応形式は旧形式に変換しない');
+  const removed = editBlockPlacement(added, { op: 'remove', block: block })!;
+  assert(!placedBlocks(mergeProfileSettings(saved, removed)).includes(block), block + ' 削除後は非表示');
+}
+const hiddenBanner = { sectionOrder: ['BannerLinks'], showBanners: false };
+assert(!canReadBannerLinks(hiddenBanner) && canReadBannerLinks(hiddenBanner, true), '旧OFFバナーは本人のみ取得可');
+assert(canReadBannerLinks({ ...hiddenBanner, blockLayoutVersion: 1 }), '再追加したバナーを公開');
+assert(!canReadBannerLinks({ blockLayoutVersion: 1, sectionOrder: [], showBanners: true }), '未配置バナーは非公開');
+assert(canReadBannerLinks({ blockLayoutVersion: 1, sectionOrder: [] }, true), '本人は未配置バナーを編集可能');
 console.log('block-layout-check ok');

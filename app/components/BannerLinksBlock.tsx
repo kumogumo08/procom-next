@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from 'react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from './utils/cropImage'; // 後述の関数を別ファイルに置くと良い
 import type { Area } from 'react-easy-crop';
-import SnsVisibilityToggle from './SnsVisibilityToggle';
 import { cardBase, cardTitle } from '@/components/ui/cardStyles';
 
 
@@ -18,20 +17,17 @@ type Props = {
   uid: string;
   isEditable: boolean;
   initialBannerLinks?: Banner[];
-  initialShowBanners?: boolean;
-  onDraftChange?: (draft: { bannerLinks: Banner[]; showBanners: boolean }) => void;
+  onDraftChange?: (draft: { bannerLinks: Banner[] }) => void;
 };
 
 export default function BannerLinksBlock({
   uid,
   isEditable,
   initialBannerLinks,
-  initialShowBanners,
   onDraftChange,
 }: Props) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [cropIndex, setCropIndex] = useState<number | null>(null);
-  const [showBanners, setShowBanners] = useState(true);
   const [hasLoadedBanners, setHasLoadedBanners] = useState(false);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
@@ -71,7 +67,6 @@ export default function BannerLinksBlock({
         padded.push({ imageUrl: '', linkUrl: '' });
       }
       setBanners(padded);
-      setShowBanners(initialShowBanners ?? true);
       setHasLoadedBanners(true);
       return;
     }
@@ -92,7 +87,6 @@ export default function BannerLinksBlock({
         }
 
         setBanners(padded);
-        setShowBanners(data.settings?.showBanners ?? true);
         setHasLoadedBanners(true);
       } catch {
         console.error('バナーリンク取得失敗');
@@ -106,8 +100,8 @@ export default function BannerLinksBlock({
 
   useEffect(() => {
     if (!hasLoadedBanners) return;
-    onDraftChange?.({ bannerLinks: banners, showBanners });
-  }, [banners, showBanners, onDraftChange, hasLoadedBanners]);
+    onDraftChange?.({ bannerLinks: banners });
+  }, [banners, onDraftChange, hasLoadedBanners]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
     const input = e.target;
@@ -226,7 +220,7 @@ export default function BannerLinksBlock({
     Boolean(b.imageUrl?.trim() && b.linkUrl?.trim() && (b.visible ?? true))
   );
   const hasBannerContent = visibleBanners.length > 0;
-  if (!isEditable && !(showBanners && hasBannerContent)) {
+  if (!isEditable && !hasBannerContent) {
     return null;
   }
 
@@ -278,16 +272,6 @@ export default function BannerLinksBlock({
         </>
       )}
       </div>
-
-      {isEditable && (
-        <div style={{ marginTop: 20, textAlign: 'center' }}>
-          <SnsVisibilityToggle
-            label="バナーリンクを表示する"
-            checked={showBanners}
-            onChange={setShowBanners}
-          />
-        </div>
-      )}
 
       {/* 🔽 トリミングUI（モーダル風） */}
       {cropIndex !== null && (

@@ -70,12 +70,9 @@ export function normalizeYouTubeChannelId(raw: string): string | null {
 export function shouldFetchYouTubeLatest(input: {
   mode: string;
   channelId: string;
-  isEditable: boolean;
-  showYouTube: boolean | undefined;
 }): boolean {
   if (input.mode !== 'latest') return false;
   if (!input.channelId.trim()) return false;
-  if (!input.isEditable && input.showYouTube === false) return false;
   return true;
 }
 

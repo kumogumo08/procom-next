@@ -11,7 +11,6 @@ const YouTubeSettings: React.FC<Props> = ({ initialMode = 'latest', initialChann
   const [mode, setMode] = useState<'latest' | 'manual'>(initialMode);
   const [channelId, setChannelId] = useState(initialChannelId);
   const [manualUrls, setManualUrls] = useState<string[]>(initialManualUrls);
-  const [showYouTube, setShowYouTube] = useState<boolean | undefined>(undefined);
 
     useEffect(() => {
       async function fetchInitial() {
@@ -27,7 +26,6 @@ const YouTubeSettings: React.FC<Props> = ({ initialMode = 'latest', initialChann
           setMode(profile.youtubeMode || 'latest');
           setChannelId(profile.youtubeChannelId || '');
           setManualUrls(profile.manualYouTubeUrls || []);
-          setShowYouTube(profile.settings?.showYouTube !== false); // ✅ ここで初期値を反映
         } catch (e) {
           console.warn('初期データの取得に失敗しました');
         }
@@ -60,9 +58,6 @@ const YouTubeSettings: React.FC<Props> = ({ initialMode = 'latest', initialChann
       youtubeMode: mode,
       youtubeChannelId: mode === 'latest' ? channelId : '',
       manualYouTubeUrls: mode === 'manual' ? manualUrls : [],
-      settings: {
-      showYouTube,
-  },
     };
 
     localStorage.setItem('youtubeMode', profile.youtubeMode);
@@ -131,14 +126,6 @@ const YouTubeSettings: React.FC<Props> = ({ initialMode = 'latest', initialChann
       )}
 
       <button type="button" onClick={handleSave} className="auth-only">保存</button>
-      <label>
-      <input
-        type="checkbox"
-        checked={showYouTube}
-        onChange={(e) => setShowYouTube(e.target.checked)}
-      />
-      YouTubeを表示する
-    </label>
     </div>
   );
 };

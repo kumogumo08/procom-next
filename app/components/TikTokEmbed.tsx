@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import SnsVisibilityToggle from './SnsVisibilityToggle';
-import SnsHelpTooltip from './SnsHelpTooltip';
 import { fetchUserApi } from '@/lib/userProfileClient';
-import { buttonPrimary, cardActions, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase } from '@/components/ui/cardStyles';
+import { buttonPrimary, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase } from '@/components/ui/cardStyles';
 
 const TIKTOK_PLAYER_QUERY = 'autoplay=0&controls=1&music_info=1&description=1';
 const TIKTOK_PREVIEW_DEBOUNCE_MS = 600;
@@ -22,8 +20,7 @@ interface Props {
   isEditable: boolean;
   hasInitialProfile?: boolean;
   initialUrls?: string[];
-  initialShowTikTok?: boolean;
-  onDraftChange?: (draft: { tiktokUrls: string[]; showTikTok: boolean }) => void;
+  onDraftChange?: (draft: { tiktokUrls: string[] }) => void;
 }
 
 export default function TikTokEmbed({
@@ -31,12 +28,10 @@ export default function TikTokEmbed({
   isEditable,
   hasInitialProfile,
   initialUrls,
-  initialShowTikTok,
   onDraftChange,
 }: Props) {
   const [urls, setUrls] = useState<string[]>(initialUrls ?? []);
   const [loadedUrls, setLoadedUrls] = useState<string[]>(initialUrls ?? []);
-  const [showTikTok, setShowTikTok] = useState(initialShowTikTok ?? true);
 
   // 🔽 データ取得 & 短縮URLの展開処理
   useEffect(() => {
@@ -72,7 +67,6 @@ export default function TikTokEmbed({
 
         setUrls(resolved);
         setLoadedUrls(resolved);
-        setShowTikTok(profile.settings?.showTikTok !== false);
       } catch (e) {
         console.warn('TikTok情報の取得に失敗しました');
       }
@@ -86,8 +80,8 @@ export default function TikTokEmbed({
       .map((url) => url.trim())
       .filter((url) => url !== '')
       .slice(0, 3);
-    onDraftChange?.({ tiktokUrls: cleaned, showTikTok });
-  }, [urls, showTikTok, onDraftChange]);
+    onDraftChange?.({ tiktokUrls: cleaned });
+  }, [urls, onDraftChange]);
 
   useEffect(() => {
     if (!isEditable) return;
@@ -114,7 +108,7 @@ export default function TikTokEmbed({
     Boolean(url?.trim() && extractVideoId(url.trim()))
   );
 
-  if (!isEditable && !(showTikTok && hasTikTokContent)) return null;
+  if (!isEditable && !hasTikTokContent) return null;
 
   return (
     <div className="sns-bottom-row">
@@ -192,7 +186,7 @@ export default function TikTokEmbed({
         )}
 
         <div style={{ flex: 1 }}>
-          {showTikTok && loadedUrls.length > 0 ? (
+          {loadedUrls.length > 0 ? (
             <div style={cardPreviewArea}>
               <div id="tiktok-container" className="tiktok-grid">
                 {loadedUrls.map((url, i) => {
@@ -219,19 +213,6 @@ export default function TikTokEmbed({
             <div style={emptyStateBox}>未設定（URLを入力するとここに表示されます）</div>
           )}
         </div>
-
-        {isEditable && (
-          <div style={cardActions}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <SnsVisibilityToggle
-                label="TikTokを表示する"
-                checked={showTikTok}
-                onChange={setShowTikTok}
-              />
-              <SnsHelpTooltip />
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

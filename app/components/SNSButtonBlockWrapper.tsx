@@ -12,14 +12,6 @@ interface CustomSNSLink {
 
 type Profile = {
   customLinks?: CustomSNSLink[];
-  settings?: {
-    showX?: boolean;
-    showApps?: boolean;
-    showInstagram?: boolean;
-    showTikTok?: boolean;
-    showFacebook?: boolean;
-    showCustomLinks?: boolean;
-  };
 };
 
 interface SNSButtonBlockClientWrapperProps {

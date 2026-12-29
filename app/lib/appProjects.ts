@@ -24,7 +24,7 @@ export type AppProject = {
   iconUrl?: string;
   screenshotUrls?: string[];
   showQrCode?: boolean;
-  /** @deprecated 旧データ互換のみ。UI・表示・新規保存では使用しない（ブロックは showApps で制御） */
+  /** @deprecated 旧データ互換のみ。UI・表示・新規保存では使用しない（ブロックは配置で制御） */
   isPublic?: boolean;
   displayOrder?: number;
   releaseStatus?: AppProjectReleaseStatus;
@@ -370,7 +370,7 @@ export function hasAppPublicContent(app: AppProject): boolean {
   );
 }
 
-/** 他人向け: 表示できる中身があるアプリのみ（ブロック表示は showApps で制御） */
+/** 他人向け: 表示できる中身があるアプリのみ（ブロック表示は配置で制御） */
 export function filterAppsForPublicView(apps: AppProject[] | undefined | null): AppProject[] {
   if (!Array.isArray(apps)) return [];
   return apps.filter(hasAppPublicContent);

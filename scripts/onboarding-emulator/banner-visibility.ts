@@ -43,7 +43,7 @@ async function login(userId: string) {
   assert.ok(auth.ok);
   const session = await fetch(`${origin}/api/session/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', origin },
     body: JSON.stringify({ idToken: (await auth.json()).idToken }),
   });
   assert.equal(session.status, 200);
@@ -65,7 +65,9 @@ try {
   const viewerCookie = await login(other);
 
   for (const showBanners of [undefined, false, true]) {
+    const placed = showBanners !== true;
     if (showBanners !== undefined) {
+      await owner.update({ 'profile.settings': { blockLayoutVersion: 1, sectionOrder: placed ? ['BannerLinks'] : [], showBanners } });
       const saved = await fetch(`${origin}/api/banner-links`, {
         method: 'POST',
         headers: { cookie: ownerCookie, 'Content-Type': 'application/json', origin },
@@ -74,7 +76,7 @@ try {
       assert.equal(saved.status, 200);
     }
     for (const [audience, cookie] of [['owner', ownerCookie], ['other user', viewerCookie], ['guest', '']]) {
-      const allowed = audience === 'owner' || showBanners !== false;
+      const allowed = audience === 'owner' || placed;
       const headers = cookie ? { cookie } : undefined;
       const responses = await Promise.all([
         fetch(`${origin}/api/banner-links?uid=${uid}`, { headers }),

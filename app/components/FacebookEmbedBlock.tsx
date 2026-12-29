@@ -1,11 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import SnsVisibilityToggle from './SnsVisibilityToggle';
-import SnsHelpTooltip from './SnsHelpTooltip';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import {
-  cardActions,
   cardBody,
   cardTitle,
   emptyStateBox,
@@ -24,11 +21,9 @@ type Props = {
   hasInitialProfile?: boolean;
   initialUrl?: string;
   initialFacebookUsername?: string;
-  initialShowFacebook?: boolean;
   onDraftChange?: (draft: {
     facebookUrl: string;
     facebookUsername: string;
-    showFacebook: boolean;
   }) => void;
 };
 
@@ -80,14 +75,12 @@ export default function FacebookEmbedBlock({
   hasInitialProfile,
   initialUrl,
   initialFacebookUsername,
-  initialShowFacebook,
   onDraftChange,
 }: Props) {
   const [fbUrl, setFbUrl] = useState(initialUrl ?? '');
   const [inputValue, setInputValue] = useState(initialUrl ?? '');
   const [facebookUsername, setFacebookUsername] = useState(initialFacebookUsername ?? '');
   const [usernameInput, setUsernameInput] = useState(initialFacebookUsername ?? '');
-  const [showFacebook, setShowFacebook] = useState<boolean>(initialShowFacebook ?? true);
   const [loading, setLoading] = useState(!hasInitialProfile);
 
   useEffect(() => {
@@ -100,13 +93,11 @@ export default function FacebookEmbedBlock({
         const profile = data?.profile || {};
         const url = profile.facebookUrl || '';
         const name = profile.facebookUsername || '';
-        const flag = profile.settings?.showFacebook;
 
         setFbUrl(url);
         setInputValue(url);
         setFacebookUsername(name);
         setUsernameInput(name);
-        setShowFacebook(flag !== undefined ? flag : true);
       } catch (err) {
         console.warn('Facebook設定の取得に失敗:', err);
       } finally {
@@ -122,23 +113,20 @@ export default function FacebookEmbedBlock({
     onDraftChange?.({
       facebookUrl: inputValue,
       facebookUsername: usernameInput,
-      showFacebook,
     });
-  }, [inputValue, usernameInput, showFacebook, onDraftChange]);
+  }, [inputValue, usernameInput, onDraftChange]);
 
   const publicUrl = normalizeFacebookUrl(fbUrl);
   const hasFacebookContent = Boolean(publicUrl && isValidFacebookUrl(publicUrl));
-  const canShowPublicLink = Boolean(showFacebook && hasFacebookContent);
 
   // 編集画面プレビュー: 入力中の値を即時反映
   const previewUrl = inputValue.trim();
   const previewNormalized = previewUrl ? normalizeFacebookUrl(previewUrl) : '';
   const hasPreviewContent = Boolean(previewUrl || usernameInput.trim());
-  const canShowPreview = Boolean(showFacebook && hasPreviewContent);
 
   if (loading) return null;
 
-  if (!isEditable && !canShowPublicLink) return null;
+  if (!isEditable && !hasFacebookContent) return null;
 
   // 公開プロフィール: [Facebookアイコン] 表示名 の横長リンクのみ
   if (!isEditable) {
@@ -178,7 +166,7 @@ export default function FacebookEmbedBlock({
         </label>
       </div>
 
-      {canShowPreview && (
+      {hasPreviewContent && (
         <div style={{ flex: 1, display: 'grid', gap: 12 }}>
           <FacebookProfileLinkRow
             url={previewNormalized || previewUrl}
@@ -187,30 +175,11 @@ export default function FacebookEmbedBlock({
         </div>
       )}
 
-      {(!hasPreviewContent || showFacebook === false) && (
+      {!hasPreviewContent && (
         <div style={{ flex: 1 }}>
           <div style={emptyStateBox}>未設定（URLを入力するとここに表示されます）</div>
         </div>
       )}
-
-      <div
-        style={{
-          ...cardActions,
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <SnsVisibilityToggle
-            label="Facebookを表示する"
-            checked={showFacebook}
-            onChange={setShowFacebook}
-          />
-          <SnsHelpTooltip />
-        </div>
-      </div>
     </div>
   );
 }

@@ -1,5 +1,9 @@
-/** 未設定時は表示する。編集用のデータは、非表示設定でも本人に返す。 */
+import { legacyPlacementOverride, resolveSectionOrder } from './blockLayout';
+
+/** 本人は取り外したバナーも再編集できる。 */
 export function canReadBannerLinks(settings: unknown, isOwner = false): boolean {
-  if (isOwner || !settings || typeof settings !== 'object') return true;
-  return Boolean((settings as { showBanners?: unknown }).showBanners ?? true);
+  if (isOwner) return true;
+  const record = settings && typeof settings === 'object' ? settings as Record<string, unknown> : {};
+  const layout = legacyPlacementOverride(record) ?? record;
+  return resolveSectionOrder(layout.sectionOrder, layout.blockLayoutVersion).includes('BannerLinks');
 }

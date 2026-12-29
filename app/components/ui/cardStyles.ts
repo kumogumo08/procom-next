@@ -3,11 +3,11 @@
 import type { CSSProperties } from 'react';
 
 export const cardBase: CSSProperties = {
-  borderRadius: 18,
+  borderRadius: 'var(--card-radius, 18px)',
   padding: 22,
-  background: '#fff',
-  border: '1px solid #e5e7eb',
-  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)',
+  background: 'var(--card-fill, #fff)',
+  border: 'var(--card-border, 1px solid #e5e7eb)',
+  boxShadow: 'var(--card-shadow, 0 4px 12px rgba(15, 23, 42, 0.06))',
 };
 
 export const snsCardBase: CSSProperties = {
@@ -23,7 +23,7 @@ export const cardTitle: CSSProperties = {
   fontSize: 20,
   fontWeight: 700,
   lineHeight: 1.3,
-  color: '#0f172a',
+  color: 'var(--profile-block-ink, #0f172a)',
   letterSpacing: '-0.01em',
   textAlign: 'left',
 };

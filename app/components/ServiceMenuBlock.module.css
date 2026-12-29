@@ -2,10 +2,10 @@
   container-type: inline-size;
   min-width: 0;
   padding: clamp(12px, 3vw, 22px);
-  border: 1px solid #e5e7eb;
-  border-radius: 18px;
-  box-shadow: 0 4px 12px #0f172a0f;
-  background: white;
+  border: var(--card-border, 1px solid #e5e7eb);
+  border-radius: var(--card-radius, 18px);
+  box-shadow: var(--card-shadow, 0 4px 12px #0f172a0f);
+  background: var(--card-fill, white);
   color: #18193f;
   overflow-wrap: anywhere;
 }

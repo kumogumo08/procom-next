@@ -14,6 +14,7 @@
   --radius: 14px;
 }
 .neon {
+  --profile-reading: rgb(7 19 43 / var(--profile-reading-alpha, 0));
   --bg: radial-gradient(ellipse at top right, #303275, transparent 70%), #07132b;
   --ink: #f1f6ff;
   --accent: #6cfaf6;
@@ -22,7 +23,11 @@
   --radius: 14px;
 }
 .neon b, .neon h2, .neon i { text-shadow: 0 0 12px #31faff99; }
-.neon .card { backdrop-filter: blur(10px); box-shadow: inset 0 0 16px #78f3ff10; }
+.neon .card {
+  background-image: linear-gradient(var(--profile-reading) 0 0);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 16px #78f3ff10;
+}
 .pop {
   --bg: linear-gradient(120deg, #ffe0f3, #e6dbff);
   --ink: #381558;
@@ -47,8 +52,13 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.view { padding: clamp(12px, 5cqi, 26px); }
+.view {
+  composes: profile-themed-surface from global;
+  --surface-art: var(--bg);
+  padding: clamp(12px, 5cqi, 26px);
+}
 .view h2 {
+  background-color: var(--profile-reading, transparent);
   margin: 0 0 4px;
   color: var(--accent);
   font-size: 26px;

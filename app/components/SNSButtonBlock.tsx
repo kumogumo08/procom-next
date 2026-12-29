@@ -82,6 +82,8 @@ return (
   className="mt-6"
   style={{
     maxWidth: '1200px',
+    background: 'var(--card-fill, transparent)',
+    borderRadius: 'var(--card-radius, 0)',
     margin: '0 auto',
   }}
 >

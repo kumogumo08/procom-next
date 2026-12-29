@@ -1,5 +1,8 @@
 'use client';
 
+import ProfileDesignEditor, { designStyle, TrialDialog, trialMessage } from './ProfileDesignEditor';
+import designStyles from './ProfileDesignEditor.module.css';
+import { decoratedThemes, needsPro, type Design } from '@/lib/profileDesign';
 import type { JSX } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -661,6 +664,7 @@ export default function UserPageSectionsClient({
   isOwner,
   uid,
   isEditable,
+  initialDesign,
   initialProfile,
   initialSectionOrder,
   hasFreeBlockLimit,
@@ -696,6 +700,7 @@ export default function UserPageSectionsClient({
   initialCalendarProYouTube: CalendarYouTubeView | null;
   calendarProTwitchEnabled: boolean;
   initialCalendarProTwitch: CalendarTwitchView | null;
+  initialDesign: Design;
   initialProfile: Profile;
   initialSectionOrder: string[];
   hasFreeBlockLimit: boolean;
@@ -741,6 +746,9 @@ export default function UserPageSectionsClient({
   const [photos, setPhotos] = useState(savedPhotos);
   const [addingPhotos, setAddingPhotos] = useState(false);
   const photosDirty = photosChanged(savedPhotos, photos);
+  const designDialog = useRef<HTMLDialogElement>(null);
+  const trialDialog = useRef<HTMLDialogElement>(null);
+  const showTrialDialog = () => trialDialog.current?.showModal();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [galleryUploading, setGalleryUploading] = useState(false);
   const musicProErrorRef = useRef<((index?: number) => void) | null>(null);
@@ -867,7 +875,17 @@ export default function UserPageSectionsClient({
     };
   }, [justAddedBlockId]);
 
+  const [savedDesign, setSavedDesign] = useState(initialDesign);
+  const [design, setDesign] = useState(initialDesign);
+  // 試着は未保存判定・保存データのどちらにも含めない。
+  const [trial, setTrial] = useState<Design | null>(null);
+  const activeDesign = trial ?? design;
+  const wall = useMemo(() => designStyle(activeDesign), [activeDesign]);
+  const designDirty = (Object.keys(design) as (keyof Design)[]).some(key => design[key] !== savedDesign[key]);
+
   const discardDraft = useCallback(() => {
+    setTrial(null);
+    setDesign(savedDesign);
     setDraftProfile(profile);
     setPhotos(savedPhotos);
     setApps(Array.isArray(profile.apps) ? profile.apps : initialApps);
@@ -875,7 +893,7 @@ export default function UserPageSectionsClient({
       resolveSectionOrder(profile.settings?.sectionOrder, profile.settings?.blockLayoutVersion)
     );
     setFormEpoch((current) => current + 1);
-  }, [initialApps, profile, savedPhotos]);
+  }, [initialApps, profile, savedPhotos, savedDesign]);
 
   const onSectionOrderDraftChange = useCallback(
     (nextOrder: string[]) => {
@@ -1097,12 +1115,12 @@ export default function UserPageSectionsClient({
     [calendarProEnabled, draftProfile, isEditable, payloadFallbacks, photoBoardEnabled, profile]
   );
 
-  const isDirty = profileDirty || photosDirty || addingPhotos;
+  const isDirty = profileDirty || photosDirty || addingPhotos || designDirty;
   const uploading = galleryUploading || musicProUploading || musicUploading || menuUploading || addingPhotos;
 
   const saveDraftProfile = useCallback(async (
     onError?: (error: DraftSaveError) => void,
-    photosOnly = photosDirty && !profileDirty
+    photosOnly = photosDirty && !profileDirty && !designDirty
   ): Promise<boolean> => {
     if (savingLockRef.current || uploading) {
       onError?.({ kind: 'save', message: '処理が完了してから、もう一度保存してください。' });
@@ -1124,10 +1142,11 @@ export default function UserPageSectionsClient({
     setSaveMessage(null);
     try {
       const draft = draftProfileRef.current;
-      const profilePayload: Record<string, unknown> = photosOnly
+      const designOnly = designDirty && !profileDirty && !photosDirty && !photosOnly;
+      const profilePayload: Record<string, unknown> = photosOnly || designOnly
         ? {}
         : buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
-      if (!photosOnly) {
+      if (!photosOnly && !designOnly) {
         const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
         if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
         const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
@@ -1165,6 +1184,12 @@ export default function UserPageSectionsClient({
         }
       }
       // 未変更の写真は送らず、本文と同時に編集した場合も保存は1回にまとめる。
+      if (designDirty && !photosOnly) {
+        profilePayload.design = {
+          ...design,
+          image: design.image && design.image === savedDesign.image ? 'keep' : design.image,
+        };
+      }
       const nextPhotos = photosDirty ? await prepareProfilePhotos(photos) : undefined;
       if (nextPhotos) profilePayload.photos = nextPhotos;
       const res = await fetch(`/api/user/${uid}`, {
@@ -1174,6 +1199,7 @@ export default function UserPageSectionsClient({
         body: JSON.stringify({ profile: profilePayload, clearPhotos: nextPhotos?.length === 0 || undefined }),
       });
       const data = (await res.json()) as {
+        design?: Design;
         error?: string;
         apps?: AppProject[];
         productGallery?: ProductGalleryItem[];
@@ -1211,6 +1237,15 @@ export default function UserPageSectionsClient({
       if (nextPhotos) {
         setSavedPhotos(nextPhotos);
         setPhotos(nextPhotos);
+      }
+      if (data.design) {
+        setSavedDesign(data.design);
+        setDesign(data.design);
+      }
+      if (designOnly) {
+        setSaveMessageTone('ok');
+        setSaveMessage('デザインを保存しました');
+        return true;
       }
       if (photosOnly) {
         setSaveMessageTone('ok');
@@ -1315,7 +1350,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, musicVideos, sectionOrder, uid]);
+  }, [design, designDirty, savedDesign, apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, musicVideos, sectionOrder, uid]);
 
   useEffect(() => {
     if (isDirty && saveMessageTone === 'ok') {
@@ -1332,7 +1367,7 @@ export default function UserPageSectionsClient({
     return () => window.clearTimeout(timer);
   }, [saveMessage, saveMessageTone]);
 
-  const showSaveBar = isEditable && (isDirty || isSaving || Boolean(saveMessage));
+  const showSaveBar = isEditable && (isDirty || isSaving || Boolean(saveMessage) || !!trial);
 
   const buildSectionMap = useCallback(
     (isEditable: boolean, preview?: DraftPreviewOptions): Record<string, JSX.Element | null> => ({
@@ -1724,6 +1759,20 @@ export default function UserPageSectionsClient({
   function renderProfile(preview?: DraftPreviewOptions) {
     const editable = isEditable && !preview;
     const display = preview ? draftProfile : profile;
+    const tools = editable && (
+      <>
+        <button type="button" aria-label="デザイン設定" title="デザイン設定" aria-haspopup="dialog"
+          className={trial ? 'profile-toolbar__trial' : undefined}
+          disabled={isSaving} onClick={() => designDialog.current?.show()}>
+          <i className={designStyles.palette} aria-hidden="true" />
+          {trial && <span>試着中</span>}
+        </button>
+        <button type="button" aria-label="プレビュー" title="プレビュー" aria-haspopup="dialog"
+          disabled={isSaving || uploading} onClick={() => setPreviewOpen(true)}>
+          <PreviewIcon />
+        </button>
+      </>
+    );
     const staticPreview = (content: React.ReactNode) =>
       preview ? <div inert style={{ display: 'contents' }}>{content}</div> : content;
     const renderedSections = renderSections(preview ? buildSectionMap(false, preview) : sectionMap, editable, !!preview);
@@ -1811,10 +1860,15 @@ export default function UserPageSectionsClient({
                 closeTick={addPanelCloseTick}
                 dragActive={paletteDrag}
                 onAdd={(block) => applyBlockEdit({ op: 'add', block })}
-              />
+              >
+                {tools}
+              </BlockAddControl>
             </DndContext>
           ) : (
-            renderedSections
+            <>
+              {renderedSections}
+              {editable && <div className="profile-toolbar" role="group" aria-label="プロフィール編集">{tools}</div>}
+            </>
           )}
 
           <div className="user-page-section" inert={!!preview}>
@@ -1827,11 +1881,14 @@ export default function UserPageSectionsClient({
 
   return (
     <div
-      className={
-        isEditable
-          ? `profile-edit-with-save-bar${showSaveBar ? ' profile-save-bar-open' : ''}`
-          : undefined
-      }
+      style={wall}
+      data-design={decoratedThemes.includes(activeDesign.theme) ? activeDesign.theme : undefined}
+      data-custom-background={activeDesign.background !== 'theme' || undefined}
+      className={[
+        wall && designStyles.wall,
+        isEditable && 'profile-edit-with-save-bar',
+        showSaveBar && 'profile-save-bar-open',
+      ].filter(Boolean).join(' ') || undefined}
     >
       {isEditable && (
         <div inert={isSaving}>
@@ -1848,22 +1905,43 @@ export default function UserPageSectionsClient({
             showPhotoCarousel={false}
             showProfileActivityTabs
           />
+          <ProfileDesignEditor
+            key={`profile-design-${formEpoch}`}
+            value={trial ?? design}
+            trial={!!trial}
+            change={next => {
+              if (!photoBoardEnabled && needsPro(next)) setTrial(next);
+              else {
+                setTrial(null);
+                setDesign(next);
+              }
+            }}
+            cancel={() => { setTrial(null); setDesign(savedDesign); }}
+            release={() => setTrial(null)}
+            dialogRef={designDialog}
+            onTrialSave={showTrialDialog}
+          />
         </div>
       )}
       {/* 入力途中のフォームを保持し、プレビューでは同じ描画処理に下書きを渡す。 */}
       {renderProfile()}
 
+      {trial && <TrialDialog dialogRef={trialDialog} release={() => setTrial(null)} />}
       {previewOpen && draftPreview && (
         <DraftProfilePreview
           uid={uid}
           options={{ ...draftPreview, photos }}
+          trial={!!trial}
+          canSave={isDirty || !!trial}
           saving={isSaving}
           error={saveMessageTone === 'error' ? saveMessage : null}
           onReturn={() => setPreviewOpen(false)}
           onSave={async () => {
+            if (trial) return showTrialDialog();
             if (await saveDraftProfile()) setPreviewOpen(false);
           }}
         >
+          {trial && <p className={designStyles.notice}>{trialMessage}</p>}
           {renderProfile(draftPreview)}
         </DraftProfilePreview>
       )}
@@ -1878,6 +1956,11 @@ export default function UserPageSectionsClient({
 
       {showSaveBar && !previewOpen ? (
         <div className="profile-save-bar" role="status">
+          {trial && <>
+            <p className="profile-save-bar__label">PROデザイン試着中</p>
+            <button type="button" style={buttonPrimary} onClick={showTrialDialog} disabled={isSaving}>デザインを保存</button>
+            <button type="button" className="block-placement-btn" onClick={() => setTrial(null)}>試着を解除</button>
+          </>}
           {isDirty || isSaving ? (
             <>
               <p className="profile-save-bar__label">
@@ -1892,16 +1975,7 @@ export default function UserPageSectionsClient({
                   ...(isSaving ? { opacity: 0.65, cursor: 'wait' } : {}),
                 }}
               >
-                {uploading ? '画像を追加中...' : isSaving ? '保存中...' : '変更を保存'}
-              </button>
-              <button
-                type="button"
-                className="profile-save-bar__preview"
-                disabled={isSaving || uploading}
-                onClick={() => setPreviewOpen(true)}
-              >
-                <PreviewIcon />
-                プレビュー
+                {uploading ? '画像を追加中...' : isSaving ? '保存中...' : trial ? '試着以外を保存' : '変更を保存'}
               </button>
               <button
                 type="button"

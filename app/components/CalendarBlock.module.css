@@ -10,13 +10,17 @@
   --cal-saturday: #1d53a4;
   min-width: 0;
   padding: clamp(.75rem, 2vw, 1.1rem);
-  border-radius: 1rem;
-  background: var(--cal-surface);
+  border-radius: var(--card-radius, 1rem);
+  background: var(--card-fill, var(--cal-surface));
+  box-shadow: var(--card-shadow, none);
   color: var(--cal-text);
   color-scheme: light;
   text-align: left;
 }
 
+.toolbar, .weekday, .scheduleHeading, .event, .empty {
+  background-color: var(--profile-reading, transparent);
+}
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .month, .schedule { min-width: 0; }
 .toolbar, .scheduleHeading, .actions, .meta { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
@@ -178,6 +182,8 @@
 @media (prefers-color-scheme: dark) {
   .block {
     --cal-surface: #151e30;
+    --profile-reading: rgb(21 30 48 / var(--profile-reading-alpha, 0));
+    --card-fill: rgb(21 30 48 / var(--profile-opacity, 1));
     --cal-text: #f1f5ff;
     --cal-muted: #c2cce0;
     --cal-line: #43506a;

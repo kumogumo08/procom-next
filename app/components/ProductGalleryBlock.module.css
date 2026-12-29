@@ -317,6 +317,7 @@
 
 /* プロフィール写真の選択枠と同じ見た目 */
 .dropZone {
+  composes: image-picker-area from global;
   position: relative;
   display: grid;
   justify-items: center;
@@ -327,13 +328,6 @@
   text-align: center;
   background: linear-gradient(180deg, #fafbfc 0%, #f1f5f9 100%);
   cursor: pointer;
-}
-
-.dropZone:hover,
-.dropZone:focus-within {
-  border-color: #4f7cf7;
-  background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
-  box-shadow: 0 0 0 3px rgba(79, 124, 247, 0.12);
 }
 
 .dropBusy {
@@ -349,18 +343,13 @@
 }
 
 .chooseBtn {
+  composes: image-picker-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 40px;
   padding: 10px 20px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #fff;
-  border-radius: 12px;
   pointer-events: none;
-  background: linear-gradient(135deg, #4f7cf7 0%, #3b5bdb 100%);
-  box-shadow: 0 2px 8px rgba(79, 124, 247, 0.35);
 }
 
 .previewImage {

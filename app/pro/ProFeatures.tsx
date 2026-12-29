@@ -157,6 +157,7 @@ export function Comparison() {
           <tr><th scope="col">機能</th><th scope="col">FREE</th><th scope="col">PRO</th></tr>
         </thead>
         <tbody>
+          <tr><th scope="row">デザイン</th><td>基本6テーマ・PRO試着</td><td>限定テーマ・背景色・グラデーション・背景画像・ブロックの透明度と角丸</td></tr>
           <tr><th scope="row">ブロック配置数</th><td>最大{FREE_BLOCK_LIMIT}個</td><td>無制限</td></tr>
           <tr><th scope="row">通常ブロック</th><td>利用可</td><td>利用可</td></tr>
           {blocks.map(id => (
@@ -168,7 +169,7 @@ export function Comparison() {
           ))}
         </tbody>
       </table>
-      <p>PROで無制限になるのは、配置できるブロックの総数です。各ブロックの掲載数や設置数には個別の上限があります。PROの利用資格を失うと、限定ブロックの公開・編集は停止します。保存済みのデータは残ります。</p>
+      <p>PROで無制限になるのは、配置できるブロックの総数です。各ブロックの掲載数や設置数には個別の上限があります。PROの利用資格を失うと、限定ブロックの公開・編集は停止します。デザインは無料テーマに戻り、再加入するとPRO設定と背景画像が復元されます。保存済みのデータは残ります。</p>
     </section>
   );
 }

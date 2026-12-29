@@ -286,6 +286,7 @@ function CategoryBlocks({
 }
 
 export function BlockAddControl({
+  children,
   freeBlockCount,
   available,
   locked = [],
@@ -293,6 +294,7 @@ export function BlockAddControl({
   closeTick = 0,
   dragActive = false,
 }: {
+  children: ReactNode;
   freeBlockCount: number | null;
   available: readonly BlockType[];
   locked?: readonly BlockType[];
@@ -339,7 +341,7 @@ export function BlockAddControl({
     if (!open) {
       restoreCategoryRef.current = null;
       setCategoryId(null);
-      if (wasOpenRef.current) fabRef.current?.focus();
+      if (wasOpenRef.current) fabRef.current?.focus({ preventScroll: true });
       wasOpenRef.current = false;
       return;
     }
@@ -503,30 +505,22 @@ export function BlockAddControl({
           </div>
         </div>
       ) : null}
-      <button
-        ref={fabRef}
-        type="button"
-        className={`block-add-fab${dragActive ? ' block-add-fab--passthrough' : ''}`}
-        aria-label="ブロックを追加"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-hidden={open || undefined}
-        tabIndex={open ? -1 : 0}
-        onMouseDown={(event) => {
-          if (!open) return;
-          event.preventDefault();
-        }}
-        onClick={() => {
-          if (open) return;
-          setCategoryId(null);
-          setOpen(true);
-        }}
-      >
-        <span className="block-add-fab__icon" aria-hidden="true">
-          ＋
-        </span>
-        <span className="block-add-fab__label">ブロック追加</span>
-      </button>
+      <div className="profile-toolbar" role="group" aria-label="プロフィール編集" hidden={open}>
+        <button
+          ref={fabRef}
+          type="button"
+          className="profile-toolbar__add"
+          aria-label="ブロックを追加"
+          title="ブロック追加"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen(true)}
+        >
+          <span aria-hidden="true">＋</span> ブロック追加
+        </button>
+        {children}
+      </div>
     </>
   );
 }

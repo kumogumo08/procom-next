@@ -1,5 +1,6 @@
 'use client';
 
+import { resizeImage } from '@/lib/resizeImage';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PROFILE_PHOTOS } from '@/lib/profilePhotoDraft';
 import PhotoSlider from '@/components/PhotoSlider';
@@ -64,35 +65,6 @@ type Props = {
   /** 本人の公開プロフィールだけ。カルーセル直下の切り替え */
   showProfileActivityTabs?: boolean;
 };
-
-function resizeImage(file: File, maxWidth = 800): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const reader = new FileReader();
-
-    reader.onerror = img.onerror = () => reject(new Error('画像を読み込めませんでした。'));
-    reader.onload = (e) => {
-      img.src = e.target?.result as string;
-    };
-
-    img.onload = () => {
-      const scale = maxWidth / img.width;
-      const canvas = document.createElement('canvas');
-      canvas.width = maxWidth;
-      canvas.height = img.height * scale;
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return reject(new Error('画像を変換できませんでした。'));
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error('画像を変換できませんでした。'));
-      }, 'image/jpeg', 0.8);
-    };
-
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function PhotoSliderBlock({
   uid,

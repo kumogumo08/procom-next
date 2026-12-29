@@ -119,7 +119,7 @@ export function rejectAnimatedPng(bytes: Buffer, contentType: string) {
   }
 }
 
-export async function validateImage(bytes: Buffer, contentType: string) {
+export async function validateImage(bytes: Buffer, contentType: string, maxSide = Infinity) {
   const formats = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' } as const;
   const ext = formats[contentType as keyof typeof formats];
   if (!ext || !Object.hasOwn(formats, contentType)) throw new ImageUploadError(415, '画像はJPEG、PNG、WebPにしてください');
@@ -137,7 +137,7 @@ export async function validateImage(bytes: Buffer, contentType: string) {
       if (meta.format !== ext || (meta.pages ?? 1) !== 1) {
         throw new ImageUploadError(415, '申告と異なる形式やアニメーション画像は保存できません');
       }
-      if (!meta.width || !meta.height || meta.width * meta.height > IMAGE_MAX_PIXELS) {
+      if (!meta.width || !meta.height || Math.max(meta.width, meta.height) > maxSide || meta.width * meta.height > IMAGE_MAX_PIXELS) {
         throw new ImageUploadError(413, '画像の画素数が上限を超えています');
       }
       await input.stats();

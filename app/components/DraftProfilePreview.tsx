@@ -17,6 +17,8 @@ type Props = {
   uid: string;
   options: DraftPreviewOptions;
   children: ReactNode;
+  trial: boolean;
+  canSave: boolean;
   saving: boolean;
   error: string | null;
   onReturn: () => void;
@@ -24,7 +26,7 @@ type Props = {
 };
 
 export default function DraftProfilePreview({
-  uid, options, children, saving, error, onReturn, onSave,
+  uid, options, children, trial, canSave, saving, error, onReturn, onSave,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -58,12 +60,12 @@ export default function DraftProfilePreview({
         </div>
       </div>
       <div className="profile-save-bar">
-        <p className="profile-save-bar__label">プレビューモード</p>
+        <p className="profile-save-bar__label">{trial ? 'PROデザイン試着中' : 'プレビューモード'}</p>
         <button type="button" className="profile-save-bar__preview" disabled={saving} onClick={onReturn}>
           編集に戻る
         </button>
-        <button type="button" style={buttonPrimary} disabled={saving} onClick={onSave}>
-          {saving ? '保存中...' : '変更を保存'}
+        <button type="button" style={buttonPrimary} disabled={saving || !canSave} onClick={onSave}>
+          {saving ? '保存中...' : trial ? 'デザインを保存' : '変更を保存'}
         </button>
         {error && <p role="alert" className="profile-save-bar__status text-red-700">{error}</p>}
       </div>

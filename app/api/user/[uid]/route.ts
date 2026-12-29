@@ -1,3 +1,4 @@
+import { prepareDesign, uploadProfileImage } from '@/lib/profileDesignServer';
 import { limitImageRequest, discardUpload, IMAGE_COUNT_ERROR, ImageUploadError, imageUploadResponse, PROFILE_IMAGE_BODY_BYTES, PROFILE_IMAGE_MAX_BYTES, PROFILE_IMAGE_MAX_COUNT, readBase64Image, readImageJson, validateImage } from '@/lib/imageUpload';
 import { reserveImageUploads } from '@/lib/imageUploadRate';
 import { randomUUID } from 'node:crypto';
@@ -119,8 +120,8 @@ function profileUpdateFields(
 ): [FieldPath, unknown][] {
   return Object.entries(profile).flatMap(([key, value]): [FieldPath, unknown][] => {
     const path = [...prefix, key];
-    // 外した枠のデータも消すため、COUNTDOWNは3枠まとめて置き換える。
-    if (prefix.length === 1 && key === 'countdowns') return [[new FieldPath(...path), value]];
+    // 削除した画像や枠を残さないよう、デザインとCOUNTDOWNはそれぞれ丸ごと置き換える。
+    if (prefix.length === 1 && (key === 'countdowns' || key === 'design')) return [[new FieldPath(...path), value]];
     if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype &&
         Object.keys(value).length > 0) {
       return profileUpdateFields(value as Record<string, unknown>, path);
@@ -393,6 +394,39 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       return NextResponse.json({ error: emailError }, { status: 400 });
     }
 
+    const boardAccess = await readPhotoBoardAccessForSave(userDoc);
+    const design = hasOwn(profile, 'design')
+      ? await prepareDesign(uid, existingProfile.design, profile.design, boardAccess.edit, pendingUploads)
+      : null;
+    const designOnly = design && Object.keys(profile).length === 1;
+    const finishUploads = async () => {
+      pendingUploads.length = 0;
+      if (design?.removed) await discardUpload(bucket.file(design.removed));
+    };
+    const checkProAccess = async (
+      tx: FirebaseFirestore.Transaction, current: FirebaseFirestore.DocumentSnapshot, placementNeedsPro = false,
+    ) => {
+      if (!placementNeedsPro && !design?.requiresPro) return;
+      if (await hasUnlimitedBlockPlacement(current, boardAccess, tx)) return;
+      const error = placementNeedsPro
+        ? `無料会員は最大${FREE_BLOCK_LIMIT}個まで配置できます。ブロックを減らすか、PROにご加入ください。`
+        : 'このデザインにはPROへの加入が必要です。';
+      return NextResponse.json({ error }, { status: 403 });
+    };
+    if (designOnly) {
+      const result = await updateActiveUser(uid, async (tx, current) => {
+        if (!isDeepStrictEqual(current.get('profile'), userDoc.get('profile'))) {
+          return NextResponse.json({ error: 'プロフィールが更新されました。再読み込みしてください。' }, { status: 409 });
+        }
+        const denied = await checkProAccess(tx, current);
+        if (denied) return denied;
+        tx.update(current.ref, 'profile.design', design.value);
+      });
+      if (result instanceof NextResponse) return result;
+      await finishUploads();
+      return NextResponse.json({ design: design.display });
+    }
+
     // 📅 カレンダー
     if (!validLegacyCalendarInput(profile.calendarEvents)) {
       return NextResponse.json({ error: '手動予定の形式を確認してください。' }, { status: 400 });
@@ -440,30 +474,17 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
           const { bytes: buffer, contentType } = readBase64Image(base64, PROFILE_IMAGE_MAX_BYTES);
           const { ext } = await validateImage(buffer, contentType);
           const fileName = `photos/${uid}/${uuidv4()}.${ext}`;
-          const file = bucket.file(fileName);
-          const token = uuidv4();
-
-          pendingUploads.push(fileName);
-          await file.save(buffer, {
-            resumable: false,
-            metadata: {
-              contentType,
-              metadata: { firebaseStorageDownloadTokens: token },
-            },
-          });
+          const { url } = await uploadProfileImage(fileName, buffer, contentType, pendingUploads);
 
           try {
             await schedulePhotoRetention(uid, fileName);
           } catch (scheduleErr: unknown) {
             console.error('photo retention schedule failed:', scheduleErr instanceof Error ? scheduleErr.name : 'error');
-            await discardUpload(file);
+            await discardUpload(bucket.file(fileName));
             pendingUploads.pop();
             continue;
           }
 
-          const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(
-            fileName
-          )}?alt=media&token=${token}`;
           uploadedPhotoUrls.push(url);
         }
 
@@ -700,7 +721,6 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       }
     }
 
-    const boardAccess = await readPhotoBoardAccessForSave(userDoc);
     const calendarAccess = calendarProAccess(existingProfile, uid, sessionUid, existing);
     const existingPlacement = calendarProPlacementSettings(existingProfile.settings);
     const mergedSettings = settingsForPhotoBoardSave(existingPlacement, profile.settings, boardAccess.edit);
@@ -945,18 +965,15 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       const access = { photoBoardVisible: boardAccess.show, calendarProVisible: calendarAccess.show };
       const before = filterSectionOrderByAccess(placedBlocks(existingPlacement), access);
       const after = filterSectionOrderByAccess(placedBlocks(mergedSettings), access);
-      if (placementRequiresPro(before, after) &&
-          !(await hasUnlimitedBlockPlacement(current, boardAccess, tx))) {
-        return NextResponse.json({
-          error: `無料会員は最大${FREE_BLOCK_LIMIT}個まで配置できます。ブロックを減らすか、PROにご加入ください。`,
-        }, { status: 403 });
-      }
+      const denied = await checkProAccess(tx, current, placementRequiresPro(before, after));
+      if (denied) return denied;
       if (hasOwn(incomingProfile, 'calendarEvents')) {
         const error = calendarStorageError(current, existingProfile, { ...existingProfile, ...cleanedProfile });
         if (error) return NextResponse.json({ error }, { status: 400 });
       }
       if (isDeepStrictEqual(cleanedProfile.calendarEvents, existingProfile.calendarEvents)) delete cleanedProfile.calendarEvents;
       delete cleanedProfile.calendarPerformances;
+      if (design) cleanedProfile.design = design.value;
       updateProfileFields(tx, current.ref, cleanedProfile);
       if (removeGallery) tx.update(current.ref, 'profile.galleryPro', FieldValue.delete());
       if (removeMusicPro) tx.update(current.ref, 'profile.musicPro', FieldValue.delete());
@@ -967,7 +984,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       }
     });
     if (result instanceof NextResponse) return result;
-    pendingUploads.length = 0;
+    await finishUploads();
     if (galleryForSave) {
       const removedImages = removedProductImagePaths(
         existingProfile.productGallery,
@@ -1023,6 +1040,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
     await retainReplacedPhotos(uid, bucket.name, beforePhotos, cleanedProfile.photos);
     return NextResponse.json({
       message: 'User profile updated',
+      design: design?.display,
       apps: appsForSave,
       ...(galleryForSave ? { productGallery: galleryForSave } : {}),
       ...(settingsForSave ? { productGallerySettings: settingsForSave } : {}),

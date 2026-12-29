@@ -254,7 +254,7 @@ export default function CalendarProBlock({
 
   return (
     <section className={styles.block} aria-label="LIVE CALENDAR">
-      <h2 style={cardTitle} data-block-title="">
+      <h2 style={{ ...cardTitle, color: 'var(--profile-page-ink, #0f172a)' }} data-block-title="" data-page-title="">
         <span data-block-handle-slot="" style={{ display: 'contents' }} />
         <span>LIVE CALENDAR</span>
       </h2>
@@ -370,7 +370,7 @@ export default function CalendarProBlock({
           {onChange && <p className={styles.empty}>予定の変更は「変更を保存」で反映されます。</p>}
         </div>
       </section>
-      <p className={styles.empty}>日本時間（Asia/Tokyo）</p>
+      <p className={styles.empty} data-page-caption="">日本時間（Asia/Tokyo）</p>
     </section>
   );
 }

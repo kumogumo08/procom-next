@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import React from 'react';
 import { ACCOUNT_SUSPENDED_PATH } from '@/lib/accountSuspension';
+import { designForViewer } from '@/lib/profileDesignServer';
 import { getAccountKindFromFirestore, getProfileFromFirestore, isPublicFanActivityPage, isSuspendedProfile, isWithdrawingProfile, readUserDoc } from '@/lib/getProfile';
 import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { isAuthUnavailable } from '@/lib/activeSession';
@@ -205,9 +206,12 @@ export default async function UserPage({
   ]);
   const { profile: boardProfile, access: boardAccess } = board;
   const clientProfile = calendarProProfileForViewer(boardProfile, calendarAccess.show);
+  const initialDesign = designForViewer(uid, clientProfile.design, boardAccess.show);
+  const publicProfile = { ...clientProfile };
+  delete publicProfile.design;
   const initialProfile = canReadBannerLinks(clientProfile.settings, isEditable)
-    ? clientProfile
-    : { ...clientProfile, bannerLinks: [] };
+    ? publicProfile
+    : { ...publicProfile, bannerLinks: [] };
   const photoBoardVisible = boardAccess.show;
   const photoBoardEnabled = boardAccess.edit;
   const initialSectionOrder = filterSectionOrderByAccess(sectionOrder, {
@@ -249,6 +253,7 @@ export default async function UserPage({
         calendarProTwitchEnabled={twitchEnabled}
         initialCalendarProTwitch={twitch}
         initialMusicVideos={photoBoardVisible && initialSectionOrder.includes('MusicPro') ? await profileVideos(initialProfile.musicPro) : {}}
+        initialDesign={initialDesign}
         initialProfile={initialProfile}
         initialSectionOrder={initialSectionOrder}
         hasFreeBlockLimit={hasFreeBlockLimit}

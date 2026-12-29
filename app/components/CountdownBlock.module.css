@@ -14,8 +14,9 @@
   --ink: #24193f;
   --button: white;
   color: var(--ink);
-  background: radial-gradient(ellipse at top right, #eee7ff, transparent 44%), white;
+  --surface-art: radial-gradient(ellipse at top right, #eee7ff, transparent 44%), white;
   border: 1px solid var(--edge);
+  background: var(--surface-art);
   text-align: center;
 }
 
@@ -26,7 +27,7 @@
   --edge: #79eaff66;
   --cta: linear-gradient(110deg, #70faff, #aea0ff);
   --button: #101331;
-  background: radial-gradient(ellipse at 85% 0%, #402674, transparent 58%),
+  --surface-art: radial-gradient(ellipse at 85% 0%, #402674, transparent 58%),
               radial-gradient(ellipse at bottom left, #064760, transparent 55%), #090e27;
 }
 
@@ -37,7 +38,7 @@
   --edge: #ffffff70;
   --cta: white;
   --button: #961c80;
-  background: radial-gradient(circle at 95% 5%, #ffffff30 0 13%, transparent 13.3%),
+  --surface-art: radial-gradient(circle at 95% 5%, #ffffff30 0 13%, transparent 13.3%),
               radial-gradient(circle at 0 95%, #ffffff24 0 16%, transparent 16.3%),
               linear-gradient(125deg, #6224e0, #cf1276 62%, #ff852d);
   text-shadow: 0 1px 3px #58063e77;
@@ -49,12 +50,13 @@
   --edge: #dec1b1;
   --tile: #fffdf9bf;
   --cta: #914658;
-  background: linear-gradient(135deg, #fff8ed, #fce5e9 55%, #f8ecda);
+  --surface-art: linear-gradient(135deg, #fff8ed, #fce5e9 55%, #f8ecda);
   font-family: Georgia, 'Yu Mincho', serif;
   box-shadow: inset 0 0 0 5px #fff7, inset 0 0 0 6px #c49e8159;
 }
 
 .card {
+  composes: profile-themed-surface from global;
   display: grid;
   justify-items: center;
   grid-template-columns: minmax(0, 1fr);
@@ -63,6 +65,12 @@
   border-radius: 20px;
   box-shadow: 0 6px 22px #3b20600d;
   font-size: clamp(14px, 3cqw, 16px);
+}
+.card:is([data-theme="neon"], [data-theme="pop"]) {
+  --profile-reading: rgb(18 12 48 / var(--profile-reading-alpha, 0));
+}
+.card > :is(small, h2, time, p, .clock) {
+  background-color: var(--profile-reading, transparent);
 }
 .card small {
   display: flex;

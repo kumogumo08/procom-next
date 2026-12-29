@@ -1049,7 +1049,7 @@ body {
 }
 
 .profile-save-bar-open .block-edit-frame {
-  scroll-margin-bottom: 140px;
+  scroll-margin-bottom: calc(190px + env(safe-area-inset-bottom, 0px));
 }
 
 .block-edit-frame--insert-before::before,
@@ -1260,7 +1260,7 @@ body {
 
 .block-placement-btn:focus-visible,
 .block-edit-menu__trigger:focus-visible,
-.block-add-fab:focus-visible {
+.profile-toolbar button:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
@@ -1352,6 +1352,22 @@ body {
 
 .block-add-option--dragging {
   opacity: 0.45;
+}
+
+.image-picker-area:hover,
+.image-picker-area:focus-within {
+  border-color: #4f7cf7;
+  background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
+  box-shadow: 0 0 0 3px rgba(79, 124, 247, 0.12);
+}
+
+.image-picker-button {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4f7cf7 0%, #3b5bdb 100%);
+  box-shadow: 0 2px 8px rgba(79, 124, 247, 0.35);
 }
 
 .block-add-pro {
@@ -1606,48 +1622,71 @@ body {
   line-height: 1.5;
 }
 
-.block-add-fab {
-  --profile-column: 1200px;
-  --profile-pad: 16px;
-  --block-add-gap: 24px;
+.profile-toolbar:not([hidden]) {
   position: fixed;
-  z-index: 1050;
-  right: 16px;
-  bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  width: 56px;
-  height: 56px;
-  border: none;
+  z-index: 998;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
   border-radius: 999px;
-  background: #0f172a;
+  background: #101943;
   color: #fff;
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1;
+  box-shadow: 0 5px 22px #10194340, inset 0 0 0 1px #ffffff29;
+}
+
+.profile-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+  font-size: 20px;
 }
 
-/* button:active の scale で位置がずれ、クリックが外れるのを防ぐ */
-.block-add-fab:active {
-  transform: none;
+.profile-toolbar svg { width: 23px; height: 23px; }
+.profile-toolbar button:hover { background: #ffffff21; }
+.profile-toolbar button:disabled { cursor: wait; opacity: .65; }
+.profile-toolbar .profile-toolbar__add {
+  background: #78eed0;
+  color: #101943;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 750;
 }
+.profile-toolbar__add span { font-size: 20px; line-height: 1; }
+.profile-toolbar .profile-toolbar__add:hover { background: #a1f6df; }
+.profile-toolbar .profile-toolbar__trial { flex-direction: column; gap: 1px; color: #ffde86; }
+.profile-toolbar__trial span { font-size: 10px; line-height: 1.1; }
 
-.block-add-fab__label {
+/* body 直下にポータル表示する PHOTO BOARD のダイアログも含む。 */
+body:has(dialog[open], [aria-modal="true"]) .profile-edit-with-save-bar .profile-toolbar,
+body:has(dialog[open], [aria-modal="true"]) .profile-edit-with-save-bar > .profile-save-bar,
+.profile-edit-with-save-bar:has(.block-edit-frame--dragging) .profile-toolbar {
   display: none;
 }
 
-.block-add-layer ~ .block-add-fab {
-  /* ヒットテストは残す。visibility:hidden だと背面へ抜けて mousedown で閉じる */
-  opacity: 0;
-  cursor: default;
+.profile-edit-with-save-bar > .profile-save-bar {
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 100px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
 }
 
-.block-add-fab--passthrough {
-  pointer-events: none;
-}
-
-.profile-save-bar-open .block-add-fab {
-  bottom: 124px;
+@media (max-width: 800px) {
+  .profile-toolbar:not([hidden]) {
+    inset-inline: 0;
+    margin-inline: auto;
+    width: max-content;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1673,53 +1712,6 @@ body {
   .block-add-panel.block-add-panel--parked {
     transform: translateY(calc(100% + 24px));
     pointer-events: none;
-  }
-
-  .profile-save-bar-open .block-edit-frame {
-    scroll-margin-bottom: calc(200px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .profile-save-bar-open .block-add-fab {
-    bottom: calc(180px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-/*
-  本文は max-width 1200px・左右 padding 16px・中央寄せ。
-  カード右端の 24px 外側にラベル付きボタンを置く。
-  24px + ボタン約 152px + 画面端 16px が収まるのは 1560px 以上。
-*/
-@media (min-width: 1560px) {
-  .block-add-fab,
-  .profile-save-bar-open .block-add-fab {
-    top: 50%;
-    right: auto;
-    bottom: auto;
-    left: calc(50% + (var(--profile-column) / 2) - var(--profile-pad) + var(--block-add-gap));
-    transform: translateY(-50%);
-    width: auto;
-    height: auto;
-    min-height: 48px;
-    padding: 0 18px 0 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    white-space: nowrap;
-  }
-
-  .block-add-fab:active,
-  .profile-save-bar-open .block-add-fab:active {
-    transform: translateY(-50%);
-  }
-
-  .block-add-fab__icon {
-    font-size: 22px;
-    line-height: 1;
-  }
-
-  .block-add-fab__label {
-    display: inline;
   }
 }
 
@@ -2309,8 +2301,9 @@ html:has(.draft-profile-preview[open]) {
 }
 
 .profile-edit-with-save-bar {
-  padding-bottom: 96px;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
+.profile-save-bar-open { padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
 
 @media (max-width: 800px) {
   .profile-save-bar {
@@ -2323,8 +2316,7 @@ html:has(.draft-profile-preview[open]) {
   }
 
   .profile-save-bar__label,
-  .profile-save-bar__status,
-  .profile-save-bar .block-placement-btn {
+  .profile-save-bar__status {
     grid-column: 1 / -1;
   }
 
@@ -2336,12 +2328,8 @@ html:has(.draft-profile-preview[open]) {
     font-size: 14px;
   }
 
-  .profile-save-bar-open {
-    padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .profile-save-bar-open .block-add-fab {
-    bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+  .profile-edit-with-save-bar > .profile-save-bar {
+    grid-template-columns: 3fr 2fr;
   }
 }
 

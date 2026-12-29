@@ -1,0 +1,73 @@
+.dialog {
+  width: min(320px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--profile-radius, 16px);
+  color: #0f172a;
+  background: white;
+  box-shadow: 0 12px 40px #0f172a33;
+}
+
+.dialog::backdrop { background: #0f172a66; }
+.panel { padding: 12px 16px 16px; }
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.networks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 8px 0 12px;
+}
+
+.networks button, .action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.networks button { flex-direction: column; padding: 10px 0; background: transparent; border: 0; }
+.action {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+  background: #f1f5f9;
+  border: none;
+  cursor: pointer;
+}
+
+.networks button:hover, .action:hover { background: #e2e8f0; }
+.error { margin-top: 10px; font-size: 13px; }
+.error input { width: 100%; padding: 6px; }
+
+.share, .close, .link, .check, .networks span {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.networks span { width: 28px; height: 28px; background: #000; }
+.share { mask-image: url('~@fortawesome/fontawesome-free/svgs/solid/share-nodes.svg'); }
+:global(.profile-icon-button) > .share { transform: scale(1.12); }
+.close { mask-image: url('~@fortawesome/fontawesome-free/svgs/solid/xmark.svg'); }
+.link { mask-image: url('~@fortawesome/fontawesome-free/svgs/solid/link.svg'); }
+.check { mask-image: url('~@fortawesome/fontawesome-free/svgs/solid/check.svg'); }
+.networks .x { mask-image: url('~@fortawesome/fontawesome-free/svgs/brands/x-twitter.svg'); }
+.networks .threads { mask-image: url('~@fortawesome/fontawesome-free/svgs/brands/threads.svg'); }
+.networks .line {
+  background: #06c755;
+  mask-image: url('~@fortawesome/fontawesome-free/svgs/brands/line.svg');
+}

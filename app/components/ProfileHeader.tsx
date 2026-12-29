@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import ProfileShare from './ProfileShare';
 import { ONBOARDING_TEXT_MAX } from '@/lib/onboarding';
 
 type Props = {
+  uid: string;
   name: string;
   title: string;
   isEditable: boolean;
@@ -25,6 +27,7 @@ function PencilIcon() {
 }
 
 export default function ProfileHeader({
+  uid,
   name,
   title,
   isEditable,
@@ -76,9 +79,12 @@ export default function ProfileHeader({
 
   return (
     <header className="profile-page-heading">
-      <p className="profile-page-heading__kicker" lang="en" aria-hidden="true">
-        CREATOR PROFILE
-      </p>
+      <div className="profile-page-heading__top">
+        <p className="profile-page-heading__kicker" lang="en" aria-hidden="true">
+          CREATOR PROFILE
+        </p>
+        <ProfileShare uid={uid} displayName={displayName} />
+      </div>
       {editing ? (
         <form
           className="profile-inline-form"

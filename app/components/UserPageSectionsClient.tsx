@@ -38,7 +38,6 @@ import DraftProfilePreview, { type DraftPreviewOptions } from './DraftProfilePre
 import { PreviewIcon } from './PublicProfilePreviewLink';
 import ContactButtonBlock, { WorkRequestButton } from '@/components/ContactButtonBlock';
 import { CONTACT_EMAIL_ERROR, normalizeContactEmail } from '@/lib/contactEmail';
-import XShareButton from '@/components/XShareButton';
 import BioBlock from '@/components/BioBlock';
 import ProfileHeader from '@/components/ProfileHeader';
 import UserPageClient from '@/components/UserPageClient';
@@ -1730,6 +1729,7 @@ export default function UserPageSectionsClient({
       <>
         {staticPreview(<ProfileHeader
           key={formEpoch}
+          uid={uid}
           name={display.name ?? ''}
           title={display.title ?? ''}
           isEditable={editable}
@@ -1756,7 +1756,6 @@ export default function UserPageSectionsClient({
                 <WorkRequestButton email={display.emailForContact} />
               ) : null}
             </div>
-            <XShareButton uid={uid} name={display.name} />
           </>)}
 
           {!preview && (

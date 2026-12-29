@@ -203,8 +203,21 @@ body {
   text-align: center;
 }
 
+.profile-page-heading__top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: min(100%, 640px);
+  margin-top: -8px;
+}
+
+.profile-page-heading__top > button {
+  justify-self: end;
+}
+
 .profile-page-heading__kicker {
-  margin: 0 0 0.35rem;
+  grid-column: 2;
+  margin: 0;
   color: #64748b;
   font-size: 0.68rem;
   font-weight: 700;

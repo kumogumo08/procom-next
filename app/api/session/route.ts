@@ -3,6 +3,7 @@ import { getIronSession } from "iron-session";
 import { sessionOptions } from "@/lib/session";
 import type { SessionData } from "@/lib/session-types";
 import { readAccountKind } from "@/lib/accountKind";
+import { profileLoginPath } from "@/lib/onboarding";
 import { readUserSuspended } from "@/lib/accountSuspension";
 import { isAdmin } from "@/lib/isAdmin";
 import { pendingConsent } from "@/lib/terms";
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
       isAdmin: isAdmin(uid ?? undefined),
       suspended,
       accountKind,
+      mypagePath: snap ? profileLoginPath(snap.id, snap.get('profile'), accountKind) : null,
     });
   } catch (err: unknown) {
     const unavailable = authUnavailableResponse(err);

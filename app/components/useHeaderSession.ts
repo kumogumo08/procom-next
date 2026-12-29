@@ -8,6 +8,7 @@ type HeaderSession =
   | {
       loggedIn: true;
       uid: string;
+      mypagePath: string;
       username?: string | null;
       name?: string | null;
       isAdmin?: boolean;

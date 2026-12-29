@@ -5,9 +5,9 @@ import Link from 'next/link';
 
 import styles from './Header.module.css';
 
-type SessionData = {
-  loggedIn: boolean;
-  uid?: string;
+type SessionData = { loggedIn: false } | {
+  loggedIn: true;
+  mypagePath: string;
   username?: string;
   name?: string;
   isAdmin?: boolean;
@@ -56,7 +56,7 @@ export default function Header() {
           <div className={styles.authUI}>
             <p className={styles.authGreeting}>ようこそ、{session.name ?? session.username}さん！</p>
             <div className={styles.authButtons}>
-              <Link href="/mypage" className="mypage-btn">
+              <Link href={session.mypagePath} prefetch={false} className="mypage-btn">
                 マイページ
               </Link>
               {session.isAdmin && (
@@ -164,7 +164,7 @@ export default function Header() {
             {session.loggedIn ? (
               <>
                 <p className={styles.greeting}>ようこそ、{session.name ?? session.username}さん！</p>
-                <Link href="/mypage" className={styles.menuLink}>
+                <Link href={session.mypagePath} prefetch={false} className={styles.menuLink}>
                   マイページ
                 </Link>
                 {session.isAdmin && (

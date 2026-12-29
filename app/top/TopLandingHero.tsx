@@ -68,7 +68,8 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
                   {accountMenuOpen && (
                     <div className={styles.topNavDropdown} role="menu">
                       <Link
-                        href="/mypage"
+                        href={session.mypagePath}
+                        prefetch={false}
                         className={styles.topNavDropdownItem}
                         role="menuitem"
                         onClick={() => setAccountMenuOpen(false)}
@@ -143,7 +144,7 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
               ) : session.loggedIn ? (
                 <>
                   <p className={styles.greeting}>ようこそ、{session.name ?? session.username}さん！</p>
-                  <Link href="/mypage" className={styles.menuLink}>
+                  <Link href={session.mypagePath} prefetch={false} className={styles.menuLink}>
                     マイページ
                   </Link>
                   {session.isAdmin && (

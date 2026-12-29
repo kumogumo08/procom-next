@@ -1826,6 +1826,7 @@ export default function UserPageSectionsClient({
     <div
       style={wall}
       data-design={decoratedThemes.includes(activeDesign.theme) ? activeDesign.theme : undefined}
+      data-heading-theme={activeDesign.theme}
       data-custom-background={activeDesign.background !== 'theme' || undefined}
       className={[
         wall && designStyles.wall,

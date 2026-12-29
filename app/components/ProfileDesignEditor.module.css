@@ -21,7 +21,10 @@
 .wall[data-design="gold"], .wall[data-design="deco"] { --profile-page-ink: #ffe7ad; }
 .wall[data-design="botanical"] { --profile-page-ink: #123c31; }
 .wall[data-design="sakura"] { --profile-page-ink: #702f4e; }
-.wall[data-custom-background] { --profile-page-ink: #fff; --profile-page-plate: #0b132ce3; }
+.wall[data-custom-background] :is([data-page-title], :global(.block-drag-fallback), [data-page-caption]) {
+  --profile-page-ink: #fff;
+  --profile-page-plate: #0b132ce3;
+}
 .wall :global(.user-page-section) { color: var(--profile-block-ink); }
 .wall [data-page-title], .wall :global(.block-drag-fallback), .wall [data-page-caption] {
   color: var(--profile-page-ink);
@@ -47,10 +50,29 @@
   border-radius: 6px;
 }
 .wall :global(.profile-page-heading) {
-  background: #fffffff2;
   width: min(640px, 92%);
   padding: 14px;
-  border-radius: var(--profile-radius);
+  color: var(--profile-page-ink);
+  background: radial-gradient(ellipse closest-side, var(--profile-page-plate) 40%, transparent);
+}
+/* 装飾用の data-design が付かない旧テーマも、見出しだけ暗色にする。 */
+.wall:is([data-heading-theme="sea"], [data-heading-theme="dusk"], [data-heading-theme="dawn"]) :global(.profile-page-heading) {
+  --profile-page-ink: #fff;
+  --profile-page-plate: #0b132ce3;
+}
+.wall :is(:global(.profile-page-heading__kicker), :global(.profile-page-heading__title),
+  :global(.profile-page-heading__placeholder)) {
+  color: inherit;
+}
+.wall :is(:global(.profile-page-heading__top), :global(.profile-page-heading__name-row)) > :global(.profile-icon-button):not(:hover, :focus-visible) {
+  color: inherit;
+  background: radial-gradient(closest-side, var(--profile-page-plate) 48%, transparent);
+}
+/* グラデーションの薄い端でも長い名前や肩書きを読めるようにする。 */
+.wall :is(:global(.profile-page-heading__name), :global(.profile-page-heading__title),
+  :global(.profile-page-heading__kicker), :global(.profile-page-heading__placeholder)) {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px var(--profile-page-plate);
 }
 /* 通常の外枠は cardBase と同じ変数を参照。固定カレンダーも対象にする。 */
 .wall :global(.user-page-section), .wall :global(.profile) {
@@ -232,11 +254,6 @@
   --design-lift: 2px 3px #c7a476, 3px 4px #886441, 0 9px 16px #44200f38;
 }
 .wall[data-design][data-custom-background] { --design-art: var(--profile-wall); }
-.wall[data-design] :global(.profile-page-heading) {
-  border: 1px solid var(--design-edge);
-  box-shadow: var(--design-lift);
-}
-.wall[data-design] :global(.profile-page-heading__kicker) { color: var(--design-accent); }
 .wall[data-design] :is(:global(.user-page-section), :global(.profile)) {
   --card-border: 1px solid var(--design-edge);
   --card-shadow: var(--design-lift);

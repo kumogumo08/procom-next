@@ -186,16 +186,19 @@ export function filterSectionOrderByAccess<T extends string>(
   );
 }
 
-/** 保存時の上限判定も画面と同様に旧OFFを除外し、自己紹介を含めて数える。 */
+/** 編集・プレビュー・公開と保存時の上限判定で同じ配置を使う。 */
 export function placedBlocks(settings: {
   sectionOrder?: unknown;
   blockLayoutVersion?: unknown;
   bioDismissed?: unknown;
+  calendarLayout?: unknown;
 }): BlockType[] {
   const layout = legacyPlacementOverride(settings) ?? settings;
-  return resolveVisibleSectionOrder(
+  const order = uniqueKnownBlocks(resolveVisibleSectionOrder(
     layout.sectionOrder, layout.blockLayoutVersion, settings.bioDismissed
-  ).filter(isKnownBlockType);
+  ));
+  // 旧固定枠は自己紹介の補完よりも前に表示されていた。明示配置の位置は変えない。
+  return showsFixedCalendar(settings.calendarLayout, order) ? ['Calendar', ...order] : order;
 }
 
 /** 上限超過のまま保存できるのは既存の配置を維持・削除・並べ替えする場合だけ。 */
@@ -269,7 +272,7 @@ export function isBlockPlaced(order: readonly string[], block: string): boolean 
 }
 
 /**
- * 自己紹介カード内のカレンダーを出すか。
+ * 旧固定枠のカレンダーを配置の先頭に補うか。
  * 並びにあるとき、または利用者が独立ブロックとして扱い始めたあとは出さない。
  */
 export function showsFixedCalendar(calendarLayout: unknown, sectionOrder: readonly string[]): boolean {

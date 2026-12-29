@@ -90,9 +90,9 @@ same(placedBlocks(afterRemoval), [], '自己紹介を外して保存したら補
 const reattached = editBlockPlacement(afterRemoval, { op: 'add', block: 'Bio' });
 same(placedBlocks(mergeProfileSettings(afterRemoval, reattached)), ['Bio'], '自己紹介を再追加して保存したら1個');
 
-const eight = placedBlocks({ blockLayoutVersion: 1, sectionOrder: ['Bio', ...HISTORICAL_DEFAULT.slice(0, 7)] });
+const eight = placedBlocks({ blockLayoutVersion: 1, calendarLayout: 'section', sectionOrder: ['Bio', ...HISTORICAL_DEFAULT.slice(0, 7)] });
 const seven = eight.slice(0, 7);
-const nine = placedBlocks({}); // 旧形式の既定順と補完された自己紹介
+const nine = placedBlocks({ calendarLayout: 'section' }); // 旧形式の既定順と補完された自己紹介
 assert(nine.length === 9 && eight.length === 8, '補完された配置も総数に含める');
 assert(!placementRequiresPro(seven, eight), '7→8個は無料で追加可能');
 assert(placementRequiresPro(eight, nine), '9個目はPROのみ');
@@ -426,8 +426,8 @@ same(
 );
 assert(!resolveSectionOrder(undefined, undefined).includes('Calendar'), '旧形式の既定順にカレンダーを足さない');
 assert(!resolveSectionOrder([...HISTORICAL_DEFAULT], 1).includes('Calendar'), '新形式の既存順にカレンダーを足さない');
-assert(showsFixedCalendar(undefined, HISTORICAL_DEFAULT), '配置フラグが無い旧表示はカード内カレンダー');
-assert(showsFixedCalendar(undefined, []), '配置フラグが無い空の新形式もカード内カレンダー');
+assert(showsFixedCalendar(undefined, HISTORICAL_DEFAULT), '配置フラグが無い旧表示は先頭補完のカレンダー');
+assert(showsFixedCalendar(undefined, []), '配置フラグが無い空の新形式も先頭補完のカレンダー');
 assert(!showsFixedCalendar('section', HISTORICAL_DEFAULT), '独立化後に外したカレンダーはカード内へ戻さない');
 assert(!showsFixedCalendar('section', ['YouTube', 'Calendar']), '独立ブロックとカード内を同時に出さない');
 assert(!showsFixedCalendar(undefined, ['YouTube', 'Calendar']), '並びにあるカレンダーはカード内に出さない');
@@ -473,10 +473,35 @@ const legacyNoisy = mergeProfileSettings(
 same(legacyNoisy.sectionOrder, ['YouTube', 'YouTube'], '旧形式の保存では重複を落とさない');
 assert(!('blockLayoutVersion' in legacyNoisy), '旧形式の保存検証で version を足さない');
 
+const fixed = {
+  sectionOrder: ['X', 'YouTube', 'X', 'SNSButtons'], showYouTube: false,
+};
+const fixedBefore = JSON.stringify(fixed);
+const fixedOrder = placedBlocks(fixed);
+same(fixedOrder, ['Calendar', 'Bio', 'X', 'AppProjects', 'SNSButtons'], '旧固定枠を自己紹介の前に置き、旧OFFと重複を除外');
+assert(!availableBlocks(fixedOrder).includes('Calendar'), '固定枠は追加候補に出さない');
+same(placedBlocks({ blockLayoutVersion: 1, sectionOrder: [], bioDismissed: true }), ['Calendar'], '固定枠だけの既存ユーザー');
+same(placedBlocks({ sectionOrder: ['X', 'Calendar', 'Bio', 'Calendar'] }), ['X', 'Calendar', 'Bio', 'AppProjects'], '旧形式でも明示位置は維持');
+same(placedBlocks({ blockLayoutVersion: 1, sectionOrder: ['X', 'Calendar'], calendarLayout: 'section' }),
+  ['Bio', 'X', 'Calendar'], '現行形式の位置は維持');
+const movedFixed = mergeProfileSettings(fixed, {
+  sectionOrder: sectionOrderDraftFromReorder(['Bio', 'X', 'Calendar', 'AppProjects', 'SNSButtons'], undefined),
+  blockLayoutVersion: 1, calendarLayout: 'section',
+});
+same(placedBlocks(movedFixed), ['Bio', 'X', 'Calendar', 'AppProjects', 'SNSButtons'], '移動保存後の順番');
+const detachedFixed = mergeProfileSettings(movedFixed,
+  editBlockPlacement(movedFixed, { op: 'remove', block: 'Calendar' }));
+same(placedBlocks(detachedFixed), ['Bio', 'X', 'AppProjects', 'SNSButtons'], '削除後は固定枠を補完しない');
+const addedFixed = mergeProfileSettings(detachedFixed,
+  editBlockPlacement(detachedFixed, { op: 'add', block: 'Calendar', index: 1 }));
+same(placedBlocks(addedFixed), ['Bio', 'Calendar', 'X', 'AppProjects', 'SNSButtons'], '再追加した位置を維持');
+assert(JSON.stringify(fixed) === fixedBefore, '旧データは読み取りで変更しない');
+assert(!placementRequiresPro(placedBlocks({}), placedBlocks({}).reverse()), '旧固定枠込みの上限超過でも並び替えできる');
+
 const freshLayout = { blockLayoutVersion: 1, sectionOrder: [] as string[], calendarLayout: 'section' as const };
 same(resolveSectionOrder(freshLayout.sectionOrder, freshLayout.blockLayoutVersion), [], '新規の空配列は既定順にしない');
-assert(!showsFixedCalendar(freshLayout.calendarLayout, freshLayout.sectionOrder), '新規の空配置ではカード内カレンダーを出さない');
-assert(showsFixedCalendar(undefined, []), '配置フラグが無い既存の空配置はカード内カレンダーのまま');
+assert(!showsFixedCalendar(freshLayout.calendarLayout, freshLayout.sectionOrder), '新規の空配置では先頭補完のカレンダーを出さない');
+assert(showsFixedCalendar(undefined, []), '配置フラグが無い既存の空配置は先頭補完のカレンダーのまま');
 let freshAdded = editBlockPlacement(freshLayout, { op: 'add', block: 'YouTube' });
 same(freshAdded?.sectionOrder, ['YouTube'], '空の新規配置へ1件だけ追加する');
 freshAdded = editBlockPlacement(freshAdded ?? undefined, { op: 'add', block: 'X', index: 0 });
@@ -671,7 +696,7 @@ assert(BLOCK_LABELS.Bio === '自己紹介（テキスト）', '追加画面の�
 const checkRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const headerSource = readFileSync(join(checkRoot, 'app/components/ProfileHeader.tsx'), 'utf8');
 const bioSource = readFileSync(join(checkRoot, 'app/components/BioBlock.tsx'), 'utf8');
-const sectionSource = readFileSync(join(checkRoot, 'app/components/UserProfileSection.tsx'), 'utf8');
+const sectionSource = readFileSync(join(checkRoot, 'app/components/UserPageSectionsClient.tsx'), 'utf8');
 const pageSource = readFileSync(join(checkRoot, 'app/user/[uid]/page.tsx'), 'utf8');
 assert((headerSource.match(/<h1\b/g) ?? []).length === 1, 'プロフィールヘッダーのH1は名前の1つ');
 assert(headerSource.includes('profile-page-heading__title'), '肩書は名前の直下に出す');
@@ -680,7 +705,7 @@ assert(!headerSource.includes('プロフィールページ'), 'プロフィー�
 assert(!bioSource.includes('<h1') && !bioSource.includes('editFormOverlay'), '自己紹介はブロック内で編集する');
 assert(bioSource.includes('PROFILE'), '自己紹介ブロックの見出しはPROFILE');
 assert(!sectionSource.includes('プロフィールを編集'), '名前編集だけのカードボタンは残さない');
-assert(sectionSource.includes('CalendarBlock'), '固定カレンダーは残す');
+assert(sectionSource.includes('Calendar: <CalendarBlock') && !sectionSource.includes('<UserProfileSection'), 'カレンダーは配置一覧だけで描画する');
 assert(
   pageSource.includes('buildProfileMetaDescription(profile?.name, profile?.title, visibleProfileBio(profile))'),
   'SEOの説明は名前・肩書と、表示中の自己紹介だけから作る'
@@ -697,7 +722,7 @@ for (const block of Object.keys(oldFlags) as (keyof typeof oldFlags)[]) {
   const flag = oldFlags[block];
   const implicit = legacyPlacementOverride({ [flag]: false });
   assert(!!implicit && !placedBlocks(implicit).includes(block), block + ' 旧非表示を自動補完しない');
-  const legacy = { sectionOrder: [block, 'AppProjects'], [flag]: false, showApps: false };
+  const legacy = { calendarLayout: 'section', sectionOrder: [block, 'AppProjects'], [flag]: false, showApps: false };
   const filtered = legacyPlacementOverride(legacy);
   assert(filtered?.sectionOrder.length === 0, block + ' 旧配置にあってもOFFは除外');
   same(placedBlocks(legacy), ['Bio'], block + ' 旧OFFを配置数に含めない');

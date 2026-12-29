@@ -39,7 +39,6 @@ import { PreviewIcon } from './PublicProfilePreviewLink';
 import ContactButtonBlock, { WorkRequestButton } from '@/components/ContactButtonBlock';
 import { CONTACT_EMAIL_ERROR, normalizeContactEmail } from '@/lib/contactEmail';
 import XShareButton from '@/components/XShareButton';
-import UserProfileSection from '@/components/UserProfileSection';
 import BioBlock from '@/components/BioBlock';
 import ProfileHeader from '@/components/ProfileHeader';
 import UserPageClient from '@/components/UserPageClient';
@@ -100,6 +99,7 @@ import {
 import {
   availableBlocks,
   BLOCK_LABELS,
+  BLOCK_LAYOUT_VERSION,
   blockLayoutMode,
   comparableLayoutFields,
   editBlockPlacement,
@@ -108,9 +108,7 @@ import {
   layoutFieldsForSave,
   placedBlocks,
   resolveSectionOrder,
-  resolveVisibleSectionOrder,
   sectionOrderDraftFromReorder,
-  showsFixedCalendar,
   type BlockPlacementEdit,
 } from '@/lib/blockLayout';
 
@@ -769,18 +767,11 @@ export default function UserPageSectionsClient({
     }));
   }, []);
 
-  const visibleOrder = useMemo(
-    () =>
-      resolveVisibleSectionOrder(
-        sectionOrder,
-        draftProfile.settings?.blockLayoutVersion,
-        draftProfile.settings?.bioDismissed === true
-      ),
-    [draftProfile.settings?.bioDismissed, draftProfile.settings?.blockLayoutVersion, sectionOrder]
+  const visibleOrder = useMemo<string[]>(
+    () => placedBlocks({ ...draftProfile.settings, sectionOrder }),
+    [draftProfile.settings, sectionOrder]
   );
-  const freeBlockCount = hasFreeBlockLimit
-    ? placedBlocks({ ...draftProfile.settings, sectionOrder }).length
-    : null;
+  const freeBlockCount = hasFreeBlockLimit ? visibleOrder.length : null;
 
   const applyBlockEdit = useCallback(
     (edit: BlockPlacementEdit) => {
@@ -822,7 +813,7 @@ export default function UserPageSectionsClient({
       updateDraftSettings({
         sectionOrder: next.sectionOrder,
         blockLayoutVersion: next.blockLayoutVersion,
-        ...(edit.block === 'Calendar' ? { calendarLayout: 'section' as const } : {}),
+        calendarLayout: 'section',
         ...(next.bioDismissed !== undefined ? { bioDismissed: next.bioDismissed } : {}),
       });
       if (edit.op === 'add') setJustAddedBlockId(edit.block);
@@ -879,7 +870,11 @@ export default function UserPageSectionsClient({
       const normalized = sectionOrderDraftFromReorder(nextOrder, version);
       if (normalized == null) return;
       setSectionOrder(normalized);
-      updateDraftSettings({ sectionOrder: normalized });
+      updateDraftSettings({
+        sectionOrder: normalized,
+        blockLayoutVersion: BLOCK_LAYOUT_VERSION,
+        calendarLayout: 'section',
+      });
     },
     [updateDraftSettings]
   );
@@ -1762,13 +1757,6 @@ export default function UserPageSectionsClient({
               ) : null}
             </div>
             <XShareButton uid={uid} name={display.name} />
-
-            <UserProfileSection
-              key={`profile-${formEpoch}`}
-              uid={uid}
-              isEditable={editable}
-              showFixedCalendar={showsFixedCalendar(draftProfile.settings?.calendarLayout, visibleOrder)}
-            />
           </>)}
 
           {!preview && (

@@ -1737,7 +1737,7 @@ export default function UserPageSectionsClient({
       if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
-        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music' && key !== 'MusicPro'}>
+        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music' && key !== 'MusicPro' && key !== 'YouTube'}>
           {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}

@@ -1895,14 +1895,23 @@ body:has(dialog[open], [aria-modal="true"]) .profile-edit-with-save-bar > .profi
 }
 
 @media screen and (max-width: 768px) {
-  .video-container {
-    grid-template-columns: 1fr; /* スマホ時は1列に */
-    justify-items: center; /* 中央寄せ */
+  #youtube-section {
+    min-width: 0;
   }
 
-  .video-container iframe {
-    width: 90%;
-    height: 200px;
+  #youtube-section .video-container {
+    grid-template-columns: minmax(0, 1fr);
+    /* 共通の cardPreviewArea の固定余白を動画のサイズに合わせる */
+    min-height: 0 !important;
+    padding: 0 !important;
+  }
+
+  #youtube-section .video-container iframe {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border: 0;
   }
 }
 

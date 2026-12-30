@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from './utils/cropImage'; // 後述の関数を別ファイルに置くと良い
 import type { Area } from 'react-easy-crop';
+import { BLOCK_LABELS } from '@/lib/blockLayout';
+import { BlockInfoPopup } from './BlockPlacementControls';
+import styles from './ServiceMenuBlock.module.css';
 import { cardBase, cardTitle } from '@/components/ui/cardStyles';
 
 
@@ -26,6 +29,7 @@ export default function BannerLinksBlock({
   initialBannerLinks,
   onDraftChange,
 }: Props) {
+  const fileInputs = useRef<(HTMLInputElement | null)[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [cropIndex, setCropIndex] = useState<number | null>(null);
   const [hasLoadedBanners, setHasLoadedBanners] = useState(false);
@@ -162,58 +166,38 @@ export default function BannerLinksBlock({
   };
 
   const renderBannerInput = (banner: Banner, index: number) => (
-    <div key={index} className="banner-item" style={{ position: 'relative', width: '100%' }}>
-      <input type="file" accept="image/*" onChange={(e) => handleImageChange(e, index)} />
-      <input
-        type="text"
-        placeholder="リンク先のURLを入力"
-        value={banner.linkUrl}
-        onChange={(e) => handleLinkChange(index, e.target.value)}
-        style={{ width: '100%', marginTop: '8px' }}
-      />
-      {banner?.imageUrl && (
-        <div style={{ position: 'relative', display: 'block', width: '100%' }}>
+    <section key={index} className="banner-item" aria-labelledby={`banner-title-${index}`}
+      style={{ border: '1px solid #cdd1e1', borderRadius: 12, padding: 14 }}>
+      <div className={styles.editor}>
+        <div className={styles.actions}>
+          <h3 id={`banner-title-${index}`} style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+            バナー{index + 1}
+          </h3>
+          {banner.imageUrl && (
+            <button type="button" onClick={() => handleDeleteBanner(index)}
+              aria-label={`バナー${index + 1}を削除`}>削除</button>
+          )}
+        </div>
+        {banner.imageUrl && (
           <a href={banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer">
-            <img
-              src={banner.imageUrl}
-              alt={`バナー${index + 1}`}
-              style={{
-                marginTop: '10px',
-                display: 'block',
-                width: '100%',
-                maxWidth: '100%',
-                height: 'auto',
-                borderRadius: '6px',
-                objectFit: 'contain',
-              }}
-            />
+            <img src={banner.imageUrl} alt={`バナー${index + 1}`}
+              style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6 }} />
           </a>
-          {/* ✕ 削除ボタン */}
-          <button
-            onClick={() => handleDeleteBanner(index)}
-            style={{
-              position: 'absolute',
-              top: '12px',
-              right: '12px',
-              backgroundColor: '#f44336',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '50%',
-              width: '28px',
-              height: '28px',
-              fontSize: '18px',
-              fontWeight: 'bold',
-              lineHeight: '28px',
-              textAlign: 'center',
-              cursor: 'pointer',
-              boxShadow: '0 0 6px rgba(0,0,0,0.3)',
-            }}
-          >
-            ×
+        )}
+        <div className={styles.imageTools}>
+          <input ref={(input) => { fileInputs.current[index] = input; }} type="file" hidden
+            accept="image/*" onChange={(e) => handleImageChange(e, index)} />
+          <button type="button" onClick={() => fileInputs.current[index]?.click()}>
+            {banner.imageUrl ? '画像を変更' : '＋ 画像を追加'}
           </button>
         </div>
-      )}
-    </div>
+        <label>
+          リンク先URL
+          <input type="text" inputMode="url" placeholder="リンク先のURLを入力"
+            value={banner.linkUrl} onChange={(e) => handleLinkChange(index, e.target.value)} />
+        </label>
+      </div>
+    </section>
   );
 
   const visibleBanners = banners.filter((b) =>
@@ -226,7 +210,18 @@ export default function BannerLinksBlock({
 
   return (
     <section className="banner-section" style={{ ...cardBase, width: '100%' }}>
-      <h2 style={cardTitle} data-block-title=""><span>リンク</span></h2>
+      <h2 style={cardTitle} data-block-title="">
+        <span>{BLOCK_LABELS.BannerLinks}</span>
+        {isEditable && (
+          <span className={styles.imageLabel}>
+            <BlockInfoPopup id="banner-links-guide" label={BLOCK_LABELS.BannerLinks}>
+              バナー画像にリンク先URLを設定できます。公式サイト、商品販売ページ、イベント予約ページなどへの誘導に利用できます。
+              <strong>推奨画像サイズ：1920 × 640px（3:1）</strong>
+              画像は3:1に切り取ります。切り取り後のファイルサイズは3MBまでです。
+            </BlockInfoPopup>
+          </span>
+        )}
+      </h2>
 
       <div
         style={{

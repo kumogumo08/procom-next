@@ -47,7 +47,7 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
   Facebook: 'Facebook',
   SNSLinks: 'SNS LINKS',
   Bio: '自己紹介（テキスト）',
-  BannerLinks: 'リンクバナー',
+  BannerLinks: 'LINK BANNER',
   AppProjects: 'アプリ紹介',
   SNSButtons: 'SNSボタン',
   Calendar: 'EVENT CALENDAR',

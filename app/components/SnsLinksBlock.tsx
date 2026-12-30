@@ -28,8 +28,7 @@ function showLogo(id: keyof SnsLinks, href: string) {
   return true;
 }
 
-function ServiceIcon({ id, sample = false }: { id: keyof SnsLinks; sample?: boolean }) {
-  if (sample) return <span className={styles.sample} aria-hidden="true">サンプル</span>;
+function ServiceIcon({ id }: { id: keyof SnsLinks }) {
   return (
     <span className={styles.icon} data-service={id} aria-hidden="true"
       style={{ backgroundImage: `url(/sns-links/${logos[id]})` }} />
@@ -40,23 +39,23 @@ function IconRow({ value, preview, allowSamples }: { value: SnsLinks; preview?: 
   const links = SNS_LINK_SERVICES.map(service => {
     const href = value[service.id];
     if (!validSnsUrl(service, href, allowSamples)) return null;
-    const sample = isProcomSampleUrl(href);
-    if (!sample && !showLogo(service.id, href)) return null;
-    const label = sample ? `${service.name}のサンプル（Procom）` : service.name;
-    const content = <ServiceIcon id={service.id} sample={sample} />;
-    // YouTubeのロゴはプレビューでもコンテンツへのリンクにする。
-    if (preview && (sample || service.id !== 'youtube')) {
+    if (isProcomSampleUrl(href)) {
+      // YouTubeのロゴはコンテンツへのリンクが必要なため、表示例から除外する。
+      if (service.id === 'youtube') return null;
+      const label = `${service.name}のサンプル（リンクなし）`;
       return (
-        <span key={service.id} className={styles.item} role="img"
+        <span key={service.id} className={styles.sample} role="img"
           title={label} aria-label={label}>
-          {content}
+          <span className={styles.item}><ServiceIcon id={service.id} /></span>
+          サンプル
         </span>
       );
     }
+    if (!showLogo(service.id, href)) return null;
     return (
-      <a className={styles.item} key={service.id} href={href} title={label} target="_blank" rel="noopener noreferrer"
-        aria-label={`${label}（新しいタブで開く）`}>
-        {content}
+      <a className={styles.item} key={service.id} href={href} title={service.name} target="_blank" rel="noopener noreferrer"
+        aria-label={`${service.name}（新しいタブで開く）`}>
+        <ServiceIcon id={service.id} />
       </a>
     );
   });
@@ -90,14 +89,14 @@ export default function SnsLinksBlock({ value = {}, editable, preview = false, a
           const valid = sample || (validSnsUrl(service, url) && showLogo(id, url));
           return (
             <div key={id} className={styles.row}>
-              {id === 'youtube' && !sample ? (
-                <a className={styles.item} href={valid ? url : 'https://www.youtube.com/'}
+              {id === 'youtube' ? (
+                <a className={styles.item} href={valid && !sample ? url : 'https://www.youtube.com/'}
                   target="_blank" rel="noopener noreferrer" title={name} aria-label={`${name}（新しいタブで開く）`}>
                   <ServiceIcon id={id} />
                 </a>
               ) : (
                 <span className={styles.item} title={name} role="img" aria-label={name}>
-                  <ServiceIcon id={id} sample={sample} />
+                  <ServiceIcon id={id} />
                 </span>
               )}
               <label>

@@ -60,17 +60,11 @@
 .icon[data-service="note"] { width: 60px; height: 60px; }
 
 .sample {
-  display: grid;
+  display: inline-grid;
+  vertical-align: top;
   justify-items: center;
-  gap: 4px;
   font-size: 12px;
   line-height: 1.4;
   color: #473078;
 }
-.sample::before {
-  content: "";
-  width: 28px;
-  height: 28px;
-  background: currentColor;
-  mask: url('~@fortawesome/fontawesome-free/svgs/solid/link.svg') center / contain no-repeat;
-}
+.links > .item { vertical-align: top; }

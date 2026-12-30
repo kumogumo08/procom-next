@@ -1,0 +1,76 @@
+.editor, .links {
+  background: white;
+  color: #302641;
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.editor { container-type: inline-size; }
+.row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 24px;
+}
+.row label {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.row input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  font-size: 16px;
+  border: 1px solid #bcb4ce;
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+}
+.row input[aria-invalid="true"] { border-color: #bc2039; }
+@container (max-width: 420px) {
+  .row label { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+
+/* 48pxの図柄間に48pxを確保。外周の24pxと合わせ、端のXにも同じ余白を取る。 */
+.links {
+  text-align: center;
+  text-wrap: balance;
+  line-height: 0;
+}
+.item {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 96px;
+  height: 96px;
+}
+.item:focus-visible { outline: 2px solid #5933ab; outline-offset: 2px; }
+.hint { color: #62596e; font-size: 14px; line-height: 1.5; }
+.icon {
+  width: 48px;
+  height: 48px;
+  background: center / contain no-repeat;
+}
+/* note公式のsquareは左右に各11%の余白を含む。 */
+.icon[data-service="note"] { width: 60px; height: 60px; }
+
+.sample {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #473078;
+}
+.sample::before {
+  content: "";
+  width: 28px;
+  height: 28px;
+  background: currentColor;
+  mask: url('~@fortawesome/fontawesome-free/svgs/solid/link.svg') center / contain no-repeat;
+}

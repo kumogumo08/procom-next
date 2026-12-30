@@ -14,6 +14,7 @@ import Script from 'next/script';
 import { coerceAppsFromFirestore } from '@/lib/appProjects';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { allowsSampleLinks } from '@/lib/sampleLinkOwners';
 import UserPageSectionsClient from '@/components/UserPageSectionsClient';
 import { photoForClient, type ClientPhoto } from '@/lib/photoPosition';
 import { filterSectionOrderByAccess, legacyPlacementOverride, resolveSectionOrder } from '@/lib/blockLayout';
@@ -233,6 +234,7 @@ export default async function UserPage({
       )}
 
       <UserPageSectionsClient
+        allowSamples={allowsSampleLinks(uid)}
         key={preview ? 'preview' : 'profile'}
         isOwner={isOwner}
         draftPreview={isEditable ? {

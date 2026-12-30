@@ -77,6 +77,8 @@ import { missingMusicTitle } from '@/lib/musicProYouTubeServer';
 import { musicProImages, sanitizeMusicPro, type MusicPro } from '@/lib/musicPro';
 import { sanitizeMusic, type Music } from '@/lib/music';
 import { sanitizeServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
+import { allowsSampleLinks } from '@/lib/sampleLinkOwners';
+import { validateSnsLinks } from '@/lib/snsLinks';
 import { validateFaq } from '@/lib/faq';
 import { validateCountdowns } from '@/lib/countdown';
 import { sectionOrderForPhotoBoardSave } from '@/lib/photoBoardAccess';
@@ -120,8 +122,8 @@ function profileUpdateFields(
 ): [FieldPath, unknown][] {
   return Object.entries(profile).flatMap(([key, value]): [FieldPath, unknown][] => {
     const path = [...prefix, key];
-    // 削除した画像や枠を残さないよう、デザインとCOUNTDOWNはそれぞれ丸ごと置き換える。
-    if (prefix.length === 1 && (key === 'countdowns' || key === 'design')) return [[new FieldPath(...path), value]];
+    // 削除した画像や枠を残さないよう、デザイン・COUNTDOWN・SNS LINKSはそれぞれ丸ごと置き換える。
+    if (prefix.length === 1 && (key === 'snsLinks' || key === 'countdowns' || key === 'design')) return [[new FieldPath(...path), value]];
     if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype &&
         Object.keys(value).length > 0) {
       return profileUpdateFields(value as Record<string, unknown>, path);
@@ -320,7 +322,7 @@ export async function GET(
         if (!Object.prototype.hasOwnProperty.call(rawProfile, 'storesProductsSettings')) return {};
         return {
           storesProductsSettings:
-            coerceStoresProductsSettings(rawProfile.storesProductsSettings) ?? emptyStoresShopSettings(),
+            coerceStoresProductsSettings(rawProfile.storesProductsSettings, allowsSampleLinks(uid)) ?? emptyStoresShopSettings(),
         };
       })(),
       ...(rawProfile.works ? { works: rawProfile.works } : {}),
@@ -328,6 +330,7 @@ export async function GET(
       ...(rawProfile.musicPro ? { musicPro: rawProfile.musicPro } : {}),
       ...(rawProfile.music ? { music: rawProfile.music } : {}),
       ...(rawProfile.serviceMenu ? { serviceMenu: rawProfile.serviceMenu } : {}),
+      ...(rawProfile.snsLinks ? { snsLinks: rawProfile.snsLinks } : {}),
       ...(rawProfile.faq ? { faq: rawProfile.faq } : {}),
       ...(rawProfile.countdowns ? { countdowns: rawProfile.countdowns } : {}),
       ...(Object.prototype.hasOwnProperty.call(rawProfile, 'photoBoard')
@@ -364,6 +367,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       return NextResponse.json({ error: '権限がありません' }, { status: 403 });
     }
 
+    const allowSamples = allowsSampleLinks(sessionUid);
     const incoming = await readImageJson(req, PROFILE_IMAGE_BODY_BYTES);
     const profile = incoming?.profile;
     const skipStoreUrlValidation = incoming?.skipStoreUrlValidation === true;
@@ -711,9 +715,9 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
         : existingProfile.storesProductsSettings;
       if (!fromClient) {
         storesProductsSettingsForSave =
-          coerceStoresProductsSettings(rawSettings) ?? emptyStoresShopSettings();
+          coerceStoresProductsSettings(rawSettings, allowSamples) ?? emptyStoresShopSettings();
       } else {
-        const sanitizedSettings = sanitizeStoresProductsSettings(rawSettings);
+        const sanitizedSettings = sanitizeStoresProductsSettings(rawSettings, allowSamples);
         if (!sanitizedSettings.ok) {
           return NextResponse.json({ error: sanitizedSettings.error }, { status: 400 });
         }
@@ -759,6 +763,9 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
 
     const sendsFaq = hasOwn(incomingProfileForGallery, 'faq');
     const requestedOrder = profile.settings?.sectionOrder;
+    const snsLinks = incomingProfileForGallery.snsLinks;
+    const snsError = validateSnsLinks(snsLinks, requestedOrder ?? mergedSettings.sectionOrder, allowSamples);
+    if (snsError) return NextResponse.json({ error: snsError }, { status: 400 });
     if (!boardAccess.edit && (sendsFaq || (Array.isArray(requestedOrder) && requestedOrder.includes('FAQ')))) {
       return NextResponse.json({ error: 'FAQにはPRO権限が必要です。' }, { status: 403 });
     }
@@ -931,6 +938,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       storesProducts: storesProductsForSave,
       storesProductsSettings: storesProductsSettingsForSave,
       works: sendsWorks ? works : undefined,
+      snsLinks,
       faq: sendsFaq ? faq : undefined,
       countdowns: sendsCountdowns ? countdowns : undefined,
       galleryPro,

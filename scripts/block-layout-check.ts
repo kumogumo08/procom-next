@@ -7,6 +7,7 @@ import {
   BLOCK_ADD_CATEGORIES,
   blockAddCategoryCoverage,
 } from '@/lib/blockAddCategories';
+import { activeSnsLinks, SNS_LINK_SERVICES, validateSnsLinks } from '@/lib/snsLinks';
 import { canReadBannerLinks } from '@/lib/bannerVisibility';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -226,14 +227,40 @@ assert(!isBlockPlaced(['YouTube'], 'X'), '未配置を判定できる');
 assert(!isBlockPlaced(['YouTube', 'Foo'], 'Foo'), '不明なキーは配置済みにしない');
 same(
   availableBlocks(['YouTube', 'X']),
-  ['Instagram', 'TikTok', 'Facebook', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro', 'Music', 'MusicPro'],
+  ['Instagram', 'TikTok', 'Facebook', 'SNSLinks', 'Bio', 'BannerLinks', 'AppProjects', 'SNSButtons', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro', 'Music', 'MusicPro'],
   '未配置の種類だけを返す'
 );
 same(
   availableBlocks(HISTORICAL_DEFAULT),
-  ['Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro', 'Music', 'MusicPro'],
+  ['SNSLinks', 'Bio', 'Calendar', 'CalendarPro', 'Countdown', 'Countdown2', 'Countdown3', 'ProductGallery', 'BaseProducts', 'StoresProducts', 'ServiceMenu', 'FAQ', 'WORKS', 'PhotoBoard', 'GalleryPro', 'Music', 'MusicPro'],
   '従来の8件が配置済みでも自己紹介とカレンダーと商品系は明示追加できる'
 );
+
+same(addBlock(['SNSLinks'], 'SNSLinks'), ['SNSLinks'], 'SNS LINKSは1件まで');
+assert(!!validateSnsLinks({}, ['SNSLinks', 'SNSLinks']), 'SNS LINKSの重複保存を拒否');
+assert(!validateSnsLinks({ x: '' }, ['SNSLinks']), 'SNS LINKSの未入力は許可');
+same(
+  SNS_LINK_SERVICES.map(service => service.id),
+  ['x', 'threads', 'instagram', 'youtube', 'line', 'note', 'facebook'],
+  'SNS LINKSの対応サービスと表示順'
+);
+const previousLinks = { x: 'https://x.com/example', tiktok: '', twitch: '', bluesky: '' };
+same(activeSnsLinks(previousLinks), { x: previousLinks.x }, '旧データから対応中のURLだけを引き継ぐ');
+for (const id of ['discord', 'pinterest', 'twitcasting', 'tiktok', 'twitch', 'bluesky']) {
+  assert(!!validateSnsLinks({ [id]: '' }, ['SNSLinks']), '対象外のSNSは受け付けない ' + id);
+}
+for (const service of SNS_LINK_SERVICES) {
+  const url = 'https://' + service.hosts[0] + '/example';
+  assert(!validateSnsLinks({ [service.id]: url }, ['SNSLinks']), service.name);
+}
+for (const note of ['http://note.com/user', 'https://note.com.evil.test', 'https://note.com@evil.test',
+  'https://evil.test@note.com', 'https://note.jp/user', 'https://note.com:8443/user']) {
+  assert(!!validateSnsLinks({ note }, ['SNSLinks']), '不正なnote URLを拒否 ' + note);
+}
+for (const x of ['http://x.com', 'https://x.com.evil.test', 'https://x.com@evil.test',
+  'https://evil.test@x.com', 'https://instagram.com', 'javascript:alert(1)', 'https://x.com:8443', 1]) {
+  assert(!!validateSnsLinks({ x }, ['SNSLinks']), '不正なSNS URLを拒否 ' + x);
+}
 
 const categoryCoverage = blockAddCategoryCoverage();
 same(categoryCoverage.missing, [], '全ブロックがいずれかの追加カテゴリに属する');
@@ -259,7 +286,7 @@ same(
 );
 same(
   availableBlocksInCategory(BLOCK_ADD_CATEGORIES[0].blocks, availableBlocks(['YouTube', 'X'])),
-  ['Instagram', 'TikTok', 'Facebook'],
+  ['Instagram', 'TikTok', 'Facebook', 'SNSLinks'],
   '追加済みのSNSはカテゴリ内に出さない'
 );
 same(

@@ -121,6 +121,8 @@ import { automaticTitles, trackVideoId, newMusicPro, validateMusicPro, type Musi
 import { newMusic, validateMusic, type Music } from '@/lib/music';
 import { newService, validateServiceMenu, type ServiceMenu } from '@/lib/serviceMenu';
 import { isProBlock } from '@/lib/proBlocks';
+import { activeSnsLinks, validateSnsLinks, type SnsLinks } from '@/lib/snsLinks';
+import SnsLinksBlock from './SnsLinksBlock';
 import { validateFaq, type Faq } from '@/lib/faq';
 import { validateWorks, type Works } from '@/lib/works';
 import WorksBlock from './WorksBlock';
@@ -163,6 +165,7 @@ type Profile = {
   storesProducts?: StoresProduct[];
   storesProductsSettings?: StoresProductsSettings;
   works?: Works;
+  snsLinks?: SnsLinks;
   faq?: Faq;
   countdowns?: Countdowns;
   galleryPro?: GalleryPro;
@@ -217,7 +220,7 @@ function withBaseProducts(profile: Profile): Profile {
   return next;
 }
 
-function withStoresProducts(profile: Profile): Profile {
+function withStoresProducts(profile: Profile, allowSamples: boolean): Profile {
   const hasProducts = Object.prototype.hasOwnProperty.call(profile, 'storesProducts');
   const hasSettings = Object.prototype.hasOwnProperty.call(profile, 'storesProductsSettings');
   if (!hasProducts && !hasSettings) return profile;
@@ -225,7 +228,7 @@ function withStoresProducts(profile: Profile): Profile {
   if (hasProducts) next.storesProducts = coerceStoresProducts(profile.storesProducts);
   if (hasSettings) {
     next.storesProductsSettings =
-      coerceStoresProductsSettings(profile.storesProductsSettings) ?? emptyStoresShopSettings();
+      coerceStoresProductsSettings(profile.storesProductsSettings, allowSamples) ?? emptyStoresShopSettings();
   }
   return next;
 }
@@ -291,6 +294,7 @@ function buildDraftSavePayload(
   }
   if (includePhotoBoard && draft.musicPro) payload.musicPro = draft.musicPro;
   if (draft.music) payload.music = draft.music;
+  if (draft.snsLinks) payload.snsLinks = activeSnsLinks(draft.snsLinks);
   if (draft.works) payload.works = draft.works;
   if (includePhotoBoard && draft.galleryPro) payload.galleryPro = draft.galleryPro;
   if (includePhotoBoard && draft.serviceMenu) payload.serviceMenu = draft.serviceMenu;
@@ -636,6 +640,7 @@ function isDraftDirty(
 
 export default function UserPageSectionsClient({
   draftPreview,
+  allowSamples,
   isOwner,
   uid,
   isEditable,
@@ -660,6 +665,7 @@ export default function UserPageSectionsClient({
   initialCalendarProTwitch,
 }: {
   uid: string;
+  allowSamples: boolean;
   draftPreview?: DraftPreviewOptions;
   isOwner: boolean;
   isEditable: boolean;
@@ -703,11 +709,11 @@ export default function UserPageSectionsClient({
   const [calendarProTwitch, setCalendarProTwitch] = useState(initialCalendarProTwitch);
   /** 最後に保存成功した状態（savedProfile） */
   const [profile, setProfile] = useState<Profile>(() =>
-    withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid))), uid)
+    withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid)), allowSamples), uid)
   );
   /** 編集途中状態 */
   const [draftProfile, setDraftProfile] = useState<Profile>(() =>
-    withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid))), uid)
+    withPhotoBoard(withStoresProducts(withBaseProducts(withProductGallery({ ...initialProfile, apps: initialApps }, uid)), allowSamples), uid)
   );
   const draftProfileRef = useRef(draftProfile);
   draftProfileRef.current = draftProfile;
@@ -785,6 +791,7 @@ export default function UserPageSectionsClient({
       const sameBio =
         next.bioDismissed === undefined || next.bioDismissed === (current?.bioDismissed === true);
       if (sameOrder && sameVersion && sameBio) return false;
+      if (edit.op === 'remove' && edit.block === 'SNSLinks') updateDraftProfile({ snsLinks: {} });
       if (edit.op === 'remove' && edit.block === 'WORKS') {
         updateDraftProfile({ works: { theme: 'modern', items: [] } });
       }
@@ -1107,6 +1114,8 @@ export default function UserPageSectionsClient({
         ? {}
         : buildDraftSavePayload(draft, { apps, sectionOrder }, photoBoardEnabled, calendarProEnabled);
       if (!photosOnly && !designOnly) {
+        const snsError = validateSnsLinks(profilePayload.snsLinks, draft.settings?.sectionOrder ?? sectionOrder, allowSamples);
+        if (snsError) return fail({ kind: 'validation', message: snsError, blockName: BLOCK_LABELS.SNSLinks });
         const worksError = validateWorks(profilePayload.works, draft.settings?.sectionOrder ?? sectionOrder, profile.works);
         if (worksError) return fail({ kind: 'validation', message: worksError, blockName: BLOCK_LABELS.WORKS });
         const faqError = validateFaq(profilePayload.faq, draft.settings?.sectionOrder);
@@ -1274,6 +1283,7 @@ export default function UserPageSectionsClient({
         savedProfile.photoBoard =
           returned && Array.isArray(returned.items) ? returned : (profilePayload.photoBoard as PhotoBoard);
       }
+      if (draft.snsLinks) savedProfile.snsLinks = draft.snsLinks;
       if (draft.works) savedProfile.works = draft.works;
       if (data.galleryPro) savedProfile.galleryPro = data.galleryPro;
       else if (!draft.galleryPro) delete savedProfile.galleryPro;
@@ -1310,7 +1320,7 @@ export default function UserPageSectionsClient({
       savingLockRef.current = false;
       setIsSaving(false);
     }
-  }, [design, designDirty, savedDesign, apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, musicVideos, sectionOrder, uid]);
+  }, [allowSamples, design, designDirty, savedDesign, apps, calendarProEnabled, photos, photosDirty, profileDirty, uploading, photoBoardEnabled, profile, musicVideos, sectionOrder, uid]);
 
   useEffect(() => {
     if (isDirty && saveMessageTone === 'ok') {
@@ -1405,6 +1415,10 @@ export default function UserPageSectionsClient({
           onDraftChange={isEditable ? onAppsDraftChange : undefined}
         />
       ),
+      SNSLinks: (
+        <SnsLinksBlock allowSamples={allowSamples} value={draftProfile.snsLinks} editable={isEditable} preview={!!preview}
+          onChange={snsLinks => updateDraftProfile({ snsLinks })} />
+      ),
       SNSButtons: (
         <UserPageClientWrapper
           uid={uid}
@@ -1454,6 +1468,7 @@ export default function UserPageSectionsClient({
       ),
       StoresProducts: (
         <StoresProductsBlock
+          allowSamples={allowSamples}
           isEditable={isEditable}
           initialProducts={draftProfile.storesProducts}
           initialSettings={draftProfile.storesProductsSettings}
@@ -1507,6 +1522,7 @@ export default function UserPageSectionsClient({
       ) : null,
     }),
     [
+      allowSamples,
       apps,
       onAppsDraftChange,
       onBannerDraftChange,
@@ -1686,7 +1702,7 @@ export default function UserPageSectionsClient({
       if (key === 'Bio' && !editable && !(draftProfile.bio ?? '').trim()) return null;
       const label = isKnownBlockType(key) ? BLOCK_LABELS[key] : key;
       return (
-        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music' && key !== 'MusicPro' && key !== 'YouTube'}>
+        <div className="user-page-section" key={`${key}-${formEpoch}`} inert={preview && key !== 'GalleryPro' && key !== 'Music' && key !== 'MusicPro' && key !== 'YouTube' && key !== 'SNSLinks'}>
           {editable && canEditBlocks ? (
             <SortableProfileBlock
               id={key}

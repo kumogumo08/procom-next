@@ -628,6 +628,7 @@ const BLOCK_DRAG_MARK: Record<BlockType, string> = {
   Bio: '紹',
   BannerLinks: 'URL',
   AppProjects: 'App',
+  SNSLinks: '🔗',
   SNSButtons: 'SNS',
   Calendar: '📅',
   CalendarPro: '📅',

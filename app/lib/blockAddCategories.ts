@@ -8,6 +8,7 @@ import { BLOCK_TYPES, type BlockType } from '@/lib/blockLayout';
 const countdownDescription = '指定日時までの残り時間を表示し、配信開始や発売が近づく様子を伝えられます。';
 
 export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
+  SNSLinks: '複数のSNSをアイコンでまとめて表示できます。URLを入力したSNSのみ表示されます。',
   YouTube: '動画を埋め込み、ページを離れずに活動の様子を見てもらえます。',
   X: 'Xのアカウントへのリンクを掲載できます。',
   Instagram: 'Instagramのアカウントへのリンクを掲載できます。',
@@ -39,7 +40,7 @@ export const BLOCK_ADD_CATEGORIES = [
     id: 'sns',
     label: 'SNS',
     description: '動画やSNSアカウントへのリンクを掲載',
-    blocks: ['YouTube', 'X', 'Instagram', 'TikTok', 'Facebook'],
+    blocks: ['YouTube', 'X', 'Instagram', 'TikTok', 'Facebook', 'SNSLinks'],
   },
   {
     id: 'links',

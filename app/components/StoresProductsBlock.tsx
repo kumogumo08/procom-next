@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { buttonPrimary, cardBase, cardTitle, textareaBase, inputBase } from '@/components/ui/cardStyles';
+import { isProcomSampleUrl } from '@/lib/sampleLinks';
 import ShopDescription from '@/components/ShopDescription';
 import { bindStoresButton, subscribeStoresButtonStatus } from '@/lib/storesButtonRuntime';
 import {
@@ -30,6 +31,7 @@ import {
 import styles from './StoresProductsBlock.module.css';
 
 type Props = {
+  allowSamples: boolean;
   isEditable: boolean;
   initialProducts?: StoresProduct[];
   initialSettings?: StoresProductsSettings;
@@ -72,6 +74,7 @@ function StoresButtonFrame({ product, width, height }: { product: StoresProduct;
 }
 
 export default function StoresProductsBlock({
+  allowSamples,
   isEditable,
   initialProducts,
   initialSettings,
@@ -251,7 +254,7 @@ export default function StoresProductsBlock({
     setSlide(nextIndex);
   };
 
-  const shopLink = readStoresShopCandidate(shopUrl);
+  const shopLink = readStoresShopCandidate(shopUrl, allowSamples);
   const trimmedDescription = description.trim();
   const visible = storesShopSectionVisible({
     productCount: products.length,
@@ -506,7 +509,7 @@ export default function StoresProductsBlock({
                 onChange={(event) => {
                   const next = event.target.value;
                   commitSettings({ description, shopUrl: next });
-                  if (!next.trim() || readStoresShopCandidate(next)) setShopError(null);
+                  if (!next.trim() || readStoresShopCandidate(next, allowSamples)) setShopError(null);
                   else setShopError(STORES_SHOP_URL_ERROR);
                 }}
                 style={{ ...inputBase, fontSize: 16 }}
@@ -521,7 +524,7 @@ export default function StoresProductsBlock({
         {shopLink ? (
           <div className={styles.shopButtonWrap}>
             <a className={styles.shopButton} href={shopLink} target="_blank" rel="noopener noreferrer">
-              ショップを見る
+              {isProcomSampleUrl(shopLink) ? 'サンプルを見る' : 'ショップを見る'}
             </a>
           </div>
         ) : null}

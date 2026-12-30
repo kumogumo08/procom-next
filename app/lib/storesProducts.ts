@@ -3,9 +3,10 @@
  * スクリプトは実行しない。商品ページURLは検証済みのショップ名と商品IDから作る。
  * 配列の順番が表示順。最大5件。
  * ショップ紹介文とショップURLは商品とは別。文字数は手動SHOPと同じ規則で数える。
- * ショップURLは https://ショップ名.stores.jp/ だけ。独自ドメインは受け取らない。
+ * ショップURLは原則 https://ショップ名.stores.jp/ 。サンプルは手入力欄のみ。
  */
 
+import { isProcomSampleUrl } from './sampleLinks';
 import {
   MAX_SHOP_DESCRIPTION,
   SHOP_DESCRIPTION_HINT,
@@ -341,7 +342,8 @@ export function storesProductIndexAfterAdd(length: number): number {
   return Math.max(0, length);
 }
 
-export function readStoresShopCandidate(raw: unknown): string | null {
+export function readStoresShopCandidate(raw: unknown, allowSamples = false): string | null {
+  if (allowSamples && isProcomSampleUrl(raw)) return raw;
   const value = trimStr(raw);
   if (!value || value.length > 2000) return null;
   if (/[\u0000-\u001f\u007f]/.test(value)) return null;
@@ -371,7 +373,7 @@ function normalizeDescription(raw: unknown): { ok: true; value: string } | { ok:
   return { ok: true, value };
 }
 
-export function sanitizeStoresProductsSettings(raw: unknown): StoresProductsSettingsResult {
+export function sanitizeStoresProductsSettings(raw: unknown, allowSamples = false): StoresProductsSettingsResult {
   if (raw == null) return { ok: true, settings: { ...EMPTY_SETTINGS } };
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, error: STORES_SHOP_SETTINGS_ERROR };
@@ -381,12 +383,12 @@ export function sanitizeStoresProductsSettings(raw: unknown): StoresProductsSett
   if (!description.ok) return { ok: false, error: STORES_SHOP_DESCRIPTION_ERROR };
   const shopText = trimStr(record.shopUrl);
   if (!shopText) return { ok: true, settings: { description: description.value, shopUrl: '' } };
-  const shopUrl = readStoresShopCandidate(shopText);
+  const shopUrl = readStoresShopCandidate(record.shopUrl, allowSamples);
   if (!shopUrl) return { ok: false, error: STORES_SHOP_URL_ERROR };
   return { ok: true, settings: { description: description.value, shopUrl } };
 }
 
-export function coerceStoresProductsSettings(raw: unknown): StoresProductsSettings | undefined {
+export function coerceStoresProductsSettings(raw: unknown, allowSamples = false): StoresProductsSettings | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
   let description = '';
@@ -394,7 +396,7 @@ export function coerceStoresProductsSettings(raw: unknown): StoresProductsSettin
     const normalized = record.description.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     description = Array.from(normalized).slice(0, MAX_SHOP_DESCRIPTION).join('');
   }
-  return { description, shopUrl: readStoresShopCandidate(record.shopUrl) ?? '' };
+  return { description, shopUrl: readStoresShopCandidate(record.shopUrl, allowSamples) ?? '' };
 }
 
 export function emptyStoresShopSettings(): StoresProductsSettings {

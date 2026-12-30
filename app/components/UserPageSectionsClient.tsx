@@ -1939,6 +1939,15 @@ export default function UserPageSectionsClient({
               </button>
               <button
                 type="button"
+                className="profile-save-bar__preview"
+                disabled={isSaving || uploading}
+                onClick={() => setPreviewOpen(true)}
+              >
+                <PreviewIcon />
+                プレビュー
+              </button>
+              <button
+                type="button"
                 className="block-placement-btn"
                 onClick={discardDraft}
                 disabled={isSaving || uploading}

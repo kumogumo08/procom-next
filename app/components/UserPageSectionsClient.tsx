@@ -641,6 +641,7 @@ function isDraftDirty(
 export default function UserPageSectionsClient({
   draftPreview,
   allowSamples,
+  showSampleCalendar,
   isOwner,
   uid,
   isEditable,
@@ -666,6 +667,7 @@ export default function UserPageSectionsClient({
 }: {
   uid: string;
   allowSamples: boolean;
+  showSampleCalendar: boolean;
   draftPreview?: DraftPreviewOptions;
   isOwner: boolean;
   isEditable: boolean;
@@ -1427,7 +1429,7 @@ export default function UserPageSectionsClient({
           onCustomLinksChange={isEditable ? onCustomLinksDraftChange : undefined}
         />
       ),
-      Calendar: <CalendarBlock isEditable={isEditable} uid={uid} />,
+      Calendar: <CalendarBlock isEditable={isEditable} uid={uid} showSamples={showSampleCalendar} />,
       CalendarPro: (preview?.calendarProVisible ?? calendarProVisible) ? (
         <CalendarProBlock
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
@@ -1523,6 +1525,7 @@ export default function UserPageSectionsClient({
     }),
     [
       allowSamples,
+      showSampleCalendar,
       apps,
       onAppsDraftChange,
       onBannerDraftChange,

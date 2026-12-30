@@ -165,7 +165,27 @@ function PerformanceDates({ date, start, endDate, end }: {
     </div>
   );
 }
-export default function CalendarBlock({ isEditable, uid }: { isEditable: boolean; uid?: string }) {
+
+function sampleDanceEvents(month: string, firstWeekday: number): CalendarEvent[] {
+  // month と firstWeekday はカレンダーに表示中の日本時間の年月と月初の曜日。
+  function nthDay(week: number, weekday: number, title: string, category: CalendarCategory = 'dance'): CalendarEvent {
+    const day = 1 + (weekday - firstWeekday + 7) % 7 + (week - 1) * 7;
+    const date = month + '-' + String(day).padStart(2, '0');
+    return { id: 'sample-' + date, date, title, category, description: 'これは架空のサンプルイベントです。' };
+  }
+  return [
+    nthDay(1, 6, 'HIPHOP DANCE LESSON'),
+    nthDay(2, 0, 'K-POP DANCE WORKSHOP'),
+    nthDay(3, 3, 'オリジナルダンス動画公開', 'release'),
+    nthDay(3, 6, 'Girls HIPHOP LESSON'),
+    nthDay(4, 6, 'TOKYO DANCE SHOWCASE'),
+    nthDay(4, 0, 'SPECIAL DANCE WORKSHOP'),
+  ];
+}
+
+export default function CalendarBlock({ isEditable, uid, showSamples }: {
+  isEditable: boolean; uid?: string; showSamples: boolean;
+}) {
   const today = calendarDay(new Date());
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selected, setSelected] = useState(today);
@@ -212,12 +232,13 @@ export default function CalendarBlock({ isEditable, uid }: { isEditable: boolean
     return () => controller.abort();
   }, [profileUrl, loadManual]);
 
-  const ordered = [...manual].sort((a, b) => a.date.localeCompare(b.date) ||
+  const [year, monthNumber] = month.split('-').map(Number);
+  const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
+  const samples = showSamples ? sampleDanceEvents(month, firstWeekday) : [];
+  const ordered = [...manual, ...samples].sort((a, b) => a.date.localeCompare(b.date) ||
     (a.start ?? '').localeCompare(b.start ?? ''));
   const onDay = (day: string) => ordered.filter((event) => event.date <= day && (event.endDate ?? event.date) >= day);
   const selectedEvents = onDay(selected);
-  const [year, monthNumber] = month.split('-').map(Number);
-  const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 
   function selectDate(date: string) {
@@ -315,7 +336,7 @@ export default function CalendarBlock({ isEditable, uid }: { isEditable: boolean
           {selectedEvents.length === 0 && <p className={styles.empty}>この日の予定はありません。</p>}
           {selectedEvents.map((event) => (
             <EventCard key={event.id} event={event}>
-              {isEditable && <div className={styles.actions}>
+              {isEditable && !samples.includes(event) && <div className={styles.actions}>
                 {!('row' in event) && <button type="button" disabled={busy} onClick={() => { composing.current = false; setEditing(event); }}>編集</button>}
                 <button type="button" disabled={busy} onClick={() => remove(event)}>削除</button>
               </div>}

@@ -60,7 +60,7 @@ function EventCard({ event, children }: {
       <h4>{event.title}</h4>
       {event.venue && <p className={styles.venue}><i className="fa-solid fa-location-dot" aria-hidden="true" /> {event.venue}</p>}
       {event.description && <p className={styles.description}>{event.description}</p>}
-      {href && <a className={styles.eventLink} href={href} target="_blank" rel="noopener noreferrer">
+      {href && <a className={styles.eventLink} href={href} target="_blank" rel="noopener noreferrer ugc nofollow">
         {event.linkLabel || '公演詳細'} <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
       </a>}
       {children}

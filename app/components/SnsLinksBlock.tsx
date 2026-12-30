@@ -53,7 +53,7 @@ function IconRow({ value, preview, allowSamples }: { value: SnsLinks; preview?: 
     }
     if (!showLogo(service.id, href)) return null;
     return (
-      <a className={styles.item} key={service.id} href={href} title={service.name} target="_blank" rel="noopener noreferrer"
+      <a className={styles.item} key={service.id} href={href} title={service.name} target="_blank" rel="noopener noreferrer ugc nofollow"
         aria-label={`${service.name}（新しいタブで開く）`}>
         <ServiceIcon id={service.id} />
       </a>
@@ -91,7 +91,7 @@ export default function SnsLinksBlock({ value = {}, editable, preview = false, a
             <div key={id} className={styles.row}>
               {id === 'youtube' ? (
                 <a className={styles.item} href={valid && !sample ? url : 'https://www.youtube.com/'}
-                  target="_blank" rel="noopener noreferrer" title={name} aria-label={`${name}（新しいタブで開く）`}>
+                  target="_blank" rel="noopener noreferrer ugc nofollow" title={name} aria-label={`${name}（新しいタブで開く）`}>
                   <ServiceIcon id={id} />
                 </a>
               ) : (

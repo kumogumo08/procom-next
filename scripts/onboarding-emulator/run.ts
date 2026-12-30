@@ -4,7 +4,7 @@
  *
  * 実行: npm run test:onboarding:integration
  */
-import { registrationConsent } from './isolate';
+import { registrationConsent, registrationTestEnv } from './isolate';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -251,7 +251,7 @@ async function main(): Promise<number> {
   const logs: string[] = [];
   const next = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', String(EMULATOR.nextPort)], {
     cwd: join(import.meta.dirname, '../..'),
-    env: process.env,
+    env: registrationTestEnv(),
     shell: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -289,6 +289,8 @@ async function main(): Promise<number> {
     row('Next', 'pass', '127.0.0.1:3100 で Emulator 用の開発サーバーを起動');
 
     const db = admin.firestore();
+    const { rateLimitBucket } = await import('../../app/lib/rateLimitStore');
+    await rateLimitBucket('register:unknown', 3_600_000).ref.delete();
     const bucket = admin.storage().bucket();
     const probeEmail = `probe-${suffix}@demo.local`;
     const probe = await admin.auth().createUser({ email: probeEmail, password: PASSWORD, displayName: 'Probe' });
@@ -321,7 +323,7 @@ async function main(): Promise<number> {
     const registered = await request('/api/register', mainJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: mainName, email: mainEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+      body: JSON.stringify({ username: mainName, email: mainEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
     });
     const registeredJson = registered.status === 200 ? (JSON.parse(registered.text) as { redirectTo?: string }) : {};
     if (registered.status === 200) await sessionLogin(await signIn(mainEmail, PASSWORD), mainJar);
@@ -599,7 +601,7 @@ async function main(): Promise<number> {
     await request('/api/register', hiddenJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: hiddenName, email: hiddenEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+      body: JSON.stringify({ username: hiddenName, email: hiddenEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
     });
     const hiddenUser = await admin.auth().getUserByEmail(hiddenEmail);
     const sync = await request('/api/internal/listing-sync', new Map(), {
@@ -726,10 +728,11 @@ async function main(): Promise<number> {
       displayName: `EmuPending${suffix}`,
     });
     await admin.auth().setCustomUserClaims(pendingAuth.uid, { procomRegistration: 'pending' });
+    await rateLimitBucket('register:unknown', 3_600_000).ref.delete();
     const pendingRetry = await request('/api/register', new Map(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+      body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
     });
     const pendingStill = await admin.auth().getUser(pendingAuth.uid);
     const pendingDoc = await db.collection('users').doc(pendingAuth.uid).get();
@@ -739,13 +742,13 @@ async function main(): Promise<number> {
     const bareRetry = await request('/api/register', new Map(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuBare${suffix}`, email: bareEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+      body: JSON.stringify({ username: `EmuBare${suffix}`, email: bareEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
     });
     const bareStill = await admin.auth().getUser(bareAuth.uid).then(() => true).catch(() => false);
     const bareDoc = await db.collection('users').doc(bareAuth.uid).get();
 
     const raceEmail = `race-${suffix}@demo.local`;
-    const raceBody = JSON.stringify({ username: `EmuRace${suffix}`, email: raceEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() });
+    const raceBody = JSON.stringify({ username: `EmuRace${suffix}`, email: raceEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() });
     const raced = await Promise.all([
       request('/api/register', new Map(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: raceBody }),
       request('/api/register', new Map(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: raceBody }),
@@ -797,7 +800,7 @@ async function main(): Promise<number> {
     await request('/api/register', otherJar, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: `EmuOther${suffix}`, email: otherEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+      body: JSON.stringify({ username: `EmuOther${suffix}`, email: otherEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
     });
     await sessionLogin(await signIn(otherEmail, PASSWORD), otherJar);
     const beforeCross = profileOf((await db.collection('users').doc(mainUser.uid).get()).data());
@@ -834,20 +837,20 @@ async function main(): Promise<number> {
       clientKey(new Headers({ 'cf-connecting-ip': '2001:db8:0:1::3' }), true) === '2001:db8:0:1::/64'
         ? 'pass' : 'fail', 'Cloudflare / X-Forwarded-For / IPv6');
 
-    const { rateLimitBucket } = await import('../../app/lib/rateLimitStore');
+
     const registerBucket = rateLimitBucket('register:unknown', 3_600_000);
-    await registerBucket.ref.set({ count: 19, expiresAt: registerBucket.resetAt });
+    await registerBucket.ref.set({ count: 4, expiresAt: registerBucket.resetAt });
     const checks = await Promise.all(['192.0.2.5', '192.0.2.6'].map((ip) =>
       request('/api/register', new Map(), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
-        body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+        body: JSON.stringify({ username: `EmuPending${suffix}`, email: pendingEmail, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
       })
     ));
     const limitAfter = await registerBucket.ref.get();
     row('登録の並行制限と旧TTL形式の継続',
       checks.map((item) => item.status).sort().join(',') === '200,429' &&
-      limitAfter.get('count') === 20 && limitAfter.get('expiresAt')?.toMillis?.() === registerBucket.resetAt
+      limitAfter.get('count') === 5 && limitAfter.get('expiresAt')?.toMillis?.() === registerBucket.resetAt
         ? 'pass' : 'fail', checks.map((item) => item.status).join(','));
     await registerBucket.ref.delete();
 

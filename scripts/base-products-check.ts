@@ -353,7 +353,7 @@ assert(component.includes('width={220}'), '幅は220');
 assert(component.includes('height={380}'), '高さは380');
 assert(component.includes('商品ページを見る'), '商品ページへのリンクを出す');
 assert(component.includes('target="_blank"'), '商品ページは新しいタブで開く');
-assert(component.includes('rel="noopener noreferrer"'), '商品ページリンクにnoopenerを付ける');
+assert(component.includes('rel="noopener noreferrer ugc nofollow"'), '商品ページリンクに保護属性とugc・nofollowを付ける');
 assert(component.includes('if (!isEditable && !baseShopVisible) return null'), '商品もショップ情報も無い公開画面は出さない');
 assert(component.includes('baseShopSectionVisible'), '紹介文かショップURLだけでも公開判定する');
 assert(component.includes('ショップ紹介文'), 'ショップ紹介文を編集できる');

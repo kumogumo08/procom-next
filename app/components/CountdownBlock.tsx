@@ -66,7 +66,7 @@ export default function CountdownBlock({ item = { title: '', startsAt: '' }, edi
         {item.startsAt && <time dateTime={item.startsAt}>{toJst(item.startsAt).replace('T', ' ')}（日本時間）</time>}
         <Clock key={item.startsAt} startsAt={item.startsAt} message={item.message} />
         {item.description && <p>{item.description}</p>}
-        {href && <a href={href} target="_blank" rel="noopener noreferrer">{item.button?.trim() || '詳しく見る'}</a>}
+        {href && <a href={href} target="_blank" rel="noopener noreferrer ugc nofollow">{item.button?.trim() || '詳しく見る'}</a>}
       </div>
       {editable && (
         <div className={styles.fields}>

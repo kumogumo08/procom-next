@@ -114,7 +114,7 @@ function StoreLink({
       <a
         href={href}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="noopener noreferrer ugc nofollow"
         style={{
           ...base,
           border: '1px solid #cbd5e1',
@@ -131,7 +131,7 @@ function StoreLink({
     <a
       href={href}
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener noreferrer ugc nofollow"
       style={{
         ...base,
         background: bg,

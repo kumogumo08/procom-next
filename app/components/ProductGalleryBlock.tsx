@@ -371,7 +371,7 @@ export default function ProductGalleryBlock({
                 className={styles.card}
                 href={item.productUrl}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener noreferrer ugc nofollow"
               >
                 <span className={styles.imageWrap}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- 本人の商品画像 */}
@@ -528,7 +528,7 @@ export default function ProductGalleryBlock({
       ) : null}
       {isSafeShopUrl(shopUrl) ? (
         <div className={styles.shopButtonWrap}>
-          <a className={styles.shopButton} href={shopUrl.trim()} target="_blank" rel="noopener noreferrer">
+          <a className={styles.shopButton} href={shopUrl.trim()} target="_blank" rel="noopener noreferrer ugc nofollow">
             ショップを見る
           </a>
         </div>

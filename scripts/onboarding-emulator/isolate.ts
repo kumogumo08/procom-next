@@ -78,3 +78,8 @@ export function registrationConsent() {
   const target = consentTerms();
   return target ? { accepted: true, version: target.version } : undefined;
 }
+
+export function registrationTestEnv() {
+  const mock = new URL('./mock-turnstile.mjs', import.meta.url).href;
+  return { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${mock}`.trim() };
+}

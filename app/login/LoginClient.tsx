@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useTransition, FormEvent } from 'react';
 import Script from 'next/script';
+import RegistrationChallenge from './RegistrationChallenge';
 import AppleButton from '@/components/AppleButton';
 import { appleProvider, prepareAppleChallenge, requestAppleCredential, type AppleChallenge } from '@/lib/appleAuth';
 import Head from 'next/head';
@@ -64,6 +65,12 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
   const isLoading = requestPending || navigating;
   const [loginError, setLoginError] = useState<{ title: string; detail: string } | null>(null);
   const [accountKind, setAccountKind] = useState<AccountKind | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  function resetChallenge() {
+    setTurnstileToken('');
+    setAttempt(value => value + 1);
+  }
   const [social, setSocial] = useState<{ input: SocialInput; email: string } | null>(null);
   const [appleChallenge, setAppleChallenge] = useState<AppleChallenge | 'loading' | 'failed'>('loading');
   const applePopup = useRef<AbortController | null>(null);
@@ -102,6 +109,7 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
 
   const toggleMode = () => {
     if (isLoading) return;
+    setTurnstileToken('');
     setSocial(null);
     setLoginError(null);
     setAcceptedVersion(null);
@@ -135,6 +143,7 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
     const apple = source === 'apple' || 'appleCredential' in source;
     const name = apple ? 'Apple' : 'Google';
     if (!beginRequest(registration ? 'register' : apple ? 'applePopup' : 'google')) return;
+    let signedIn = false;
     try {
       let input: SocialInput;
       if (source === 'apple') {
@@ -157,7 +166,7 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...credential, ...registration, ...(registration && { consent }) }),
+        body: JSON.stringify({ ...credential, ...registration, ...(registration && { consent, turnstileToken }) }),
         signal: apple ? AbortSignal.timeout(30_000) : undefined,
       });
       if (!res.ok) {
@@ -184,6 +193,7 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
         throw new Error('user-mismatch');
       }
       await startSession(user, apple);
+      signedIn = true;
     } catch (error) {
       setSocial(null);
       if (apple) {
@@ -202,13 +212,14 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
         ? `以前の方法でログインし、アカウント設定から${name}アカウントを連携してください。`
         : `${name}で再度ログインしてください。` });
     } finally {
+      if (registration && !signedIn) resetChallenge();
       endRequest();
     }
   }
 
   const handleRegister = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isLoading || !accepted) return;
+    if (isLoading || !accepted || !turnstileToken) return;
     const form = e.currentTarget;
     const username = (form.username as HTMLInputElement).value.trim();
     if (accountKind !== 'fan' && accountKind !== 'creator') {
@@ -231,7 +242,7 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, password, accountKind, consent }),
+        body: JSON.stringify({ username, email, password, accountKind, consent, turnstileToken }),
         credentials: 'include',
       });
       if (res.ok) {
@@ -243,10 +254,12 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
           setLoginError({ title: 'ログインして続きを行ってください', detail: '登録時の方法でログインしてください。' });
         }
       } else {
+        resetChallenge();
         const msg = await res.text();
         alert('登録失敗: ' + msg);
       }
     } catch {
+      resetChallenge();
       alert('通信エラーが発生しました');
     } finally {
       endRequest();
@@ -508,8 +521,9 @@ export default function LoginPage({ initialMode, terms }: LoginPageProps) {
                     </small>
                   </>
                 )}
+                <RegistrationChallenge key={attempt} onToken={setTurnstileToken} />
                 <button
-                  disabled={isLoading || !accepted}
+                  disabled={isLoading || !accepted || !turnstileToken}
                   type="submit"
                   className="w-full bg-blue-600 text-white py-2 rounded font-bold disabled:bg-gray-400"
                 >

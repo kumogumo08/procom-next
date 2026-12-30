@@ -6,6 +6,7 @@ import { applyIsolatedEnv, EMULATOR } from './isolate';
 import { activeTerms, consentTerms, hasConsent, pendingConsent, termsVersions } from '../../app/lib/terms';
 
 applyIsolatedEnv();
+await import('./mock-turnstile.mjs');
 const { admin, db, bucket } = await import('../../app/lib/firebase');
 const register = await import('../../app/api/register/route');
 const loginApi = await import('../../app/api/session/login/route');
@@ -47,13 +48,17 @@ assert(!hasConsent({ ...snapshot, readTime: admin.firestore.Timestamp.fromMillis
 
 const email = 'terms' + Date.now() + '@example.test';
 const password = 'Testpass1';
-const registration = { username: 'TermsTest', accountKind: 'fan', email, password };
+const registration = { username: 'TermsTest', accountKind: 'fan', email, password, turnstileToken: 'emulator-token' };
 const create = (input?: unknown) => register.POST(request('register', { ...registration, consent: input }));
 assert.equal((await create({ accepted: true, version: 'v1' })).status, 400);
 assert.equal((await create(consent)).status, 400);
 v2.published = '2000-01-01';
 assert.equal((await create()).status, 400);
 assert.equal((await create({ ...consent, version: 'v1' })).status, 400);
+for (const turnstileToken of [undefined, 'invalid', 'x'.repeat(2049)]) {
+  const blocked = await register.POST(request('register', { ...registration, consent, turnstileToken }));
+  assert.equal(blocked.status, 400);
+}
 assert.equal((await create(consent)).status, 200);
 const { uid } = await admin.auth().getUserByEmail(email);
 const user = db.collection('users').doc(uid);

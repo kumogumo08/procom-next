@@ -96,7 +96,7 @@ return (
           <a
             href={link.url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener noreferrer ugc nofollow"
             className="text-white font-semibold text-base shadow-lg hover:opacity-90 transition text-center inline-flex items-center justify-center"
             style={{
               background: link.color || '#555',

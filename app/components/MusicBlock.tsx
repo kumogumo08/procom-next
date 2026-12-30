@@ -52,7 +52,7 @@ function MusicCard({ value }: { value: Music }) {
               {service && <span className={styles.icon} data-service={service} role="img" aria-label={service} />}
               <h4>{trackName}</h4>
               {service && (
-                <a href={url.trim()} target="_blank" rel="noopener noreferrer"
+                <a href={url.trim()} target="_blank" rel="noopener noreferrer ugc nofollow"
                   aria-label={`${trackName} ${custom ? `${service} ${custom}` : suggestedMusicLabel(service)}`}
                 >
                   <span>{custom || suggestedMusicLabel(service, true)}</span>

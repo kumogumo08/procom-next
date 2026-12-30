@@ -35,7 +35,7 @@ function InstagramProfileLinkRow({ username }: { username: string }) {
     <a
       href={profileUrl}
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener noreferrer ugc nofollow"
       className="sns-link-row"
       aria-label={`${handleLabel}（外部リンク）`}
     >

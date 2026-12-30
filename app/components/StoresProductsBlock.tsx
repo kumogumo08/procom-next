@@ -317,7 +317,7 @@ export default function StoresProductsBlock({
                       className={styles.productLink}
                       href={storesProductPageUrl(product)}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener noreferrer ugc nofollow"
                     >
                       商品ページを見る
                     </a>
@@ -523,7 +523,7 @@ export default function StoresProductsBlock({
         ) : null}
         {shopLink ? (
           <div className={styles.shopButtonWrap}>
-            <a className={styles.shopButton} href={shopLink} target="_blank" rel="noopener noreferrer">
+            <a className={styles.shopButton} href={shopLink} target="_blank" rel="noopener noreferrer ugc nofollow">
               {isProcomSampleUrl(shopLink) ? 'サンプルを見る' : 'ショップを見る'}
             </a>
           </div>

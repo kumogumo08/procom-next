@@ -228,7 +228,7 @@ function Exhibition({ value, preview, close }: ViewProps & { close: () => void }
         {isSafeProductUrl(url) && (
           <footer className={styles.end}>
             <a className={styles.link} href={preview ? undefined : url.trim()} aria-disabled={preview}
-              target="_blank" rel="noopener noreferrer">{button.trim() || '詳しく見る'} <Icon name="link" /></a>
+              target="_blank" rel="noopener noreferrer ugc nofollow">{button.trim() || '詳しく見る'} <Icon name="link" /></a>
           </footer>
         )}
       </div>

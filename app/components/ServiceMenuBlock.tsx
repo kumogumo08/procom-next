@@ -34,7 +34,7 @@ function ServiceCard({ item }: { item: ServiceItem }) {
         {item.delivery.trim() && <small>納期目安　{item.delivery}</small>}
         {link && (
           <a href={item.url.trim()}
-            target="_blank" rel="noopener noreferrer" className={styles.request}>
+            target="_blank" rel="noopener noreferrer ugc nofollow" className={styles.request}>
             {item.button.trim() || suggestedServiceButton(item.url)}
             <span aria-hidden="true">↗</span>
           </a>

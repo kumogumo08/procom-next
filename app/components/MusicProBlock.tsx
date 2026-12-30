@@ -72,7 +72,7 @@ function Destinations({ links }: Pick<Track, 'links'>) {
     const target = destination(url);
     if (!target) return null;
     const { service, action } = target;
-    return <a key={j} href={url.trim()} target="_blank" rel="noopener noreferrer">
+    return <a key={j} href={url.trim()} target="_blank" rel="noopener noreferrer ugc nofollow">
       <span className={styles.icon} data-service={service === 'YouTube' ? 'YouTube Music' : service} aria-hidden="true" />
       <span>{service}{label.trim() && serviceSlot(url) && label.trim() !== action && label.trim() !== service ? ' · ' + label.trim() : ''}</span>
       <strong>{serviceSlot(url) ? action : label.trim() || action} ↗</strong>
@@ -111,7 +111,7 @@ function MusicCard({ value, videos, selected = 0 }: { value: MusicPro; videos: V
               <div className={pro.song} data-kind={kind}>
                 {track.imageUrl
                   ? <Image src={blockImageSrc(track.imageUrl)} width={192} height={192} alt="" unoptimized loading="lazy" />
-                  : thumbnail ? <a href={videoUrl} target="_blank" rel="noopener noreferrer" aria-label="YouTubeで動画を開く">
+                  : thumbnail ? <a href={videoUrl} target="_blank" rel="noopener noreferrer ugc nofollow" aria-label="YouTubeで動画を開く">
                     <Image src={thumbnail} width={320} height={180} alt="" unoptimized loading="lazy" />
                   </a> : <span className={pro.disc} aria-hidden="true" />}
                 <div>
@@ -119,7 +119,7 @@ function MusicCard({ value, videos, selected = 0 }: { value: MusicPro; videos: V
                   {title && <h4>{title}</h4>}
                   {!title && !info && <h4>{kind === 'video' ? 'YouTube 動画' : 'タイトル'}</h4>}
                   {(track.artist || artist) && <p>{track.artist || artist}</p>}
-                  {info && <a className={pro.source} href={videoUrl} target="_blank" rel="noopener noreferrer">
+                  {info && <a className={pro.source} href={videoUrl} target="_blank" rel="noopener noreferrer ugc nofollow">
                     <span>YouTube{info.channel && ' · ' + info.channel} ↗</span>
                     {title ? <span>{info.title}</span> : <strong>{info.title}</strong>}
                   </a>}
@@ -300,7 +300,7 @@ function Editor({ value, saved, showErrorRef, videos, setVideos, saving, onUploa
               {extra.map(i => {
                 const link = track.links[i];
                 return <div key={i}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label || musicService(link.url)} ↗</a>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer ugc nofollow">{link.label || musicService(link.url)} ↗</a>
                   <button type="button" onClick={() => edit({ links: track.links.filter((_, j) => i !== j) })}>リンクを削除</button>
                 </div>;
               })}
@@ -310,7 +310,7 @@ function Editor({ value, saved, showErrorRef, videos, setVideos, saving, onUploa
               <div className={pro.lookup} role="status">
                 {requested === id || result === 'pending' ? 'YouTubeの動画情報を確認中…'
                   : result && result !== 'failed' ? <>
-                    <a href={'https://www.youtube.com/watch?v=' + id} target="_blank" rel="noopener noreferrer">
+                    <a href={'https://www.youtube.com/watch?v=' + id} target="_blank" rel="noopener noreferrer ugc nofollow">
                       YouTube · {result.title}
                     </a>
                     <small>{result.embeddable ? '埋め込み可' : '埋め込み不可・外部リンクのみ表示します。'}</small>

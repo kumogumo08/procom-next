@@ -179,7 +179,7 @@ export default function BannerLinksBlock({
           )}
         </div>
         {banner.imageUrl && (
-          <a href={banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer">
+          <a href={banner.linkUrl || '#'} target="_blank" rel="noopener noreferrer ugc nofollow">
             <img src={banner.imageUrl} alt={`バナー${index + 1}`}
               style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6 }} />
           </a>
@@ -247,7 +247,7 @@ export default function BannerLinksBlock({
                 key={i}
                 href={b.linkUrl}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener noreferrer ugc nofollow"
                 style={{ display: 'block', width: '100%' }}
               >
                 <img

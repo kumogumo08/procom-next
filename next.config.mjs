@@ -16,12 +16,12 @@ const reportOnlyCsp = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
-  "script-src 'self' https://appleid.cdn-apple.com/appleauth/ https://accounts.google.com/gsi/ 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
+  "script-src 'self' https://challenges.cloudflare.com https://appleid.cdn-apple.com/appleauth/ https://accounts.google.com/gsi/ 'unsafe-inline' https://platform.twitter.com https://platform.x.com https://www.youtube.com https://www.tiktok.com https://www.instagram.com https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com https://js.stripe.com",
   "style-src 'self' 'unsafe-inline' https:",
   "img-src 'self' https: data: blob:",
   "font-src 'self' https: data:",
   "connect-src 'self' https: wss:",
-  "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://platform.twitter.com https://syndication.twitter.com https://platform.x.com https://www.instagram.com https://*.firebaseapp.com https://js.stripe.com https://hooks.stripe.com https://*.thebase.in https://*.base.shop",
+  "frame-src 'self' https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://platform.twitter.com https://syndication.twitter.com https://platform.x.com https://www.instagram.com https://*.firebaseapp.com https://js.stripe.com https://hooks.stripe.com https://*.thebase.in https://*.base.shop",
 ].join('; ');
 
 /** @type {import('next').NextConfig} */

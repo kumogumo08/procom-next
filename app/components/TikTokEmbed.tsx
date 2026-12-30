@@ -201,7 +201,7 @@ export default function TikTokEmbed({
                         title="TikTok動画"
                         allow="fullscreen; encrypted-media; picture-in-picture"
                       />
-                      <a href={url} target="_blank" rel="noopener noreferrer">
+                      <a href={url} target="_blank" rel="noopener noreferrer ugc nofollow">
                         TikTokで投稿を見る
                       </a>
                     </div>

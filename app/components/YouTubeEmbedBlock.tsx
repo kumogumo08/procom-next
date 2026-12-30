@@ -130,7 +130,7 @@ export default function YouTubeEmbedBlock({
         allowFullScreen
       />
     ) : (
-      <a key={videoId} href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">
+      <a key={videoId} href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer ugc nofollow">
         YouTubeで動画を見る
       </a>
     )

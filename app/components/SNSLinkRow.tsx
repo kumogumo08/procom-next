@@ -33,7 +33,7 @@ export default function SNSLinkRow({
     <a
       href={url}
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener noreferrer ugc nofollow"
       className="sns-link-row"
       aria-label={`${label}（外部リンク）`}
     >

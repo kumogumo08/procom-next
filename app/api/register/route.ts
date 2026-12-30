@@ -8,6 +8,7 @@ import { providerNames, type SocialProvider } from '@/lib/authProviders';
 import { OAuth2Client } from 'google-auth-library';
 import { allowRequest, clientKey } from '@/lib/rateLimit';
 import { allowDistributed } from '@/lib/rateLimitStore';
+import { verifyRegistrationToken } from '@/lib/registrationTurnstile';
 import {
   ACCOUNT_KIND_CLAIM,
   parseRegistrationAccountKind,
@@ -132,8 +133,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const ip = clientKey(req.headers);
   try {
-    if (!allowRequest('register:instance', 60, 60_000) ||
-        !(await allowDistributed(`register:${ip}`, 20, 3_600_000))) {
+    if (!allowRequest('register:instance', 60, 60_000)) {
+      return new NextResponse('時間をおいてから再試行してください', { status: 429 });
+    }
+    // 既存の外部ログインは照合済み。ここからは全登録方式で共通の検証を行う。
+    if (!(await verifyRegistrationToken('turnstileToken' in body ? body.turnstileToken : null))) {
+      return new NextResponse('セキュリティ確認をやり直してください', { status: 400 });
+    }
+    if (!(await allowDistributed(`register:${ip}`, 5, 3_600_000))) {
       return new NextResponse('時間をおいてから再試行してください', { status: 429 });
     }
   } catch {

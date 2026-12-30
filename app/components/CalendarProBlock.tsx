@@ -64,7 +64,7 @@ function EventList({ events, empty, onEdit }: {
           </div>
           {(event.url || (onEdit && event.source === 'manual')) && <div className={styles.eventActions}>
             {event.url && (
-              <a className={styles.eventLink} href={event.url} target="_blank" rel="noopener noreferrer">
+              <a className={styles.eventLink} href={event.url} target="_blank" rel="noopener noreferrer ugc nofollow">
                 {event.source === 'twitcasting' ? 'ツイキャスで見る' : event.source === 'youtube' ? 'YouTubeで見る' :
                   event.source === 'twitch' ? 'Twitchで見る' : '配信・イベントページ'} <span aria-hidden="true">↗</span>
                 <span className={styles.srOnly}>（{event.title}、新しいタブ）</span>

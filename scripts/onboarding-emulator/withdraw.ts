@@ -2,7 +2,7 @@
  * 退会の結合テスト。demo-procom-local の Emulator 以外には接続しない。
  * 実行: npm run test:withdraw:integration
  */
-import { registrationConsent } from './isolate';
+import { registrationConsent, registrationTestEnv } from './isolate';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import net from 'node:net';
@@ -294,7 +294,7 @@ async function main(): Promise<number> {
     const logs: string[] = [];
     const next = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', String(EMULATOR.nextPort)], {
       cwd: join(import.meta.dirname, '../..'),
-      env: process.env,
+      env: registrationTestEnv(),
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -918,7 +918,7 @@ async function main(): Promise<number> {
       const registered = await request('/api/register', jar, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username, email, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+        body: JSON.stringify({ username, email, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
       });
       const registeredJson = registered.status === 200 ? (JSON.parse(registered.text) as { redirectTo?: string }) : {};
       const first = await admin.auth().getUserByEmail(email);
@@ -1048,7 +1048,7 @@ async function main(): Promise<number> {
       const again = await request('/api/register', new Map(), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username: `Next${suffix}`, email, password: PASSWORD, accountKind: 'creator', consent: registrationConsent() }),
+        body: JSON.stringify({ username: `Next${suffix}`, email, password: PASSWORD, accountKind: 'creator', turnstileToken: 'emulator-token', consent: registrationConsent() }),
       });
       const againJson = again.status === 200 ? (JSON.parse(again.text) as { redirectTo?: string }) : {};
       const second = again.status === 200 ? await admin.auth().getUserByEmail(email) : null;

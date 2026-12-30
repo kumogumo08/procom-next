@@ -478,7 +478,7 @@ export default function BaseProductsBlock({
                   height={380}
                   loading="lazy"
                 />
-                <a className={styles.productLink} href={pageUrl} target="_blank" rel="noopener noreferrer">
+                <a className={styles.productLink} href={pageUrl} target="_blank" rel="noopener noreferrer ugc nofollow">
                   商品ページを見る
                 </a>
               </div>
@@ -724,7 +724,7 @@ export default function BaseProductsBlock({
       ) : null}
       {shopLink ? (
         <div className={styles.shopButtonWrap}>
-          <a className={styles.shopButton} href={shopLink} target="_blank" rel="noopener noreferrer">
+          <a className={styles.shopButton} href={shopLink} target="_blank" rel="noopener noreferrer ugc nofollow">
             ショップを見る
           </a>
         </div>

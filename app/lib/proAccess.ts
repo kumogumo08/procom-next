@@ -17,6 +17,8 @@ export type PaidBlockAccessInput = {
   uid: string | null | undefined;
   billing: ProBillingRecord | null;
   approvedPriceIds?: ReadonlySet<string>;
+  /** サーバーで確認した実在アカウントと利用フラグ。 */
+  sampleAccessEnabled?: boolean;
   /** Unix 秒。 */
   now: number;
   suspended: boolean;
@@ -24,6 +26,12 @@ export type PaidBlockAccessInput = {
   /** 未指定は14日。0 以上、上限は21日。 */
   pastDueGraceSeconds?: number;
 };
+
+// 外部リンクのサンプル許可とは独立。管理権限・決済契約は付与しない。
+const SAMPLE_PRO_UIDS: ReadonlySet<string> = new Set([
+  'iDDqrFLRPMOpeHOUuFaFGtjMQtR2', // ハンドメイド作家サンプル
+  'iyxnODECexagLyE3Fzejuqkejzj1', // VTuberサンプル
+]);
 
 const denied: PaidBlockAccess = { edit: false, show: false };
 const allowed: PaidBlockAccess = { edit: true, show: true };
@@ -51,6 +59,7 @@ function pastDueGrace(value: number | undefined): number {
 
 /**
  * 管理者は課金なしで利用できる。
+ * 指定サンプルは会員機能が有効なときに無償で利用できる。
  * それ以外は、決済済みの active か、再請求中の past_due だけ。
  * past_due は期間終了から猶予まで。トライアルは許可しない。
  * 期間終了後の active は不可。解約予約中でも期間内の active は可。
@@ -61,6 +70,7 @@ export function paidBlockAccess(input: PaidBlockAccessInput): PaidBlockAccess {
   if (isAdmin(input.uid)) return allowed;
   if (input.suspended || input.deletionPending) return denied;
   if (typeof input.now !== 'number' || !Number.isFinite(input.now)) return denied;
+  if (input.sampleAccessEnabled === true && SAMPLE_PRO_UIDS.has(input.uid)) return allowed;
   const billing = input.billing;
   if (!billing) return denied;
   const proof = readProEntitlement(billing.entitlement, billing.subscriptionId);

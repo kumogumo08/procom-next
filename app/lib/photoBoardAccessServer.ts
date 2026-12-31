@@ -62,6 +62,7 @@ async function readOwnerAccess(
   const input: PhotoBoardAccessInput = {
     uid,
     billing: photoBoardBilling(billing, useContract),
+    sampleAccessEnabled: useContract && user.exists,
     approvedPriceIds: proEntitlementPriceIds(process.env),
     now,
     suspended: readUserSuspended(data),

@@ -166,13 +166,27 @@ function PerformanceDates({ date, start, endDate, end }: {
   );
 }
 
-function sampleDanceEvents(month: string, firstWeekday: number): CalendarEvent[] {
-  // month と firstWeekday はカレンダーに表示中の日本時間の年月と月初の曜日。
-  function nthDay(week: number, weekday: number, title: string, category: CalendarCategory = 'dance'): CalendarEvent {
-    const day = 1 + (weekday - firstWeekday + 7) % 7 + (week - 1) * 7;
+export type CalendarSample = 'dance' | 'handmade' | null;
+
+function sampleEvents(month: string, kind: CalendarSample): CalendarEvent[] {
+  if (!kind) return [];
+  const [year, number] = month.split('-').map(Number);
+  const firstWeekday = new Date(Date.UTC(year, number - 1, 1)).getUTCDay();
+  function sample(day: number, title: string, category: CalendarCategory): CalendarEvent {
     const date = month + '-' + String(day).padStart(2, '0');
-    return { id: 'sample-' + date, date, title, category, description: 'これは架空のサンプルイベントです。' };
+    return { id: 'sample-' + date + '-' + title, date, title, category, description: 'これは架空のサンプルイベントです。' };
   }
+  function nthDay(week: number, weekday: number, title: string, category: CalendarCategory = 'dance') {
+    return sample(1 + (weekday - firstWeekday + 7) % 7 + (week - 1) * 7, title, category);
+  }
+  if (kind === 'handmade') return [
+    nthDay(1, 6, '新作アクセサリー公開', 'release'),
+    nthDay(2, 0, 'ハンドメイドマルシェ', 'event'),
+    nthDay(3, 3, 'オーダーメイド受付開始', 'event'),
+    nthDay(3, 6, 'アクセサリー制作ワークショップ', 'event'),
+    nthDay(4, 0, '季節のアクセサリー展示会', 'exhibition'),
+    sample(new Date(Date.UTC(year, number, 0)).getUTCDate(), '翌月の新作コレクション発表', 'release'),
+  ];
   return [
     nthDay(1, 6, 'HIPHOP DANCE LESSON'),
     nthDay(2, 0, 'K-POP DANCE WORKSHOP'),
@@ -183,10 +197,43 @@ function sampleDanceEvents(month: string, firstWeekday: number): CalendarEvent[]
   ];
 }
 
-export default function CalendarBlock({ isEditable, uid, showSamples }: {
-  isEditable: boolean; uid?: string; showSamples: boolean;
+function byStart(a: CalendarEvent, b: CalendarEvent) {
+  return a.date.localeCompare(b.date) || (a.start ?? '').localeCompare(b.start ?? '');
+}
+
+function nextEvent(events: CalendarEvent[], kind: CalendarSample, now: Date) {
+  const today = calendarDay(now);
+  const month = today.slice(0, 7);
+  const [year, number] = month.split('-').map(Number);
+  const following = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+  return [...events, ...sampleEvents(month, kind), ...sampleEvents(following, kind)]
+    .filter(event => {
+      if (!calendarDate(event.date)) return false;
+      const lastDay = event.endDate ?? event.date;
+      return event.end ? Date.parse(lastDay + 'T' + event.end + ':00+09:00') > now.getTime() : lastDay >= today;
+    }).sort(byStart)[0];
+}
+
+export default function CalendarBlock({ isEditable, uid, sampleCalendar }: {
+  isEditable: boolean; uid?: string; sampleCalendar: CalendarSample;
 }) {
-  const today = calendarDay(new Date());
+  const [now, setNow] = useState(() => new Date());
+  const today = calendarDay(now);
+  const schedule = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      setNow(new Date());
+      timer = setTimeout(refresh, 60_000 - Date.now() % 60_000);
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selected, setSelected] = useState(today);
   const [manual, setManual] = useState<(CalendarEvent | LegacyEvent)[]>([]);
@@ -218,25 +265,25 @@ export default function CalendarBlock({ isEditable, uid, showSamples }: {
     setNotice('');
     void loadManual(controller.signal).then((events) => {
       if (controller.signal.aborted || dateInteracted.current) return;
-      const currentDay = calendarDay(new Date());
-      const next = events.reduce((closest, event) => {
-        if (!calendarDate(event.date) || (event.endDate ?? event.date) < currentDay) return closest;
-        const firstVisibleDay = event.date < currentDay ? currentDay : event.date;
-        return !closest || firstVisibleDay < closest ? firstVisibleDay : closest;
-      }, '') || currentDay;
+      const current = new Date();
+      const currentDay = calendarDay(current);
+      const event = nextEvent(events, sampleCalendar, current);
+      const next = event && event.date > currentDay ? event.date : currentDay;
       setSelected(next);
       setMonth(next.slice(0, 7));
     }).catch((error: Error) => {
       if (!controller.signal.aborted) setNotice(error.message);
     });
     return () => controller.abort();
-  }, [profileUrl, loadManual]);
+  }, [profileUrl, loadManual, sampleCalendar]);
 
   const [year, monthNumber] = month.split('-').map(Number);
   const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
-  const samples = showSamples ? sampleDanceEvents(month, firstWeekday) : [];
-  const ordered = [...manual, ...samples].sort((a, b) => a.date.localeCompare(b.date) ||
-    (a.start ?? '').localeCompare(b.start ?? ''));
+  const samples = sampleEvents(month, sampleCalendar);
+  const ordered = [...manual, ...samples].sort(byStart);
+  const next = nextEvent(manual, sampleCalendar, now);
+  const daysLeft = next ? (Date.parse(next.date) - Date.parse(today)) / 86_400_000 : 0;
+  const ongoing = next && (daysLeft < 0 || (next.start && Date.parse(next.date + 'T' + next.start + ':00+09:00') <= now.getTime()));
   const onDay = (day: string) => ordered.filter((event) => event.date <= day && (event.endDate ?? event.date) >= day);
   const selectedEvents = onDay(selected);
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
@@ -292,6 +339,24 @@ export default function CalendarBlock({ isEditable, uid, showSamples }: {
   return (
     <div className={styles.block} lang="ja">
       <h2 style={{ ...cardTitle, color: 'inherit' }} data-block-title=""><span>{BLOCK_LABELS.Calendar}</span></h2>
+      <div aria-live="polite">
+        {next ? (
+          <button type="button" className={styles.upcoming} onClick={() => {
+            selectDate(daysLeft < 0 ? today : next.date);
+            requestAnimationFrame(() => schedule.current?.scrollIntoView({ block: 'nearest' }));
+          }}>
+            <span className={styles.caption}>次回のイベント</span>
+            <span className={styles.countdown}>{daysLeft > 0 ? 'あと' + daysLeft + '日' : ongoing ? '開催中' : '本日'}</span>
+            <strong>{next.title}</strong>
+            <span className={styles.period}>{eventPeriod(next)}</span>
+          </button>
+        ) : (
+          <div className={styles.upcoming}>
+            <span className={styles.caption}>次回のイベント</span>
+            <span className={styles.period}>現在予定されているイベントはありません</span>
+          </div>
+        )}
+      </div>
       <div className={styles.layout}>
         <div className={styles.month}>
           <div className={styles.toolbar}>
@@ -328,7 +393,7 @@ export default function CalendarBlock({ isEditable, uid, showSamples }: {
             <i className="fa-solid fa-plus" aria-hidden="true" /> 予定追加
           </button>
         )}
-        <section className={styles.schedule} aria-label="選択日の公演・イベント">
+        <section ref={schedule} className={styles.schedule} aria-label="選択日の公演・イベント">
           <div className={styles.scheduleHeading}>
             <h3>{dateLabel(selected)}の公演・イベント</h3>
             <span>{selectedEvents.length}件</span>

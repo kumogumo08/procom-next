@@ -40,6 +40,26 @@
   font: inherit;
 }
 .block button { cursor: pointer; }
+.block button.upcoming, .block .upcoming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .16rem .5rem;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  margin: .6rem 0 1rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--cal-line);
+  border-inline-start: .23rem solid var(--cal-accent);
+  border-radius: .8rem;
+  background: color-mix(in srgb, var(--cal-hover) 45%, var(--cal-surface));
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.caption, .countdown { color: var(--cal-focus); font-size: .78rem; font-weight: 750; }
+.countdown { padding: .12rem .58rem; border-radius: 999px; background: var(--cal-surface); }
+.upcoming strong, .period { grid-column: 1 / -1; }
+.period { color: var(--cal-muted); font-size: .82rem; }
 .block button:hover:not(:disabled) { background: var(--cal-hover); }
 .block button:disabled { cursor: default; opacity: .55; }
 .block :is(button, a, input, textarea, select):focus-visible { outline: 2px solid var(--cal-focus); outline-offset: 2px; }

@@ -50,7 +50,7 @@ import QRCodeBlock from '@/components/QRCodeBlock';
 import BannerLinksBlock from '@/components/BannerLinksBlock';
 import UserPageClientWrapper from '@/components/UserPageClientWrapper';
 import AppProjectBlock from '@/components/AppProjectBlock';
-import CalendarBlock from '@/components/CalendarBlock';
+import CalendarBlock, { type CalendarSample } from '@/components/CalendarBlock';
 import { CALENDAR_PRO_PLACEMENT_VERSION, EMPTY_CALENDAR_PRO_EVENTS, type CalendarProEvent } from '@/lib/calendarPro';
 import type { CalendarTwitcastingView } from '@/lib/calendarProTwitcasting';
 import type { CalendarYouTubeView } from '@/lib/calendarProYouTube';
@@ -641,7 +641,7 @@ function isDraftDirty(
 export default function UserPageSectionsClient({
   draftPreview,
   allowSamples,
-  showSampleCalendar,
+  sampleCalendar,
   isOwner,
   uid,
   isEditable,
@@ -667,7 +667,7 @@ export default function UserPageSectionsClient({
 }: {
   uid: string;
   allowSamples: boolean;
-  showSampleCalendar: boolean;
+  sampleCalendar: CalendarSample;
   draftPreview?: DraftPreviewOptions;
   isOwner: boolean;
   isEditable: boolean;
@@ -1429,7 +1429,7 @@ export default function UserPageSectionsClient({
           onCustomLinksChange={isEditable ? onCustomLinksDraftChange : undefined}
         />
       ),
-      Calendar: <CalendarBlock isEditable={isEditable} uid={uid} showSamples={showSampleCalendar} />,
+      Calendar: <CalendarBlock isEditable={isEditable} uid={uid} sampleCalendar={sampleCalendar} />,
       CalendarPro: (preview?.calendarProVisible ?? calendarProVisible) ? (
         <CalendarProBlock
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
@@ -1525,7 +1525,7 @@ export default function UserPageSectionsClient({
     }),
     [
       allowSamples,
-      showSampleCalendar,
+      sampleCalendar,
       apps,
       onAppsDraftChange,
       onBannerDraftChange,

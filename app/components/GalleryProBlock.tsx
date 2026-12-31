@@ -220,8 +220,8 @@ function GalleryEditor({ value = EMPTY_GALLERY, saving, onChange, onUploading }:
         {item && <div className={styles.details}>
           <div className={styles.actions}>
             <strong>{selected + 1}枚目</strong>
-            <button type="button" disabled={!selected} onClick={() => move(-1)}>← 前へ</button>
-            <button type="button" disabled={selected === items.length - 1} onClick={() => move(1)}>次へ →</button>
+            <button type="button" disabled={!selected} onClick={() => move(-1)}>← prev</button>
+            <button type="button" disabled={selected === items.length - 1} onClick={() => move(1)}>next →</button>
             <button type="button" onClick={() => replaceInput.current?.click()}>差し替え</button>
             <button type="button" className={styles.mainButton} disabled={item.main} onClick={() =>
               update({ items: items.map(row => ({ ...row, main: row === item, position: row === main && row === item ? row.position : undefined })) })

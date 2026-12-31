@@ -175,7 +175,7 @@ export default function YouTubeEmbedBlock({
           </small>
         </label>
       ) : description.trim() ? (
-        <ShopDescription text={description} moreLabel="もっと見る" closeLabel="閉じる" />
+        <ShopDescription text={description} />
       ) : null}
 
       {/* 🔘 表示モード切替 */}

@@ -54,7 +54,7 @@ export function musicService(url: string) {
 export function suggestedMusicLabel(service: string, compact = false): string {
   if (service === 'iTunes Store') return compact ? '購入する' : 'iTunesで購入する';
   if (services.some(item => item.name === service)) return compact ? '聴く' : `${service}で聴く`;
-  return compact ? '詳細を見る' : `${service}の詳細を見る`;
+  return compact ? 'details' : `${service}の詳細を見る`;
 }
 
 // 旧形式の自由入力名は曲名として扱う。表示だけでは保存済みのリンクを書き換えない。

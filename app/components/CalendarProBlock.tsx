@@ -325,7 +325,7 @@ export default function CalendarProBlock({
             </button>
             <div id={`${serviceId}-help`} popover="auto" className={styles.servicePopover}>
               <p>直前の変更は各サービスでご確認ください。</p>
-              <button type="button" popoverTarget={`${serviceId}-help`} popoverTargetAction="hide">閉じる</button>
+              <button type="button" popoverTarget={`${serviceId}-help`} popoverTargetAction="hide">close</button>
             </div>
           </header>
           <div className={styles.serviceList} role="group" aria-label="サービスを選択">
@@ -387,7 +387,7 @@ export default function CalendarProBlock({
             <div className={styles.monthHeading}>
               <h3 aria-live="polite">{month.slice(0, 4)}年{Number(month.slice(5))}月</h3>
               <button type="button" className={styles.todayButton} onClick={() => { setMonth(today.slice(0, 7)); setSelected(today); }}>
-                <i className="fa-regular fa-calendar" aria-hidden="true" /> 今日に戻る
+                <i className="fa-regular fa-calendar" aria-hidden="true" /> today
               </button>
             </div>
             <button type="button" className={styles.monthArrow} onClick={() => moveMonth(1)} aria-label="翌月">›</button>

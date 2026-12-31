@@ -98,7 +98,7 @@ export default function WorksBlock({ value = { theme: 'modern', items: [] }, edi
                 <h3>{row.title || 'タイトルを入力してください'}</h3>
                 {row.description?.trim() && <p>{row.description}</p>}
                 {row.url && isSafeProductUrl(row.url) && (
-                  <a href={row.url.trim()} target="_blank" rel="noopener noreferrer ugc nofollow">詳細を見る ↗</a>
+                  <a href={row.url.trim()} target="_blank" rel="noopener noreferrer ugc nofollow">details ↗</a>
                 )}
               </div>
             </li>

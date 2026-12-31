@@ -429,7 +429,7 @@ export function BlockAddControl({
                 data-block-add-close
                 onClick={closePanel}
               >
-                閉じる
+                close
               </button>
             </div>
             {selectedCategory ? (

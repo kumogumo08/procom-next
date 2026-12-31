@@ -61,7 +61,7 @@ function useVideoLookup(setVideos: Props['setVideos'], track?: Track) {
 function destination(url: string) {
   const service = musicService(url);
   if (!service) return null;
-  if (service === 'bandcamp.com' || service.endsWith('.bandcamp.com')) return { service: 'Bandcamp', action: '詳細を見る' };
+  if (service === 'bandcamp.com' || service.endsWith('.bandcamp.com')) return { service: 'Bandcamp', action: 'details' };
   if (serviceSlot(url) === 'YouTube') return { service: service === 'YouTube Music' ? service : 'YouTube', action: '聴く' };
   return { service, action: suggestedMusicLabel(service, true) };
 }
@@ -127,8 +127,8 @@ function MusicCard({ value, videos, selected = 0 }: { value: MusicPro; videos: V
                 </div>
               </div>
               {id && <div className={pro.video}>
-                <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? '' : key)}>
-                  {open === key ? '動画を閉じる' : '▶ YouTube動画で試聴'}
+                <button type="button" aria-label={open === key ? '動画を閉じる' : 'YouTube動画で試聴'} aria-expanded={open === key} onClick={() => setOpen(open === key ? '' : key)}>
+                  {open === key ? 'close' : '▶ YouTube動画で試聴'}
                 </button>
                 {open === key && <iframe title={(info?.title || title) + ' · YouTube'}
                   src={'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=0'}
@@ -260,8 +260,8 @@ function Editor({ value, saved, showErrorRef, videos, setVideos, saving, onUploa
         <BlockEditorTabs panelId="music-pro-panel" label="MUSIC PROの編集" tabs={tabs} selected={active} onSelect={setSelected} />
         <div className={styles.tools}>
           {track ? <div className={shared.actions}>
-            <button type="button" disabled={!index} onClick={() => move(-1)}>← 前へ</button>
-            <button type="button" disabled={active === tracks.length} onClick={() => move(1)}>後ろへ →</button>
+            <button type="button" disabled={!index} onClick={() => move(-1)}>← prev</button>
+            <button type="button" disabled={active === tracks.length} onClick={() => move(1)}>next →</button>
             <button type="button" onClick={remove}>削除</button>
           </div> : <strong>作品 {tracks.length} / {TRACK_LIMIT}件</strong>}
           <div className={shared.toolbar}>

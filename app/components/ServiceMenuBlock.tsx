@@ -92,8 +92,8 @@ function Editor({ value, saving, onChange, onUploading }: Props & { value: Servi
         tabs={items.map((row, i) => ({ label: `${i + 1}. ${row.name.trim() || '未入力'}` }))} />}
       {item && <div role="tabpanel" id={id} aria-labelledby={id + '-tab-' + index} className={styles.fields}>
         <div className={styles.actions}>
-          <button type="button" disabled={index === 0} onClick={() => move(-1)}>← 前へ</button>
-          <button type="button" disabled={index === items.length - 1} onClick={() => move(1)}>後ろへ →</button>
+          <button type="button" disabled={index === 0} onClick={() => move(-1)}>← prev</button>
+          <button type="button" disabled={index === items.length - 1} onClick={() => move(1)}>next →</button>
           <button type="button" onClick={remove}>メニュー削除</button>
         </div>
         <label>サービス名（必須）

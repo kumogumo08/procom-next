@@ -126,7 +126,7 @@ export default async function TopPage() {
       <div className={styles.newsWrap}>
         <NewsList limit={3} />
         <p className={styles.newsViewAll}>
-          <Link href="/news">お知らせ一覧を見る</Link>
+          <Link href="/news" aria-label="お知らせ一覧を見る">view all</Link>
         </p>
       </div>
 

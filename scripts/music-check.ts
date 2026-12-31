@@ -79,7 +79,7 @@ for (const [url, label] of Object.entries({
   const service = musicService(url);
   assert(service);
   assert.equal(suggestedMusicLabel(service), label);
-  const action = label === 'iTunesで購入する' ? '購入する' : label.endsWith('詳細を見る') ? '詳細を見る' : '聴く';
+  const action = label === 'iTunesで購入する' ? '購入する' : label.endsWith('詳細を見る') ? 'details' : '聴く';
   assert.equal(suggestedMusicLabel(service, true), action);
 }
 assert.deepEqual(sanitizeMusic({ ...music, extra: 'ignored', links: [{ ...link, title: ' 星の舟 ', label: ' 試聴する ' }] }, uid, bucket),

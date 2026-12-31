@@ -33,10 +33,10 @@ export default function UsersPagination({
     <nav className={styles.pagination} aria-label="ページ">
       {page > 1 ? (
         <Link href={hrefForPage(page - 1)} className={styles.pageLink} rel="prev">
-          前へ
+          prev
         </Link>
       ) : (
-        <span className={styles.pageDisabled}>前へ</span>
+        <span className={styles.pageDisabled}>prev</span>
       )}
       {items.map((item, index) =>
         item === 'gap' ? (
@@ -55,10 +55,10 @@ export default function UsersPagination({
       )}
       {page < pageCount ? (
         <Link href={hrefForPage(page + 1)} className={styles.pageLink} rel="next">
-          次へ
+          next
         </Link>
       ) : (
-        <span className={styles.pageDisabled}>次へ</span>
+        <span className={styles.pageDisabled}>next</span>
       )}
     </nav>
   );

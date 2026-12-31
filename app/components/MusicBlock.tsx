@@ -131,8 +131,8 @@ function Editor({ value: music, saving, onUploading, onChange }: Props & { value
       <div className={styles.tools}>
         {link ? (
           <div className={shared.actions}>
-            <button type="button" aria-label="前へ" disabled={index === 0} onClick={() => move(-1)}>←<span> 前へ</span></button>
-            <button type="button" aria-label="後ろへ" disabled={index === links.length - 1} onClick={() => move(1)}><span>後ろへ </span>→</button>
+            <button type="button" aria-label="前へ" disabled={index === 0} onClick={() => move(-1)}>←<span> prev</span></button>
+            <button type="button" aria-label="後ろへ" disabled={index === links.length - 1} onClick={() => move(1)}><span>next </span>→</button>
             <button type="button" onClick={remove}>削除</button>
           </div>
         ) : <strong>楽曲 {links.length} / {MUSIC_TRACK_LIMIT}曲</strong>}

@@ -364,7 +364,7 @@ export default function CalendarBlock({ isEditable, uid, sampleCalendar }: {
             <h3 aria-live="polite">{year}年 {monthNumber}月</h3>
             <button type="button" onClick={() => move(1)} aria-label="次の月">›</button>
           </div>
-          <button type="button" className={styles.today} onClick={() => selectDate(today)}>今日へ</button>
+          <button type="button" className={styles.today} onClick={() => selectDate(today)}>today</button>
           <div className={styles.grid} role="group" aria-label="日付を選択">
             {weekdays.map((day, index) => <span key={day} className={styles.weekday} data-weekday={index}>{day}</span>)}
             {Array.from({ length: firstWeekday }, (_, index) => <span key={'blank-' + index} />)}

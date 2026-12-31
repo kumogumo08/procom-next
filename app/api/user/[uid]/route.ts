@@ -929,7 +929,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       xUsername: pickString(incomingProfile, 'xUsername', existingProfile.xUsername),
       tiktokUrls: pickArray<string>(incomingProfile, 'tiktokUrls', existingProfile.tiktokUrls),
       youtubeMode: profile.youtubeMode ?? existingProfile.youtubeMode ?? 'latest',
-      youtubeDescription: youtubeDescription?.trim() ?? existingProfile.youtubeDescription ?? '',
+      youtubeDescription: youtubeDescription ?? existingProfile.youtubeDescription ?? '',
       manualYouTubeUrls: pickArray<string>(
         incomingProfile,
         'manualYouTubeUrls',

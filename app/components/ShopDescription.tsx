@@ -6,10 +6,12 @@ import styles from './ShopDescription.module.css';
 
 type Props = {
   text: string;
+  moreLabel?: string;
+  closeLabel?: string;
 };
 
-/** 公開中のショップ紹介文。幅を測って3行を超えるときだけ more / close を出す。 */
-export default function ShopDescription({ text }: Props) {
+/** 折り返しを含めて3行を超える紹介文だけ開閉できるようにする。 */
+export default function ShopDescription({ text, moreLabel = 'more', closeLabel = 'close' }: Props) {
   const textId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLParagraphElement>(null);
@@ -41,14 +43,16 @@ export default function ShopDescription({ text }: Props) {
     };
   }, [text]);
 
+  // pre-wrap で末尾の改行後の空行も表示・計測に含める。
+  const content = <>{text}{text.endsWith('\n') && <br />}</>;
   return (
     <div className={styles.description}>
       <div ref={bodyRef} className={styles.body}>
         <p id={textId} className={expanded ? styles.text : styles.textClamped}>
-          {text}
+          {content}
         </p>
         <p ref={measureRef} className={styles.measure} aria-hidden="true">
-          {text}
+          {content}
         </p>
       </div>
       {overflowing ? (
@@ -59,7 +63,7 @@ export default function ShopDescription({ text }: Props) {
           aria-controls={textId}
           onClick={() => setExpanded((current) => !current)}
         >
-          {expanded ? 'close' : 'more'}
+          {expanded ? closeLabel : moreLabel}
         </button>
       ) : null}
     </div>

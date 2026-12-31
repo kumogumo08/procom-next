@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import YouTubeHelpTooltip from '@/components/YouTubeHelpTooltip';
 import ShopDescription from '@/components/ShopDescription';
-import { MAX_YOUTUBE_DESCRIPTION, MAX_YOUTUBE_DESCRIPTION_LINES, YOUTUBE_DESCRIPTION_HINT, parseYouTubeDescription } from '@/lib/youtubeDescription';
+import { MAX_YOUTUBE_DESCRIPTION, YOUTUBE_DESCRIPTION_HINT, parseYouTubeDescription } from '@/lib/youtubeDescription';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import { shouldFetchYouTubeLatest } from '@/lib/youtubeLatest';
 import { buttonDanger, buttonPrimary, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase, textareaBase } from '@/components/ui/cardStyles';
@@ -161,7 +161,7 @@ export default function YouTubeEmbedBlock({
           紹介文（任意）
           <textarea
             aria-label="YouTube紹介文"
-            rows={MAX_YOUTUBE_DESCRIPTION_LINES}
+            rows={3}
             value={description}
             onChange={(event) => {
               const next = parseYouTubeDescription(event.target.value);
@@ -175,7 +175,7 @@ export default function YouTubeEmbedBlock({
           </small>
         </label>
       ) : description.trim() ? (
-        <ShopDescription text={description.trim()} />
+        <ShopDescription text={description} moreLabel="もっと見る" closeLabel="閉じる" />
       ) : null}
 
       {/* 🔘 表示モード切替 */}

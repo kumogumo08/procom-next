@@ -148,6 +148,7 @@ type Profile = {
   emailForContact?: string | null;
   photos?: Photo[];
   youtubeMode?: 'latest' | 'manual';
+  youtubeDescription?: string;
   youtubeChannelId?: string;
   manualYouTubeUrls?: string[];
   xUsername?: string;
@@ -252,6 +253,7 @@ function buildDraftSavePayload(
     bio: draft.bio ?? '',
     emailForContact: draft.emailForContact ?? '',
     youtubeMode: draft.youtubeMode ?? 'latest',
+    youtubeDescription: draft.youtubeDescription ?? '',
     youtubeChannelId: draft.youtubeChannelId ?? '',
     manualYouTubeUrls: draft.manualYouTubeUrls ?? [],
     xUsername: draft.xUsername ?? '',
@@ -905,11 +907,13 @@ export default function UserPageSectionsClient({
   const onYouTubeDraftChange = useCallback(
     (draft: {
       youtubeMode: 'latest' | 'manual';
+      youtubeDescription: string;
       youtubeChannelId: string;
       manualYouTubeUrls: string[];
     }) => {
       updateDraftProfile({
         youtubeMode: draft.youtubeMode,
+        youtubeDescription: draft.youtubeDescription,
         youtubeChannelId: draft.youtubeChannelId,
         manualYouTubeUrls: draft.manualYouTubeUrls,
       });
@@ -1241,6 +1245,7 @@ export default function UserPageSectionsClient({
           ? (profilePayload.emailForContact as string)
           : (profile.emailForContact ?? ''),
         youtubeMode: profilePayload.youtubeMode as Profile['youtubeMode'],
+        youtubeDescription: profilePayload.youtubeDescription as string,
         youtubeChannelId: profilePayload.youtubeChannelId as string,
         manualYouTubeUrls: profilePayload.manualYouTubeUrls as string[],
         xUsername: profilePayload.xUsername as string,
@@ -1351,6 +1356,7 @@ export default function UserPageSectionsClient({
           isEditable={isEditable}
           hasInitialProfile
           initialMode={draftProfile?.youtubeMode}
+          initialDescription={draftProfile?.youtubeDescription}
           initialChannelId={draftProfile?.youtubeChannelId}
           initialManualUrls={draftProfile?.manualYouTubeUrls}
           onDraftChange={isEditable ? onYouTubeDraftChange : undefined}

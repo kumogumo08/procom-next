@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import YouTubeHelpTooltip from '@/components/YouTubeHelpTooltip';
+import ShopDescription from '@/components/ShopDescription';
+import { MAX_YOUTUBE_DESCRIPTION, MAX_YOUTUBE_DESCRIPTION_LINES, YOUTUBE_DESCRIPTION_HINT, parseYouTubeDescription } from '@/lib/youtubeDescription';
 import { fetchUserApi } from '@/lib/userProfileClient';
 import { shouldFetchYouTubeLatest } from '@/lib/youtubeLatest';
-import { buttonDanger, buttonPrimary, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase } from '@/components/ui/cardStyles';
+import { buttonDanger, buttonPrimary, cardBody, cardPreviewArea, cardTitle, emptyStateBox, inputBase, snsCardBase, textareaBase } from '@/components/ui/cardStyles';
 
 /** SSR / クライアント双方で同じ結果になる純関数（window / document 非依存） */
 function extractVideoId(url: string): string {
@@ -19,7 +21,9 @@ type Props = {
   initialMode?: 'latest' | 'manual';
   initialChannelId?: string;
   initialManualUrls?: string[];
+  initialDescription?: string;
   onDraftChange?: (draft: {
+    youtubeDescription: string;
     youtubeMode: 'latest' | 'manual';
     youtubeChannelId: string;
     manualYouTubeUrls: string[];
@@ -33,8 +37,10 @@ export default function YouTubeEmbedBlock({
   initialMode,
   initialChannelId,
   initialManualUrls,
+  initialDescription,
   onDraftChange,
 }: Props) {
+  const [description, setDescription] = useState(initialDescription ?? '');
   const [mode, setMode] = useState<'latest' | 'manual'>(initialMode ?? 'latest');
   const [channelId, setChannelId] = useState(initialChannelId ?? '');
   const [manualUrls, setManualUrls] = useState<string[]>(initialManualUrls ?? []);
@@ -50,6 +56,7 @@ export default function YouTubeEmbedBlock({
         setMode(profile.youtubeMode || 'latest');
         setChannelId(profile.youtubeChannelId || '');
         setManualUrls(profile.manualYouTubeUrls || []);
+        setDescription(profile.youtubeDescription ?? '');
       } catch (e) {
         console.warn('YouTube設定の取得に失敗しました');
       }
@@ -59,11 +66,12 @@ export default function YouTubeEmbedBlock({
 
   useEffect(() => {
     onDraftChange?.({
+      youtubeDescription: description,
       youtubeMode: mode,
       youtubeChannelId: channelId,
       manualYouTubeUrls: manualUrls,
     });
-  }, [mode, channelId, manualUrls, onDraftChange]);
+  }, [mode, channelId, manualUrls, description, onDraftChange]);
 
   // latest のみ API 取得。manual は render 時に URL → videoId する（SSR HTML に載せるため）
   useEffect(() => {
@@ -148,6 +156,27 @@ export default function YouTubeEmbedBlock({
   return (
     <div className="sns-item" id="youtube-section" style={snsCardBase}>
       <h2 style={cardTitle} data-block-title=""><span>YouTube</span></h2>
+      {isEditable ? (
+        <label style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
+          紹介文（任意）
+          <textarea
+            aria-label="YouTube紹介文"
+            rows={MAX_YOUTUBE_DESCRIPTION_LINES}
+            value={description}
+            onChange={(event) => {
+              const next = parseYouTubeDescription(event.target.value);
+              if (next !== null) setDescription(next);
+            }}
+            style={{ ...textareaBase, fontSize: 16, minHeight: 88 }}
+          />
+          <small style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <span>{YOUTUBE_DESCRIPTION_HINT}</span>
+            <span>{Array.from(description).length}/{MAX_YOUTUBE_DESCRIPTION}</span>
+          </small>
+        </label>
+      ) : description.trim() ? (
+        <ShopDescription text={description.trim()} />
+      ) : null}
 
       {/* 🔘 表示モード切替 */}
       {isEditable && (

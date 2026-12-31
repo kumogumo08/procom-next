@@ -1,3 +1,4 @@
+import { parseYouTubeDescription, YOUTUBE_DESCRIPTION_HINT } from '@/lib/youtubeDescription';
 import { prepareDesign, uploadProfileImage } from '@/lib/profileDesignServer';
 import { limitImageRequest, discardUpload, IMAGE_COUNT_ERROR, ImageUploadError, imageUploadResponse, PROFILE_IMAGE_BODY_BYTES, PROFILE_IMAGE_MAX_BYTES, PROFILE_IMAGE_MAX_COUNT, readBase64Image, readImageJson, validateImage } from '@/lib/imageUpload';
 import { reserveImageUploads } from '@/lib/imageUploadRate';
@@ -288,6 +289,7 @@ export async function GET(
       calendarEvents: rawProfile.calendarEvents ?? [],
       calendarPerformances: rawProfile.calendarPerformances ?? [],
       youtubeMode: rawProfile.youtubeMode ?? 'latest',
+      youtubeDescription: parseYouTubeDescription(rawProfile.youtubeDescription) ?? '',
       manualYouTubeUrls: rawProfile.manualYouTubeUrls ?? [],
       facebookUrl: rawProfile.facebookUrl ?? '',
       facebookUsername: rawProfile.facebookUsername ?? '',
@@ -374,6 +376,13 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
 
     if (!profile || typeof profile !== 'object') {
       return NextResponse.json({ error: 'プロフィール情報が正しくありません' }, { status: 400 });
+    }
+
+    const youtubeDescription = profile.youtubeDescription === undefined
+      ? undefined
+      : parseYouTubeDescription(profile.youtubeDescription);
+    if (youtubeDescription === null) {
+      return NextResponse.json({ error: `YouTube紹介文は${YOUTUBE_DESCRIPTION_HINT}で入力してください` }, { status: 400 });
     }
 
     const userRef = db.collection('users').doc(uid);
@@ -920,6 +929,7 @@ export const POST = limitImageRequest(PROFILE_IMAGE_BODY_BYTES, async function (
       xUsername: pickString(incomingProfile, 'xUsername', existingProfile.xUsername),
       tiktokUrls: pickArray<string>(incomingProfile, 'tiktokUrls', existingProfile.tiktokUrls),
       youtubeMode: profile.youtubeMode ?? existingProfile.youtubeMode ?? 'latest',
+      youtubeDescription: youtubeDescription?.trim() ?? existingProfile.youtubeDescription ?? '',
       manualYouTubeUrls: pickArray<string>(
         incomingProfile,
         'manualYouTubeUrls',

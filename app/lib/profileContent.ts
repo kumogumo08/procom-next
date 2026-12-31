@@ -165,6 +165,7 @@ export function profileContentFingerprint(profile: unknown): string {
     facebookUrl: text(record.facebookUrl),
     facebookUsername: text(record.facebookUsername),
     youtubeMode: youtubeMode(record.youtubeMode),
+    youtubeDescription: text(record.youtubeDescription),
     tiktokUrls: textList(record.tiktokUrls),
     manualYouTubeUrls: textList(record.manualYouTubeUrls),
     photos: photosOf(record.photos),

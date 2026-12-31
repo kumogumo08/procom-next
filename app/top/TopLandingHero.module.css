@@ -34,65 +34,7 @@
   }
 }
 
-.landingPc {
-  position: relative;
-  color: #fff;
-  text-align: center;
-  overflow: visible;
-  isolation: isolate;
-  padding: 0;
-  gap: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-}
 
-.landingMobile {
-  display: none;
-  position: relative;
-  color: #fff;
-  text-align: center;
-  overflow: visible;
-  isolation: isolate;
-}
-
-@media screen and (max-width: 767px) {
-  .landingPc {
-    display: none !important;
-  }
-
-  .landingMobile {
-    display: block !important;
-    background-color: transparent !important;
-    border-bottom: none !important;
-    padding: 0 12px 20px;
-    position: sticky;
-    top: 0;
-    z-index: var(--z-header);
-    overflow: visible;
-  }
-}
-
-@media screen and (min-width: 768px) {
-  .landingMobile {
-    display: none !important;
-  }
-}
-
-.topLandingWrap {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding-top: 60px;
-}
-
-/* 上部ナビ：ガラス風固定バー */
 .headerBar {
   position: fixed;
   top: 0;
@@ -104,7 +46,7 @@
   justify-content: center;
   padding: 0 24px;
   box-sizing: border-box;
-  background: rgba(10, 13, 89, 0.35);
+  background: rgba(10, 13, 89, 0.9);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -218,229 +160,75 @@
   margin: 0;
 }
 
-.topHeroBody {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: clamp(1.75rem, 4vw, 2.5rem) clamp(18px, 4vw, 36px) clamp(1.75rem, 4.5vw, 2.75rem);
-  box-sizing: border-box;
-  min-height: 280px;
-  max-height: 520px;
-  justify-content: center;
-  gap: clamp(0.65rem, 1.5vw, 0.95rem);
-}
-
-/* ヒーロー見出し：ラッパー幅 + 改行・バランス */
-.headlineWrap {
-  width: 100%;
-  max-width: min(920px, 100%);
-  margin: 0 auto;
-  box-sizing: border-box;
-}
-
-@media screen and (max-width: 767px) {
-  .headlineWrap {
-    max-width: 93%;
-  }
-}
-
 .heroHeadline {
-  font-family: 'Segoe UI', 'Helvetica Neue', sans-serif;
-  font-weight: 800;
   margin: 0;
-  width: 100%;
-  text-align: center;
-  word-break: keep-all;
-  overflow-wrap: normal;
-  text-wrap: balance;
-}
-
-@media screen and (min-width: 768px) {
-  .heroHeadline {
-    font-size: clamp(1.75rem, 1.5vw + 1.1rem, 2.45rem);
-    line-height: 1.18;
-    letter-spacing: -0.02em;
-    text-shadow:
-      0 4px 28px rgba(0, 0, 0, 0.42),
-      0 0 48px rgba(10, 13, 89, 0.38);
-  }
-}
-
-@media screen and (max-width: 767px) {
-  .heroHeadline {
-    font-size: clamp(1.32rem, 4vw + 0.45rem, 1.72rem);
-    word-break: normal;
-    line-height: 1.26;
-    letter-spacing: -0.015em;
-    margin-bottom: 12px;
-    color: #fff;
-    text-shadow: 0 2px 20px rgba(0, 0, 0, 0.4);
-  }
+  font-size: clamp(2.35rem, 4.2vw, 3.5rem);
+  line-height: 1.35;
+  font-weight: 800;
 }
 
 .topLandingSub {
-  font-size: clamp(0.9rem, 1.8vw, 1.05rem);
-  color: rgba(255, 255, 255, 0.8);
-  margin: 0;
-  max-width: 28rem;
-  line-height: 1.55;
-  font-weight: 500;
+  margin: 1.35rem 0 1.8rem;
+  max-width: 28em;
+  line-height: 1.9;
+  text-wrap: pretty;
 }
 
-.topLandingSearchLabel {
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.5);
-  margin: 0.25rem 0 0;
-  font-weight: 600;
-}
-
-.heroSearchWrapper {
-  margin-top: 10px;
-  margin-bottom: 4px;
-  display: flex;
-  justify-content: center;
-  width: min(92vw, 920px);
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 12px;
-}
-
-.landingPc .heroSearchWrapper {
-  width: 100%;
-  max-width: 32rem;
-  margin: 0;
-  padding: 0;
-}
-
-.heroSearchForm {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  max-width: 600px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 8px 36px rgba(0, 0, 0, 0.28);
-}
-
-.landingMobile .heroSearchWrapper {
-  width: 100%;
-  max-width: none;
-  margin: 0 0 1rem;
-  padding: 0;
-}
-
-.heroSearchInput {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.98rem;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-
-.heroSearchInput::placeholder {
-  color: rgba(255, 255, 255, 0.45);
-}
-
-.heroSearchInput:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.heroSearchButton {
-  flex-shrink: 0;
-  padding: 10px 18px;
-  font-size: 0.95rem;
-  border-radius: 10px;
-  border: none;
-  cursor: pointer;
-  font-weight: 700;
-  background: linear-gradient(135deg, #0a0d59, #05063f);
-  color: #fff;
-}
-
-.heroSearchButton:hover {
-  filter: brightness(1.06);
+.topLandingSub span {
+  display: inline-block;
 }
 
 .topLandingCtas {
   display: flex;
+  gap: 14px;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-  margin-top: 0.35rem;
 }
 
-.landingMobile .topLandingCtas {
-  justify-content: center;
+.topLandingCtas a {
+  padding: 15px 20px;
+  font-size: 0.97rem;
 }
 
-.topBtnPrimary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px 24px;
+.sampleBtn {
+  color: white;
+  border: 1px solid #ffffff99;
   border-radius: 999px;
-  background: #fff;
-  color: #1a1a2e;
-  font-weight: 800;
-  font-size: 0.95rem;
-  text-decoration: none;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.topBtnPrimary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
-  color: #1a1a2e;
-}
-
-.topBtnGhost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 11px 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  color: #fff;
   font-weight: 700;
-  font-size: 0.95rem;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(6px);
 }
 
-.topBtnGhost:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+.sampleBtn:hover {
+  background: #ffffff20;
 }
 
-.landingMobile .topBtnPrimary {
-  flex: 1;
-  min-width: 140px;
-  max-width: 200px;
+@media (max-width: 959px) {
+  .heroHeadline {
+    font-size: clamp(1.8rem, 8.6vw, 3rem);
+    text-align: center;
+  }
+
+  .topLandingSub {
+    margin: 1rem auto 1.4rem;
+    font-size: clamp(0.9rem, 4vw, 1rem);
+  }
+
+  .topLandingCtas {
+    justify-content: center;
+    gap: 10px;
+  }
 }
 
-.landingMobile .topBtnGhost {
-  flex: 1;
-  min-width: 120px;
-  max-width: 200px;
+@media (max-width: 500px) {
+  .topLandingCtas a {
+    width: min(100%, 310px);
+    text-align: center;
+    box-sizing: border-box;
+    padding: 13px 8px;
+  }
 }
 
-/* モバイル：トップバーは .headerBar / .headerInner と共通 */
-.navMobile .headerBar,
-.landingMobile .headerBar {
+.navMobile .headerBar {
   padding: 0 12px;
 }
 
@@ -462,27 +250,6 @@
   color: #fff;
   font-size: 1.1rem;
   line-height: 1;
-}
-
-.mobileLandingBlock {
-  padding: 72px 18px 8px;
-  text-align: center;
-}
-
-.mobileLandingSub {
-  font-size: 0.9rem;
-  color: rgba(255, 255, 255, 0.78);
-  margin: 0 0 1.1rem;
-  line-height: 1.45;
-}
-
-.mobileLandingSearchLabel {
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.52);
-  margin: 0 0 0.35rem;
-  text-align: center;
-  font-weight: 600;
 }
 
 .menuBox {

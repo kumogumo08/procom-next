@@ -176,84 +176,25 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <div className={`${pageStyles.heroStrip} ${pageStyles.topHeroBackground}`}>
-        {/* モバイルヒーローの sticky 親を本文だけにし、画像まで追従させない */}
-        <div>
-          <header className={styles.landingPc}>
-            <div className={styles.topLandingWrap}>
-              <div className={styles.topHeroBody}>
-            <div className={styles.headlineWrap}>
-              <h1 className={styles.heroHeadline}>活動を見つけてもらえる1ページに。</h1>
-            </div>
-            <p className={styles.topLandingSub}>
-              SNS・プロフィール・実績をまとめて、あなたらしさが伝わるページを作れます。
-            </p>
-            <p className={styles.topLandingSearchLabel}>名前や肩書きで探す</p>
-            <div className={styles.heroSearchWrapper}>
-              <form action="/users" method="get" className={styles.heroSearchForm}>
-                <input
-                  type="search"
-                  name="q"
-                  placeholder="名前や肩書きで検索"
-                  className={styles.heroSearchInput}
-                  autoComplete="off"
-                  aria-label="名前や肩書きで検索"
-                />
-                <button type="submit" className={styles.heroSearchButton}>
-                  検索
-                </button>
-              </form>
-            </div>
-            <div className={styles.topLandingCtas}>
-              <Link href="/login?mode=register" className={styles.topBtnPrimary}>
-                無料で始める
-              </Link>
-              <Link href="/users" className={styles.topBtnGhost}>
-                登録者を見る
-              </Link>
-            </div>
-              </div>
-            </div>
-          </header>
-
-          <header className={styles.landingMobile}>
-        <div className={styles.mobileLandingBlock}>
-          <div className={styles.headlineWrap}>
+      <div className={pageStyles.heroStrip}>
+        <div className={pageStyles.heroInner}>
+          <header>
             <h1 className={styles.heroHeadline}>
-              活動を見つけてもらえる<br />1ページに。
+              あなたの活動を、<br />ひとつのページに。
             </h1>
-          </div>
-          <p className={styles.mobileLandingSub}>
-            SNS・プロフィール・実績をまとめて、あなたらしさが伝わるページを作れます。
-          </p>
-          <p className={styles.mobileLandingSearchLabel}>名前や肩書きで探す</p>
-          <div className={styles.heroSearchWrapper}>
-            <form action="/users" method="get" className={styles.heroSearchForm}>
-              <input
-                type="search"
-                name="q"
-                placeholder="名前や肩書きで検索"
-                className={styles.heroSearchInput}
-                autoComplete="off"
-                aria-label="名前や肩書きで検索"
-              />
-              <button type="submit" className={styles.heroSearchButton}>
-                検索
-              </button>
-            </form>
-          </div>
-          <div className={styles.topLandingCtas}>
-            <Link href="/login?mode=register" className={styles.topBtnPrimary}>
-              無料で始める
-            </Link>
-            <Link href="/users" className={styles.topBtnGhost}>
-              登録者を見る
-            </Link>
-          </div>
-        </div>
+            <p className={styles.topLandingSub}>
+              SNSも、作品も、活動予定も、ショップも。<br />
+              あなたの魅力が伝わるオリジナルプロフィールを、<span>簡単に作成できます。</span>
+            </p>
+            <div className={styles.topLandingCtas}>
+              <Link href="/login?mode=register" className={pageStyles.ctaBtn}>
+                無料でプロフィールを作る
+              </Link>
+              <a href="#samples" className={styles.sampleBtn}>サンプルを見る</a>
+            </div>
           </header>
+          {children}
         </div>
-        {children}
       </div>
     </>
   );

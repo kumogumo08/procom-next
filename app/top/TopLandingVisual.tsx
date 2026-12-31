@@ -18,7 +18,7 @@ export default function TopLandingVisual() {
         alt="スマートフォンとパソコンに表示されたProcomのプロフィール画面。SNS、アプリ、動画、イベントなどを紹介できます"
         width={PROFILE_WIDTH}
         height={PROFILE_HEIGHT}
-        sizes="(max-width: 767px) 92vw, 880px"
+        sizes="(max-width: 959px) 90vw, (max-width: 1240px) 48vw, 600px"
         priority
         fetchPriority="high"
         className={styles.heroVisualImg}

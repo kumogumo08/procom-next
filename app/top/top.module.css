@@ -1,326 +1,359 @@
-/* TOP LP — 単一世界観（ヒーローは Header 内） */
-
 .page {
-  background: linear-gradient(180deg, rgba(10, 13, 89, 0.07) 0%, rgba(245, 246, 252, 0.98) 38%, #f0f1f8 100%);
+  color: #0a0d59;
+  background: #f5f6fc;
 }
 
-/**
- * TOP ヒーロー枠：レイアウトのみ（/top の page.tsx で topHeroBackground と併用）
- */
 .heroStrip {
-  position: relative;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 0;
-  overflow-x: clip;
-  overflow-y: visible;
-  isolation: isolate;
-  border-bottom: 2px solid #ff4f81;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.15);
+  color: white;
+  background: linear-gradient(105deg, #06083bef, #0a0d5966),
+    url('/images/backgrounds/bg-procom-hero.png') center / cover #0a0d59;
 }
 
-/**
- * TOP ヒーロー専用：背景画像＋薄い暗幕（他ページには未使用）
- */
-.topHeroBackground {
-  background-image: url('/images/backgrounds/bg-procom-hero.png');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-.topHeroBackground::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-background);
-  background: rgba(0, 0, 0, 0.28);
-  pointer-events: none;
-}
-
-.heroStrip > * {
-  position: relative;
-  z-index: var(--z-content);
-}
-
-/* メインビジュアル。PC は最大 880px、スマホは親の 92% */
-.heroVisual {
-  width: min(92%, 880px);
-  max-width: 100%;
-  margin: 0 auto;
-  padding: 0 0 clamp(1.35rem, 3vw, 2rem);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+.heroInner {
+  max-width: 1160px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
   align-items: center;
-  gap: 0.7rem;
+  gap: 3vw;
+  padding: clamp(110px, 10vw, 150px) 5% clamp(55px, 6vw, 90px);
+  box-sizing: content-box;
+}
+
+.heroVisual {
+  width: 100%;
+  max-width: 630px;
+  margin: auto;
+  text-align: center;
 }
 
 .heroVisualImg {
   display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  aspect-ratio: 1672 / 941;
-  border-radius: 12px;
+  border-radius: 16px;
+  box-shadow: 0 18px 48px #05063f55;
 }
 
 .heroVisualLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: rgba(255, 255, 255, 0.78);
-  background: transparent;
-  font-weight: 600;
-  font-size: 0.8rem;
-  line-height: 1.3;
-  text-decoration: none;
+  display: inline-block;
+  margin-top: 16px;
+  color: white;
+  font-size: 0.875rem;
+  text-underline-offset: 4px;
 }
 
-.heroVisualLink:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+@media (max-width: 959px) {
+  .heroInner {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    padding-block: 96px 32px;
+  }
 }
 
-/* ③ Procomとは — 軽量 */
-.aboutSection {
-  padding: clamp(3rem, 7vw, 4.5rem) 1.25rem;
-  background: #ffffff;
+.samples, .section {
+  padding: clamp(44px, 6vw, 80px) 5%;
+  scroll-margin-top: 60px;
 }
 
-.aboutInner {
-  max-width: 720px;
-  margin: 0 auto;
+.samples {
+  background: white;
   text-align: center;
 }
 
-.aboutTitle {
-  font-size: clamp(1.1rem, 2.5vw, 1.25rem);
+.title {
+  font-size: clamp(1.3rem, 2.6vw, 2rem);
   font-weight: 800;
-  color: #1f1f2e;
-  margin: 0 0 0.75rem;
-  letter-spacing: -0.02em;
+  line-height: 1.5;
+  text-align: center;
+  margin: 0;
 }
 
-.aboutOneLiner {
-  font-size: clamp(0.95rem, 2.2vw, 1.05rem);
-  color: #4a4a5c;
-  line-height: 1.75;
-  margin: 0 0 1.75rem;
+.title span, .samples > p span {
+  display: inline-block;
 }
 
-.aboutPoints {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
+.samples p, .columns p {
+  margin: 10px 0 0;
+  line-height: 1.8;
+  color: #505269;
+  text-wrap: pretty;
+}
+
+.cards, .columns {
+  display: grid;
+  max-width: 1120px;
+  margin: clamp(26px, 3vw, 42px) auto 0;
+  gap: clamp(20px, 2.3vw, 32px);
+  grid-template-columns: repeat(3, 1fr);
   text-align: left;
-  max-width: 480px;
-  margin: 0 auto;
 }
 
-.aboutPoint {
+.card {
+  color: inherit;
+  text-decoration: none;
+}
+
+.photo {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #f5f6fc;
+}
+
+.photo img {
+  object-fit: cover;
+  transition: transform 300ms ease;
+}
+
+.photo span {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  color: white;
+  background: #0a0d59e6;
+  font: 700 0.74rem/1.2 system-ui;
+  letter-spacing: 0.12em;
+}
+
+.card h3, .columns h3 {
   display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  font-size: 0.92rem;
-  color: #3d3d50;
-  line-height: 1.55;
+  align-items: baseline;
+  gap: 12px;
+  font-weight: 700;
+  margin: 16px 0 0;
+  font-size: clamp(1.1rem, 1.7vw, 1.35rem);
 }
 
-.aboutPointIcon {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  margin-top: 0.55em;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #0a0d59, #05063f);
+.card h3 {
+  justify-content: space-between;
+}
+
+.card h3 span, .columns h3 span {
+  color: #d52761;
+  font-weight: 700;
+}
+
+.card:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card:hover img {
+    transform: scale(1.035);
+  }
+}
+
+.samples .note {
+  margin-top: 30px;
+  font-size: 0.875rem;
+}
+
+.columns {
+  max-width: 960px;
+  grid-template-columns: repeat(2, 1fr);
+  column-gap: 6%;
+}
+
+.columns h3 {
+  margin: 0;
+}
+
+.columns a, .discovery a {
+  display: inline-block;
+  margin-top: 14px;
+  font-weight: 700;
+  color: #0a0d59;
+  text-underline-offset: 4px;
+}
+
+.discovery {
+  padding: 48px 5% 20px;
+  text-align: center;
+}
+
+.discovery form {
+  display: flex;
+  max-width: 500px;
+  margin: auto;
+}
+
+.discovery input {
+  flex: 1;
+  min-width: 0;
+  background: white;
+  border: 1px solid #c6c7de;
+  border-radius: 12px 0 0 12px;
+  padding: 14px;
+  font-size: 1rem;
+  color: #191936;
+}
+
+.discovery button {
+  padding: 0 22px;
+  background: #0a0d59;
+  color: white;
+  font-weight: 700;
+  border: 0;
+  border-radius: 0 12px 12px 0;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  .cards, .columns {
+    grid-template-columns: 1fr;
+    max-width: 460px;
+    gap: 32px;
+  }
+
+  .samples p, .columns p {
+    font-size: 0.95rem;
+  }
 }
 
 /* ④ Bento */
 .bentoSection {
-  padding: clamp(2.5rem, 6vw, 4rem) 1.25rem clamp(3.5rem, 8vw, 5rem);
-  background: #ffffff;
+  padding: clamp(44px, 6vw, 80px) 5%;
+  background: white;
 }
 
 .bentoInner {
-  max-width: 920px;
-  margin: 0 auto;
-}
-
-.bentoTitle {
-  font-size: clamp(1.35rem, 3vw, 1.6rem);
-  font-weight: 800;
-  color: #1f1f2e;
-  text-align: center;
-  margin: 0 0 0.5rem;
-  letter-spacing: -0.02em;
+  max-width: 1120px;
+  margin: auto;
 }
 
 .bentoLead {
+  margin: 10px 0 clamp(26px, 3vw, 42px);
   text-align: center;
-  color: #6b6b80;
-  font-size: 0.92rem;
-  margin: 0 0 2rem;
+  color: #505269;
+  line-height: 1.8;
+}
+
+.bentoLead span {
+  display: inline-block;
+}
+
+.bentoHint {
+  display: none;
+}
+
+.bentoGrid {
+  display: grid;
+  grid-template-columns: 5fr 3.4fr 4.3fr;
+  gap: 20px;
 }
 
 .bentoCell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  border-radius: 20px;
-  padding: clamp(1.35rem, 3.5vw, 1.75rem);
-  background: #ffffff;
-  border: 1px solid rgba(31, 31, 46, 0.08);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
-}
-
-.bentoCardBody {
   min-width: 0;
+  padding: clamp(16px, 1.6vw, 24px);
+  border-radius: 22px;
+  background: #f1f1fc;
 }
 
-/* 画像枠：共通（比率・フィットは種別クラスで上書き） */
+.bentoCell:nth-child(3n + 2) {
+  background: #fff2f5;
+}
+
+.bentoCell:nth-child(3n) {
+  background: #edf5ff;
+}
+
 .bentoCardMedia {
-  position: relative;
-  width: 100%;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #f0f1f8;
-  border: 1px solid rgba(31, 31, 46, 0.06);
-  flex-shrink: 0;
+  height: clamp(205px, 23vw, 288px);
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
-.bentoCardMediaImg {
-  object-fit: cover;
-  object-position: center;
+.bentoCardMedia img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px #0a0d5914;
 }
 
-/* 上段ワイド：横長バナー・複合イラスト向け（16:9 一律＋contain によるスカスカを避ける） */
-.bentoCardMediaWide {
-  aspect-ratio: 2.15 / 1;
+.bentoCell h3 {
+  margin: 20px 0 6px;
+  font-size: clamp(1rem, 1.5vw, 1.2rem);
+  line-height: 1.5;
+  font-weight: 750;
+  text-wrap: balance;
 }
 
-.bentoCardMediaWide .bentoCardMediaImg {
-  object-fit: cover;
-  object-position: center 42%;
+.bentoCell h3 span {
+  vertical-align: middle;
 }
 
-/* 「動画や写真」— 右列下の横長帯向け（ワイド列で 21:9 が自然に収まる） */
-.bentoCardMediaTall {
-  aspect-ratio: 21 / 9;
-}
-
-.bentoCardMediaTall .bentoCardMediaImg {
-  object-fit: cover;
-  object-position: center 45%;
-}
-
-/* 「検索から」— 横長UI（右列は幅広めに配分） */
-.bentoCardMediaSearch {
-  aspect-ratio: 2.35 / 1;
-}
-
-.bentoCardMediaSearch .bentoCardMediaImg {
-  object-fit: cover;
-  object-position: center 40%;
-}
-
-/* 「スマホでも」— 左タール列の縦長スクリーンショット（9:16） */
-.bentoCardMediaMobile {
-  --mob-frame-h: min(400px, 72vw);
-  width: min(100%, calc(var(--mob-frame-h) * 9 / 16));
-  height: var(--mob-frame-h);
-  aspect-ratio: 9 / 16;
-  margin-inline: auto;
-}
-
-.bentoCardMediaMobile .bentoCardMediaImg {
-  object-fit: cover;
-  object-position: top center;
-}
-
-@media (min-width: 768px) {
-  .bentoCardMediaWide {
-    aspect-ratio: 2.2 / 1;
-  }
-
-  /* 左列タールに縦長UIを置く：高めの枠でスマホ画面感を出す */
-  .bentoTall .bentoCardMediaMobile {
-    --mob-frame-h: min(460px, 58vh);
-  }
-}
-
-.bentoWide {
-  margin-bottom: 1rem;
-  background: #ffffff;
-  border-color: rgba(255, 79, 129, 0.22);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
-}
-
-.bentoSplit {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-@media (min-width: 768px) {
-  .bentoSplit {
-    flex-direction: row;
-    align-items: stretch;
-    gap: 1rem;
-  }
-
-  /* 左：縦長スマホ向け（やや狭め） / 右：検索＋動画の横長向け（広め） */
-  .bentoTall {
-    flex: 0.92;
-    min-height: 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-  }
-
-  .bentoStack {
-    flex: 1.18;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .bentoCompact {
-    min-height: 0;
-  }
-
-  /* 検索カードを縦方向もやや優先（横長画像の見せ場を確保） */
-  .bentoCompactSearch {
-    flex: 1.12;
-  }
-
-  .bentoCompactVideo {
-    flex: 1;
-  }
-}
-
-.bentoCellTitle {
-  font-size: clamp(1.02rem, 2.2vw, 1.15rem);
-  font-weight: 800;
-  color: #1f1f2e;
-  margin: 0 0 0.5rem;
-  line-height: 1.4;
-  letter-spacing: -0.02em;
-}
-
-.bentoCellDesc {
-  font-size: 0.88rem;
-  color: #5c5c72;
-  line-height: 1.7;
+.bentoCell p {
   margin: 0;
+  color: #505269;
+  font-size: 0.93rem;
+  line-height: 1.7;
+}
+
+@media (max-width: 980px) {
+  .bentoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .bentoCell:first-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 55% 1fr;
+    column-gap: 20px;
+    align-items: end;
+  }
+
+  .bentoCell:first-child .bentoCardMedia {
+    grid-row: span 2;
+  }
+
+  .bentoCell:first-child p {
+    align-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .bentoHint {
+    display: block;
+    margin: 0 0 10px;
+    color: #505269;
+    font-size: 0.82rem;
+  }
+
+  .bentoGrid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 12px;
+    scrollbar-color: #9395b8 #f1f1fc;
+    scrollbar-width: thin;
+  }
+
+  .bentoCell {
+    flex: 0 0 min(90%, 360px);
+    box-sizing: border-box;
+    scroll-snap-align: start;
+  }
+
+  .bentoCell:first-child {
+    display: block;
+  }
+
+  .bentoCardMedia {
+    height: clamp(185px, 56vw, 245px);
+  }
+
+  .bentoCell h3 {
+    margin-top: 14px;
+  }
 }
 
 /* ⑤ CTA */
@@ -348,7 +381,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 16px 36px;
+  padding: 16px 24px;
   border-radius: 999px;
   background: linear-gradient(135deg, #ff4f81, #e11d48);
   color: #fff;

@@ -1,39 +1,59 @@
-import type { StaticImageData } from 'next/image';
-import wideImage from '../../public/images/top/bento/01-feature.png';
-import videoPhotoImage from '../../public/images/top/bento/02-feature.png';
-import searchImage from '../../public/images/top/bento/03-feature.png';
-import mobileProfileImage from '../../public/images/top/bento/04-feature.png';
+import design from '../../public/images/top/bento/design.webp';
+import sns from '../../public/images/top/bento/sns.webp';
+import schedule from '../../public/images/top/bento/schedule.webp';
+import gallery from '../../public/images/top/bento/gallery.webp';
+import shop from '../../public/images/top/bento/shop.webp';
+import works from '../../public/images/top/bento/works.webp';
+import countdown from '../../public/images/top/bento/countdown.webp';
+import fans from '../../public/images/top/bento/fans.webp';
+import mobile from '../../public/images/top/bento/mobile.webp';
 
-/**
- * トップ「できること」セクションの機能一覧（表示順＝配列順で固定）
- * 画像差し替えは素材ファイルを置き換える。静的 import が内容に応じて配信URLを更新する。
- */
-export type BentoFeatureItem = {
-  title: string;
-  description: string;
-  /** null なら画像ブロックを出さない。 */
-  imageSrc: StaticImageData | null;
-};
-
-export const BENTO_FEATURES: readonly BentoFeatureItem[] = [
+export const BENTO_FEATURES = [
   {
-    title: 'SNSも実績も、1ページで伝わる',
-    description: 'リンクが増えても、公式の入口はこれひとつ。見せたい順に並べられます。',
-    imageSrc: wideImage,
+    title: '自分だけのプロフィール',
+    description: '好きなテーマを選び、必要なブロックを見せたい順に並べられます。',
+    imageSrc: design,
   },
   {
-    title: '動画や写真で、活動を見せられる',
-    description: '埋め込みやスライドで、静止画だけでは足りない魅力も補います。',
-    imageSrc: videoPhotoImage,
+    title: 'SNS・動画連携',
+    description: 'SNSへのリンクとYouTube動画で、いつもの活動を紹介できます。',
+    imageSrc: sns,
   },
   {
-    title: '検索から、新しい出会いが生まれる',
-    description: '名前や肩書きで見つけてもらい、ファンやクライアントにつながります。',
-    imageSrc: searchImage,
+    title: '配信・イベントスケジュール',
+    description: '配信や出演の予定をカレンダーにまとめて、次に会える日をお知らせ。',
+    imageSrc: schedule,
   },
   {
-    title: 'スマホでも、読みやすいプロフィール',
-    description: '発信に追いつく表示設計。外出先からも更新しやすい体験です。',
-    imageSrc: mobileProfileImage,
+    title: '魅力が伝わるギャラリー',
+    description: '作品に合うレイアウトを選んで、タップで細部まで見てもらえます。',
+    imageSrc: gallery,
+    proBlock: 'GalleryPro',
   },
-];
+  {
+    title: '商品・グッズ紹介',
+    description: '写真と価格を並べて、気になる商品からショップへ案内できます。',
+    imageSrc: shop,
+  },
+  {
+    title: '活動実績・ポートフォリオ',
+    description: '出演歴や制作実績を時系列で紹介し、依頼を考えている人に得意分野を伝えられます。',
+    imageSrc: works,
+  },
+  {
+    title: '大切な日をカウントダウン',
+    description: 'ライブや新作公開までの時間を、ファンと一緒にカウントダウン。',
+    imageSrc: countdown,
+    proBlock: 'Countdown',
+  },
+  {
+    title: 'ファンとのつながり',
+    description: '「推す！」ボタンで、ファンからの応援が数字で見えます。',
+    imageSrc: fans,
+  },
+  {
+    title: 'スマホで簡単編集',
+    description: '外出先でもスマホからブロックを追加して、最新情報を届けられます。',
+    imageSrc: mobile,
+  },
+] as const;

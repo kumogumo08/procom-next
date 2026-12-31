@@ -1,5 +1,5 @@
-// ✅ TOP：流入 LP（ヒーロー UI は TopLandingHero、背景は heroStrip + topHeroBackground）
-
+import Image from 'next/image';
+import { FREE_BLOCK_LIMIT } from '@/lib/blockLayout';
 import Link from 'next/link';
 
 import Footer from '@/components/Footer';
@@ -52,6 +52,34 @@ export const metadata = {
 
 export const revalidate = 60;
 
+const samples = [
+  {
+    title: 'VTuber',
+    description: '配信予定・動画・イラスト・グッズをひとつのページに。',
+    image: '/images/top/vtuber.webp',
+    href: 'https://procom.jp/user/iyxnODECexagLyE3Fzejuqkejzj1',
+  },
+  {
+    title: 'ダンサー',
+    description: '出演予定・活動実績・レッスン情報をまとめて発信。',
+    image: '/images/top/dancer.webp',
+    href: 'https://procom.jp/user/Lnw47xgE39Sy7pTYuPZSmmdch212',
+  },
+  {
+    title: 'ハンドメイド作家',
+    description: '作品や商品を紹介し、販売サイトやイベントへの導線に。',
+    image: '/images/top/handmade.webp',
+    href: 'https://procom.jp/user/iDDqrFLRPMOpeHOUuFaFGtjMQtR2',
+  },
+];
+
+const benefits = [
+  ['あなたを見つけてもらう', '名前や肩書きで検索した人に、代表作やこれまでの実績を見てもらえます。'],
+  ['ファンとのつながりを深める', '次の配信や出演予定をまとめておけば、ファンはいつでも最新の予定を確認できます。'],
+  ['活動を仕事や収益につなげる', '作品のそばに依頼窓口やショップへのリンクを置いて、興味を持った人を相談や購入へ案内できます。'],
+  ['自分らしいページを作る', 'テーマや掲載順を選んで、新作や次のイベントなど、今いちばん届けたい情報を主役にできます。'],
+];
+
 export default async function TopPage() {
   let pool: SpotlightCandidate[] = [];
   let initialUsers: SpotlightCandidate[] = [];
@@ -75,6 +103,47 @@ export default async function TopPage() {
         <TopLandingVisual />
       </TopLandingHero>
 
+      <section id="samples" className={styles.samples} aria-labelledby="samples-heading">
+        <h2 id="samples-heading" className={styles.title}>
+          あなたなら、<span>どんなページを作りますか？</span>
+        </h2>
+        <p>活動スタイルに合わせて、<span>自由にカスタマイズできます。</span></p>
+        <div className={styles.cards}>
+          {samples.map(({ title, description, image, href }) => (
+            <a key={href} href={href} className={styles.card}>
+              <div className={styles.photo}>
+                <Image src={image} alt="" fill unoptimized />
+                <span>SAMPLE</span>
+              </div>
+              <h3>{title}<span aria-hidden>→</span></h3>
+              <p>{description}</p>
+            </a>
+          ))}
+        </div>
+        <p className={styles.note}>掲載例は架空のプロフィールです。一部にPRO機能を使用しています。</p>
+      </section>
+
+      <section className={styles.section} aria-labelledby="benefits-heading">
+        <h2 id="benefits-heading" className={styles.title}>Procomを使うメリット</h2>
+        <div className={styles.columns}>
+          {benefits.map(([title, body], index) => (
+            <div key={title}>
+              <h3><span aria-hidden>0{index + 1}</span>{title}</h3>
+              <p>{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <TopLandingBento />
+
+      <div className={styles.discovery}>
+        <form action="/users" method="get" role="search">
+          <input type="search" name="q" placeholder="名前や肩書きで検索" autoComplete="off" aria-label="名前や肩書きで検索" />
+          <button type="submit">検索</button>
+        </form>
+        <Link href="/users">登録者を見る</Link>
+      </div>
       <TopSpotlightUsers
         initialUsers={initialUsers}
         featuredUid={featuredUid}
@@ -82,40 +151,28 @@ export default async function TopPage() {
         sampledAt={sampledAt}
       />
 
-      <section className={styles.aboutSection} aria-labelledby="about-heading">
-        <div className={styles.aboutInner}>
-          <h2 id="about-heading" className={styles.aboutTitle}>
-            Procomとは
-          </h2>
-          <p className={styles.aboutOneLiner}>
-            発信の入口をひとつにまとめる、クリエイター向けプロフィールサービスです。
-          </p>
-          <div className={styles.aboutPoints}>
-            <p className={styles.aboutPoint}>
-              <span className={styles.aboutPointIcon} aria-hidden />
-              プロフィール・SNS・写真や動画を、好きな順で並べられる
-            </p>
-            <p className={styles.aboutPoint}>
-              <span className={styles.aboutPointIcon} aria-hidden />
-              検索・一覧から、新しいファンや仕事の相手に見つけてもらえる
-            </p>
-            <p className={styles.aboutPoint}>
-              <span className={styles.aboutPointIcon} aria-hidden />
-              国内向けの表示で、スマホからも更新しやすい
-            </p>
+      <section className={styles.section} aria-labelledby="plans-heading">
+        <h2 id="plans-heading" className={styles.title}>無料プランとProcom PRO</h2>
+        <div className={styles.columns}>
+          <div>
+            <h3>無料</h3>
+            <p>基本の6テーマから選び、SNSや作品などのブロックを最大{FREE_BLOCK_LIMIT}個まで配置できます。</p>
+          </div>
+          <div>
+            <h3>Procom PRO</h3>
+            <p>配置できるブロックの総数が無制限に。限定ブロックや背景画像も使えます。ブロックごとの上限はあります。</p>
+            <Link href="/pro" prefetch={false}>PROの料金と機能を見る →</Link>
           </div>
         </div>
       </section>
 
-      <TopLandingBento />
-
       <section className={styles.ctaSection} aria-labelledby="cta-heading">
         <div className={styles.ctaInner}>
           <h2 id="cta-heading" className={styles.ctaTitle}>
-            無料で、あなたのページを作る
+            あなたの活動を、今日から発信しよう
           </h2>
           <Link href="/login?mode=register" className={styles.ctaBtn}>
-            無料ではじめる
+            無料でプロフィールを作る
           </Link>
           <p className={styles.ctaSub}>
             アカウントをお持ちの方は <Link href="/login">ログイン</Link>

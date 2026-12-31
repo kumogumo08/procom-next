@@ -98,6 +98,19 @@ assert(readStripeSubscriptionPeriod({ status: 'active' }) === null, '期間の�
 
 assert(access({ billing: null }).edit === false && access({ billing: null }).show === false, '契約なしは無料');
 assert(access().edit && access().show, '期間内の active は編集も公開も可');
+const sampleUid = 'iDDqrFLRPMOpeHOUuFaFGtjMQtR2';
+const sample = { uid: sampleUid, billing: null, sampleAccessEnabled: true };
+assert(access(sample).edit && access(sample).show, '指定サンプルは決済なしでも利用可');
+const vtuberSample = { ...sample, uid: 'iyxnODECexagLyE3Fzejuqkejzj1' };
+assert(access(vtuberSample).edit && access(vtuberSample).show, 'VTuberサンプルも決済なしで利用可');
+assert(!access({ ...vtuberSample, suspended: true }).edit && !access({ ...vtuberSample, deletionPending: true }).show, 'VTuberサンプルでも停止・退会時は不可');
+assert(!access({ ...sample, sampleAccessEnabled: false }).edit, '機能の停止中はサンプルも利用不可');
+assert(!access({ ...sample, uid: 'Lnw47xgE39Sy7pTYuPZSmmdch212' }).edit, '別サンプルへは付与しない');
+assert(!access({ ...sample, uid: 'unrelated-user' }).show, '一般会員は無料のまま');
+assert(!access({ ...sample, suspended: true }).edit, 'サンプルでも停止中は不可');
+assert(!access({ ...sample, deletionPending: true }).show, 'サンプルでも退会処理中は不可');
+assert(!access({ ...sample, now: NaN }).show, '不正な時刻は拒否する');
+assert(!access({ ...sample, sampleAccessEnabled: undefined }).edit, 'サーバーフラグなしは不可');
 assert(
   access({ billing: billing({ cancelAtPeriodEnd: true }) }).edit,
   '解約予約中でも期間内は利用可'
@@ -156,6 +169,9 @@ try {
     });
   assert(photoBoardAccess({ uid: 'pro-check-admin', billing: null, now: mid, suspended: true, deletionPending: true }).edit, 'PHOTO BOARDは管理者が使える');
   assert(board().edit && board().show, '有効なPRO会員はPHOTO BOARDを使える');
+  assert(board(sample).edit && board(sample).show, '指定サンプルは有料ブロックを利用可');
+  assert(!board({ ...sample, accountKind: 'fan' }).edit, 'サンプルでもファン種別は不可');
+  assert(!board({ ...sample, sampleAccessEnabled: false }).show, 'サンプルの機能停止時は非表示');
   assert(!board({ billing: null }).edit && !board({ billing: null }).show, '無料会員はPHOTO BOARDを使えない');
   assert(!board({ uid: null }).show, '未ログインの所有者は公開しない');
   assert(!board({ billing: billing({ status: 'canceled' }) }).show, '解約後の期間終了は非表示');
@@ -200,6 +216,9 @@ try {
   const enabledAccess = board({ billing: photoBoardBilling(billing(), on) });
   assert(photoBoardViewerAccess(adminUid, adminUid, adminAccess, on, profile).edit, 'ON: 管理者本人は編集できる');
   assert(photoBoardViewerAccess('owner', 'owner', enabledAccess, on, profile).edit, 'ON: PRO本人は編集できる');
+  assert(photoBoardViewerAccess(sampleUid, null, board(sample), on, profile).show, 'サンプルの公開ブロックを匿名閲覧可');
+  assert(!photoBoardViewerAccess(sampleUid, null, board(sample), off, profile).show, '公開停止スイッチは維持');
+  assert(!photoBoardViewerAccess(sampleUid, null, board(sample), on, { ...profile, isPublic: false }).show, '非公開設定を維持');
   const visitor = photoBoardViewerAccess('owner', null, enabledAccess, on, profile);
   assert(visitor.show && !visitor.edit, 'ON: 匿名は公開ボードを表示できる');
   const other = photoBoardViewerAccess('owner', 'other', enabledAccess, on, profile);
@@ -227,6 +246,7 @@ const pkg = read('package.json');
 
 assert(photoAccess.includes('paidBlockAccess('), 'PHOTO BOARDは共通権限を使う');
 assert(!photoAccess.includes('isAdmin:') && !photoAccess.includes('body.isAdmin'), 'クライアントの管理者フラグは見ない');
+assert(read('app/lib/photoBoardAccessServer.ts').includes('sampleAccessEnabled: useContract && user.exists'), 'サンプル特例は既存フラグと実在アカウントに限定');
 assert(read('app/lib/photoBoardAccessServer.ts').includes('photoBoardBilling'), '実決済のない環境では契約を渡さない');
 assert(imageRoute.includes('readPhotoBoardAccess'), '画像APIはサーバー側の権限を見る');
 assert(imageRoute.includes('status: 403'), '画像APIは無権限を403にする');

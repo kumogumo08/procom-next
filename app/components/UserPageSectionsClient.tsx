@@ -642,6 +642,7 @@ export default function UserPageSectionsClient({
   draftPreview,
   allowSamples,
   sampleCalendar,
+  showSampleStreams,
   isOwner,
   uid,
   isEditable,
@@ -668,6 +669,7 @@ export default function UserPageSectionsClient({
   uid: string;
   allowSamples: boolean;
   sampleCalendar: CalendarSample;
+  showSampleStreams: boolean;
   draftPreview?: DraftPreviewOptions;
   isOwner: boolean;
   isEditable: boolean;
@@ -1432,6 +1434,7 @@ export default function UserPageSectionsClient({
       Calendar: <CalendarBlock isEditable={isEditable} uid={uid} sampleCalendar={sampleCalendar} />,
       CalendarPro: (preview?.calendarProVisible ?? calendarProVisible) ? (
         <CalendarProBlock
+          showSampleStreams={showSampleStreams}
           events={draftProfile.calendarPro ?? EMPTY_CALENDAR_PRO_EVENTS}
           onChange={isEditable && calendarProEnabled ? onCalendarProDraftChange : undefined}
           isSaving={isSaving}
@@ -1526,6 +1529,7 @@ export default function UserPageSectionsClient({
     [
       allowSamples,
       sampleCalendar,
+      showSampleStreams,
       apps,
       onAppsDraftChange,
       onBannerDraftChange,

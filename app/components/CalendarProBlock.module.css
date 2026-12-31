@@ -101,6 +101,56 @@
 .providerForm .providerConsent input { width: auto; }
 .providerPanel .twitchError { color: #b42318; font-weight: 600; }
 
+.upcoming { min-width: 0; }
+.block .streamCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .18rem .65rem;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: .65rem clamp(.75rem, 3cqi, 1.2rem);
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+  box-shadow: var(--shadow);
+  background: linear-gradient(115deg, #fff 38%, #efedff);
+}
+.streamLabel, .countdown { font-size: .78rem; font-weight: 750; }
+.streamLabel { display: flex; gap: .42rem; align-items: center; color: var(--purple); }
+.streamLabel::before {
+  content: '';
+  width: .48rem;
+  height: .48rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px #8472ff26;
+}
+.countdown {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  padding: .3rem .72rem;
+  border-radius: 99px;
+  color: #fff;
+  background: linear-gradient(115deg, #5843c9, #235aba);
+}
+.streamCard .eventTitle, .streamTime { grid-column: 1; }
+.streamTime { font-size: .82rem; color: var(--muted); }
+@container (max-width: 30rem) {
+  .countdown { grid-row: 1; padding: .16rem .55rem; }
+  .streamCard .eventTitle, .streamTime { grid-column: 1 / -1; }
+}
+@media (prefers-color-scheme: dark) {
+  .block .streamCard {
+    --purple: #c6bdff;
+    --muted: #c8d3ec;
+    color: #f5f6ff;
+    border-color: #454c72;
+    background: linear-gradient(115deg, #192440, #302956);
+  }
+}
+.block button.streamCard:hover { border-color: var(--purple); }
 .today {
   composes: profile-themed-surface from global;
   display: grid;

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   CALENDAR_PRO_CATEGORIES, CALENDAR_PRO_LIMIT, calendarProMonthDays,
-  calendarProDateRange, calendarProStartKey, tokyoDateTime, tokyoInputToUtc,
+  calendarProDateRange, calendarProStartKey, streamDayEnd, tokyoDateTime, tokyoInputToUtc,
   validateCalendarProEvents, type CalendarProEvent,
 } from '@/lib/calendarPro';
 import { cardTitle } from '@/components/ui/cardStyles';
@@ -25,19 +25,57 @@ function formTime(value: string, allDay: boolean): string {
   return allDay ? value : tokyoDateTime(new Date(value));
 }
 
-type DisplayEvent = CalendarProEvent | CalendarTwitcastingEvent | CalendarYouTubeEvent | CalendarTwitchEvent;
+type SampleStream = Omit<CalendarProEvent, 'source' | 'url'> & { source: 'sample'; url?: never };
+type DisplayEvent = CalendarProEvent | CalendarTwitcastingEvent | CalendarYouTubeEvent | CalendarTwitchEvent | SampleStream;
 
-function eventTime(event: DisplayEvent): string {
+const weeklyStreams: Partial<Record<number, [string, string, string]>> = {
+  2: ['20:00', '21:00', 'るなのまったり雑談配信'],
+  3: ['21:00', '23:00', 'みんなで遊ぼう！参加型ゲーム配信'],
+  5: ['21:00', '22:30', 'るなの歌枠ライブ'],
+  6: ['20:00', '22:00', 'ホラーゲームに挑戦！'],
+  0: ['15:00', '17:00', '休日のスペシャル配信'],
+};
+
+function sampleStreams(month: string, today: string): SampleStream[] {
+  // 閲覧月に加え、月末・年末でも直近の配信が見つかるよう今日から一週間を含める。
+  const days = new Set(calendarProMonthDays(month));
+  const day = new Date(today + 'T00:00:00Z');
+  for (let i = 0; i < 7; i++) {
+    days.add(day.toISOString().slice(0, 10));
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  const samples: SampleStream[] = [];
+  for (const date of days) {
+    if (!date) continue;
+    const stream = weeklyStreams[new Date(date).getUTCDay()];
+    if (!stream) continue;
+    const [start, end, title] = stream;
+    samples.push({
+      id: date, source: 'sample', category: 'live', allDay: false, title,
+      start: tokyoInputToUtc(date + 'T' + start), end: tokyoInputToUtc(date + 'T' + end),
+      description: 'こちらはProcomのサンプル配信です。実際の配信は行われません。',
+    });
+  }
+  return samples;
+}
+
+function streamDeadline(event: DisplayEvent): number {
+  if (event.end && !event.allDay) return Date.parse(event.end);
+  return streamDayEnd(Date.parse(event.end ?? event.start));
+}
+
+function eventTime(event: DisplayEvent, includeDate = false): string {
   const start = formTime(event.start, event.allDay);
   const end = event.end && formTime(event.end, event.allDay);
-  if (event.allDay) {
-    return end && end !== start ? `終日 · ${displayDate(start)}〜${displayDate(end)}` : '終日';
-  }
   const startDate = start.slice(0, 10);
-  if (!end) return start.slice(11);
+  const prefix = includeDate ? displayDate(startDate) + ' ' : '';
+  if (event.allDay) {
+    return end && end !== start ? `終日 · ${displayDate(start)}〜${displayDate(end)}` : prefix + '終日';
+  }
+  if (!end) return prefix + start.slice(11);
   const endDate = end.slice(0, 10);
   return endDate === startDate
-    ? `${start.slice(11)}〜${end.slice(11)}`
+    ? `${prefix}${start.slice(11)}〜${end.slice(11)}`
     : `${displayDate(startDate)} ${start.slice(11)}〜${displayDate(endDate)} ${end.slice(11)}`;
 }
 
@@ -177,10 +215,12 @@ function EventForm({ event, date, disabled, onApply, onDelete, onCancel }: {
 }
 
 export default function CalendarProBlock({
+  showSampleStreams,
   events, onChange, isSaving, initialNow, twitcasting, twitcastingEnabled, onTwitcastingChange,
   youtube, youtubeEnabled, onYouTubeChange,
   twitch, twitchEnabled, onTwitchChange,
 }: {
+  showSampleStreams: boolean;
   events: readonly CalendarProEvent[];
   onChange?: (events: CalendarProEvent[]) => void;
   isSaving: boolean;
@@ -200,11 +240,8 @@ export default function CalendarProBlock({
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [form, setForm] = useState<{ event: CalendarProEvent | null; date: string } | null>(null);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const details = useRef<HTMLElement>(null);
+  const samples = useMemo(() => showSampleStreams ? sampleStreams(month, today) : [], [showSampleStreams, month, today]);
 
   const sorted = useMemo(() => {
     const manualVideoIds = new Set(events.map((event) => calendarYouTubeVideoId(event.url)));
@@ -212,13 +249,31 @@ export default function CalendarProBlock({
       ? youtube.events.filter((event) => !manualVideoIds.has(event.id)) : [];
     return [
       ...events,
+      ...samples,
       ...(twitcastingEnabled && twitcasting && twitcastingIsFresh(twitcasting.checkedAt, now) ? twitcasting.events : []),
       ...youtubeEvents,
       ...(twitchEnabled && twitch ? twitch.events.filter((event) => twitchIsFresh(event, now)) : []),
     ].map((event) => ({
-      event, key: calendarProStartKey(event), range: calendarProDateRange(event),
-    })).sort((a, b) => a.key.localeCompare(b.key));
-  }, [events, twitcasting, twitcastingEnabled, youtube, youtubeEnabled, twitch, twitchEnabled, now]);
+      event, range: calendarProDateRange(event),
+      startAt: Date.parse(event.allDay ? event.start + 'T00:00:00+09:00' : event.start),
+    })).sort((a, b) => a.startAt - b.startAt);
+  }, [events, samples, twitcasting, twitcastingEnabled, youtube, youtubeEnabled, twitch, twitchEnabled, now]);
+  const next = sorted.find(({ event }) => event.category === 'live' && streamDeadline(event) > now);
+  const daysLeft = next ? (Date.parse(next.range[0]) - Date.parse(today)) / 86_400_000 : 0;
+  const deadline = next ? streamDeadline(next.event) : Infinity;
+
+  useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+  useEffect(() => {
+    // 既存の鮮度チェックを30秒境界に合わせ、配信の終了時刻にも更新する。
+    const wake = Math.min(now + 30_000 - now % 30_000, deadline);
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, wake - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [now, deadline]);
   const serviceId = useId();
   const [selectedService, setSelectedService] = useState<string | null>(null);
   const services = [
@@ -292,6 +347,28 @@ export default function CalendarProBlock({
           ))}
         </section>
       )}
+      <div className={styles.upcoming} aria-live="polite">
+        {next ? (
+          <button type="button" className={styles.streamCard} onClick={() => {
+            const date = next.range[0] < today ? today : next.range[0];
+            setMonth(date.slice(0, 7));
+            setSelected(date);
+            requestAnimationFrame(() => details.current?.scrollIntoView({ block: 'nearest' }));
+          }}>
+            <span className={styles.streamLabel}>次回配信予定</span>
+            <span className={styles.countdown}>{daysLeft > 0 ? `あと${daysLeft}日` : '本日'}</span>
+            <strong className={styles.eventTitle}>{next.event.title}</strong>
+            <span className={styles.streamTime}>
+              {eventTime(next.event, true)}{!next.event.allDay && ' JST'}
+            </span>
+          </button>
+        ) : (
+          <div className={styles.streamCard}>
+            <span className={styles.streamLabel}>次回配信予定</span>
+            <span className={styles.streamTime}>現在予定されている配信はありません</span>
+          </div>
+        )}
+      </div>
       <section className={styles.today}>
         <header className={styles.todayHeader}>
           <span className={styles.calendarIcon} aria-hidden="true"><i className="fa-regular fa-calendar-days" /></span>
@@ -346,7 +423,7 @@ export default function CalendarProBlock({
           </div>
         </aside>
       </div>
-      <section className={styles.selected}>
+      <section ref={details} className={styles.selected}>
         <header className={styles.selectedHeader}>
           <h3 aria-live="polite"><i className="fa-regular fa-calendar-days" aria-hidden="true" />{displayDate(selected)}の予定</h3>
           <p className={styles.eventCount}>{selectedEvents.length}件の予定</p>

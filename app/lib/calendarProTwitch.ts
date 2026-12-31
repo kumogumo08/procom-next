@@ -1,4 +1,4 @@
-import type { CalendarProEvent } from '@/lib/calendarPro';
+import { streamDayEnd, type CalendarProEvent } from '@/lib/calendarPro';
 
 export const TWITCH_FRESH_MS = 23 * 60 * 60 * 1000;
 export type CalendarTwitchEvent = Omit<CalendarProEvent, 'source'> & { source: 'twitch'; observedAt: number };
@@ -29,5 +29,6 @@ export function twitchChannelUrl(login: string): string {
 }
 
 export function twitchIsFresh(event: CalendarTwitchEvent, now: number): boolean {
-  return event.observedAt + TWITCH_FRESH_MS > now && Date.parse(event.end ?? event.start) > now;
+  return event.observedAt + TWITCH_FRESH_MS > now &&
+    (event.end ? Date.parse(event.end) : streamDayEnd(Date.parse(event.start))) > now;
 }

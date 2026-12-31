@@ -106,6 +106,12 @@ export function calendarProDate(value: string, allDay: boolean): string {
   return allDay ? value : tokyoDateTime(new Date(value)).slice(0, 10);
 }
 
+// 終了時刻のない配信は、開始日の日本時間の翌日0時まで表示する。
+export function streamDayEnd(start: number): number {
+  const day = tokyoDateTime(new Date(start)).slice(0, 10);
+  return Date.parse(day + 'T00:00:00+09:00') + 86_400_000;
+}
+
 type CalendarProTiming = Pick<CalendarProEvent, 'start' | 'end' | 'allDay'>;
 
 export function calendarProDateRange(event: CalendarProTiming): [start: string, end: string] {

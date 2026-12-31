@@ -1,3 +1,4 @@
+import { streamDayEnd } from '@/lib/calendarPro';
 import { twitchChannelUrl, twitchIsFresh, type CalendarTwitchEvent } from '@/lib/calendarProTwitch';
 
 export const TWITCH_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -50,7 +51,8 @@ export function mergeTwitchSchedule(
   const { login, vacation, cursor } = last;
   const seen = new Map(pages.flatMap((page) => page.segments).map((segment) => [segment.id, segment]));
   const available = (start: number, end: number) =>
-    end > now && start < now + TWITCH_WINDOW_MS && !(vacation && start < vacation.end && Math.max(start + 1, end) > vacation.start);
+    (end === start ? streamDayEnd(start) : end) > now && start < now + TWITCH_WINDOW_MS &&
+    !(vacation && start < vacation.end && Math.max(start + 1, end) > vacation.start);
   // A truncated fetch only authoritatively describes the segments it returned.
   // Retained entries keep their original observation time and expire independently.
   const result = cursor ? previous.filter((event) => !seen.has(event.id) && twitchIsFresh(event, now) &&

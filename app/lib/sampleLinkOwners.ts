@@ -4,9 +4,10 @@ const DANCE_SAMPLE_UID = 'Lnw47xgE39Sy7pTYuPZSmmdch212';
 const HANDMADE_SAMPLE_UID = 'iDDqrFLRPMOpeHOUuFaFGtjMQtR2';
 export const LIVE_SAMPLE_UID = 'iyxnODECexagLyE3Fzejuqkejzj1';
 
-export function sampleCalendarKind(uid: string): 'dance' | 'handmade' | null {
+export function sampleCalendarKind(uid: string): 'dance' | 'handmade' | 'vtuber' | null {
   if (uid === DANCE_SAMPLE_UID) return 'dance';
   if (uid === HANDMADE_SAMPLE_UID) return 'handmade';
+  if (uid === LIVE_SAMPLE_UID) return 'vtuber';
   return null;
 }
 

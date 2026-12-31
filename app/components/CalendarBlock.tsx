@@ -166,19 +166,30 @@ function PerformanceDates({ date, start, endDate, end }: {
   );
 }
 
-export type CalendarSample = 'dance' | 'handmade' | null;
+export type CalendarSample = 'dance' | 'handmade' | 'vtuber' | null;
 
 function sampleEvents(month: string, kind: CalendarSample): CalendarEvent[] {
   if (!kind) return [];
   const [year, number] = month.split('-').map(Number);
   const firstWeekday = new Date(Date.UTC(year, number - 1, 1)).getUTCDay();
+  const description = kind === 'vtuber'
+    ? 'こちらはProcomのサンプルイベントです。実際の開催は予定しておりません。'
+    : 'これは架空のサンプルイベントです。';
   function sample(day: number, title: string, category: CalendarCategory): CalendarEvent {
     const date = month + '-' + String(day).padStart(2, '0');
-    return { id: 'sample-' + date + '-' + title, date, title, category, description: 'これは架空のサンプルイベントです。' };
+    return { id: 'sample-' + date + '-' + title, date, title, category, description };
   }
   function nthDay(week: number, weekday: number, title: string, category: CalendarCategory = 'dance') {
     return sample(1 + (weekday - firstWeekday + 7) % 7 + (week - 1) * 7, title, category);
   }
+  if (kind === 'vtuber') return [
+    nthDay(1, 6, 'オリジナルグッズ公開', 'release'),
+    nthDay(2, 0, 'ファン交流イベント', 'fanMeeting'),
+    nthDay(3, 3, '歌ってみた動画公開', 'release'),
+    nthDay(3, 6, 'VTuberコラボ企画', 'event'),
+    nthDay(4, 0, '新衣装お披露目会', 'event'),
+    sample(new Date(Date.UTC(year, number, 0)).getUTCDate(), '翌月の活動スケジュール発表', 'release'),
+  ];
   if (kind === 'handmade') return [
     nthDay(1, 6, '新作アクセサリー公開', 'release'),
     nthDay(2, 0, 'ハンドメイドマルシェ', 'event'),

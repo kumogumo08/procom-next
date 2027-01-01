@@ -11,6 +11,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${SITE}/top`, lastModified, changeFrequency: 'weekly', priority: 1 },
     { url: `${SITE}/pro`, lastModified },
+    { url: `${SITE}/for/influencer`, lastModified },
+    { url: `${SITE}/features/sns-links`, lastModified },
+    { url: `${SITE}/for/vtuber`, lastModified },
+    { url: `${SITE}/for/streamer`, lastModified },
+    { url: `${SITE}/examples`, lastModified },
+    { url: `${SITE}/guide/profile`, lastModified },
+    { url: `${SITE}/for/handmade`, lastModified },
+    { url: `${SITE}/for/dancer`, lastModified },
     { url: `${SITE}/users`, lastModified, changeFrequency: 'daily', priority: 0.8 },
   ];
 }

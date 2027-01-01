@@ -1,0 +1,85 @@
+.preview {
+  max-width: 470px;
+  margin: auto;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 24px;
+  color: #171840;
+  background: white;
+  box-shadow: 0 20px 52px #04063559;
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  align-items: center;
+  gap: 5%;
+}
+
+.profile > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 15px;
+}
+
+.bio strong {
+  font-size: 1.65rem;
+  letter-spacing: 0.09em;
+}
+
+.bio p, .works p {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  margin: 6px 0 0;
+}
+
+.accounts {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.works {
+  margin: 18px 0;
+  border-radius: 14px;
+  padding: 14px 18px;
+  background: #f5f6fc;
+}
+
+.works strong {
+  color: #57439d;
+  letter-spacing: 0.12em;
+  font-size: 0.85rem;
+}
+
+.works p {
+  padding-left: 12px;
+  border-left: 2px solid #b2a4ea;
+}
+
+.contact {
+  background: #171840;
+  color: white;
+  text-align: center;
+  font-weight: 700;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.preview figcaption {
+  color: #575978;
+  font-size: 0.76rem;
+  text-align: center;
+  margin-top: 14px;
+}
+
+@media (max-width: 500px) {
+  .bio p, .works p {
+    font-size: 0.8rem;
+  }
+
+  .accounts {
+    gap: 12px;
+  }
+}

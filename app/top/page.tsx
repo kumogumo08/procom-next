@@ -3,6 +3,7 @@ import { FREE_BLOCK_LIMIT } from '@/lib/blockLayout';
 import Link from 'next/link';
 
 import Footer from '@/components/Footer';
+import { landingLinks } from '@/components/landing/landingLinks';
 import NewsList from '@/components/NewsList';
 import TopSpotlightUsers from '@/components/TopSpotlightUsers';
 import {
@@ -55,18 +56,21 @@ export const revalidate = 60;
 const samples = [
   {
     title: 'VTuber',
+    landing: landingLinks.vtuber,
     description: '配信予定・動画・イラスト・グッズをひとつのページに。',
     image: '/images/top/vtuber.webp',
     href: 'https://procom.jp/user/iyxnODECexagLyE3Fzejuqkejzj1',
   },
   {
     title: 'ダンサー',
+    landing: landingLinks.dancer,
     description: '出演予定・活動実績・レッスン情報をまとめて発信。',
     image: '/images/top/dancer.webp',
     href: 'https://procom.jp/user/Lnw47xgE39Sy7pTYuPZSmmdch212',
   },
   {
     title: 'ハンドメイド作家',
+    landing: landingLinks.handmade,
     description: '作品や商品を紹介し、販売サイトやイベントへの導線に。',
     image: '/images/top/handmade.webp',
     href: 'https://procom.jp/user/iDDqrFLRPMOpeHOUuFaFGtjMQtR2',
@@ -109,15 +113,20 @@ export default async function TopPage() {
         </h2>
         <p>活動スタイルに合わせて、<span>自由にカスタマイズできます。</span></p>
         <div className={styles.cards}>
-          {samples.map(({ title, description, image, href }) => (
-            <a key={href} href={href} className={styles.card}>
-              <div className={styles.photo}>
-                <Image src={image} alt="" fill unoptimized />
-                <span>SAMPLE</span>
-              </div>
-              <h3>{title}<span aria-hidden>→</span></h3>
-              <p>{description}</p>
-            </a>
+          {samples.map(({ title, description, image, href, landing }) => (
+            <div key={href}>
+              <a href={href} className={styles.card}>
+                <div className={styles.photo}>
+                  <Image src={image} alt="" fill unoptimized />
+                  <span>SAMPLE</span>
+                </div>
+                <h3>{title}<span aria-hidden>→</span></h3>
+                <p>{description}</p>
+              </a>
+              <Link className={styles.landingLink} href={landing.href} prefetch={false}>
+                {title}向けの作り方 →
+              </Link>
+            </div>
           ))}
         </div>
         <p className={styles.note}>掲載例は架空のプロフィールです。一部にPRO機能を使用しています。</p>
@@ -187,7 +196,7 @@ export default async function TopPage() {
         </p>
       </div>
 
-      <Footer />
+      <Footer showLandingLinks />
     </main>
   );
 }

@@ -64,8 +64,9 @@ const nextConfig = {
     }
     return rules;
   },
-  // 通常の next dev と Emulator 用の 3100 が同じ .next を書くと、ページモジュールが消えて 404 になる。
-  distDir: process.env.PROCOM_EMULATOR === '1' ? '.next-emulator' : '.next',
+  // next build が稼働中の開発サーバーの CSS やチャンクを消さないよう、出力先を分ける。
+  distDir: process.env.PROCOM_EMULATOR === '1' ? '.next-emulator'
+    : process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
   output: 'standalone',
   reactStrictMode: true,
   // Keep FIREBASE_KEY_PATH server-side and resolve it at runtime.

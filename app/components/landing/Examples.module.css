@@ -1,0 +1,80 @@
+.example {
+  width: min(100%, 450px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: clamp(16px, 2vw, 28px);
+  background: white;
+  border-radius: 22px;
+  color: #0a0d59;
+  box-shadow: 0 18px 48px #05063f55;
+}
+
+.example strong {
+  display: block;
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+}
+
+.example figcaption {
+  margin-top: 16px;
+  color: #505269;
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.services {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+}
+
+.character {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  gap: 5%;
+  align-items: center;
+}
+
+.character img {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.character p {
+  margin-top: 10px;
+  font-size: 0.93rem;
+  line-height: 1.75;
+}
+
+.example a {
+  display: inline-block;
+  margin-top: 14px;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+.slot {
+  margin-top: 14px;
+  background: #f3f3fe;
+  padding: 14px 18px;
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+.slot:first-of-type {
+  background: #fff1f6;
+}
+
+.slot span {
+  display: block;
+  color: #57439d;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.slot:first-of-type span {
+  color: #b41950;
+}

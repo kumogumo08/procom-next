@@ -11,16 +11,19 @@ import mobile from '../../public/images/top/bento/mobile.webp';
 export const BENTO_FEATURES = [
   {
     title: '自分だけのプロフィール',
+    landing: 'examples',
     description: '好きなテーマを選び、必要なブロックを見せたい順に並べられます。',
     imageSrc: design,
   },
   {
     title: 'SNS・動画連携',
+    landing: 'sns',
     description: 'SNSへのリンクとYouTube動画で、いつもの活動を紹介できます。',
     imageSrc: sns,
   },
   {
     title: '配信・イベントスケジュール',
+    landing: 'streamer',
     description: '配信や出演の予定をカレンダーにまとめて、次に会える日をお知らせ。',
     imageSrc: schedule,
   },
@@ -37,6 +40,7 @@ export const BENTO_FEATURES = [
   },
   {
     title: '活動実績・ポートフォリオ',
+    landing: 'influencer',
     description: '出演歴や制作実績を時系列で紹介し、依頼を考えている人に得意分野を伝えられます。',
     imageSrc: works,
   },
@@ -53,6 +57,7 @@ export const BENTO_FEATURES = [
   },
   {
     title: 'スマホで簡単編集',
+    landing: 'guide',
     description: '外出先でもスマホからブロックを追加して、最新情報を届けられます。',
     imageSrc: mobile,
   },

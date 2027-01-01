@@ -1,6 +1,7 @@
 import Script from 'next/script';
 import Link from 'next/link';
 import React from 'react';
+import { landingGroups, landingLinks } from './landing/landingLinks';
 
 import styles from './Footer.module.css';
 
@@ -10,9 +11,10 @@ type FooterProps = {
   /** 認証ページだけ、AuthHeader と同じ背景にする。 */
   tone?: 'default' | 'auth';
   analytics?: boolean;
+  showLandingLinks?: boolean;
 };
 
-const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 'auth' }) => {
+const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 'auth', showLandingLinks = false }) => {
   const auth = tone === 'auth';
   const actionLink = auth ? styles.registerLink : 'inline-block text-white underline hover:text-pink-400 text-sm';
   return (
@@ -23,6 +25,22 @@ const Footer: React.FC<FooterProps> = ({ tone = 'default', analytics = tone !== 
           : 'bg-gradient-to-br from-[#0a0d59] to-[#05063f] text-white text-center py-8 px-5 mt-16 border-t-4 border-[#ff4f81] shadow-md'
       }
     >
+      {showLandingLinks && (
+        <nav className={styles.landingNav} aria-label="プロフィール作成の案内">
+          {landingGroups.map(({ title, pages }) => (
+            <div key={title}>
+              <strong>{title}</strong>
+              <ul>
+                {pages.map(key => (
+                  <li key={key}>
+                    <Link href={landingLinks[key].href} prefetch={false}>{landingLinks[key].label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      )}
       <p className={auth ? styles.copy : 'text-xs opacity-80'}>
         &copy; {new Date().getFullYear()} Procom
       </p>

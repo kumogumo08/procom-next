@@ -1,0 +1,117 @@
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 30px;
+  padding: 36px 5%;
+}
+
+.related h2 {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 1.2rem;
+}
+
+.related a {
+  padding: 8px 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.headline {
+  margin: 0;
+  font-size: clamp(2rem, 3.65vw, 3rem);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.headline span {
+  display: block;
+}
+
+.pro, .faq {
+  max-width: 800px;
+  margin: 36px auto 0;
+  text-align: left;
+}
+
+.pro {
+  padding-left: 20px;
+  border-left: 4px solid #d52761;
+}
+
+.pro a {
+  display: inline-block;
+  margin-top: 12px;
+  text-underline-offset: 4px;
+  font-weight: 700;
+}
+
+.pro h3, .step h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.step {
+  list-style: none;
+  padding: 24px;
+  border-radius: 18px;
+  background: white;
+}
+
+.step span {
+  display: block;
+  margin-bottom: 10px;
+  color: #c52255;
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+}
+
+.step p {
+  margin-top: 10px;
+  color: #505269;
+  line-height: 1.8;
+}
+
+.faq details {
+  border-bottom: 1px solid #dadeec;
+}
+
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+  padding: 20px 0;
+  font-weight: 700;
+  list-style: none;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary::after {
+  content: '+';
+  font-size: 1.4rem;
+  color: #d52761;
+}
+
+.faq details[open] summary::after {
+  content: '−';
+}
+
+.faq details p {
+  margin: 0 0 22px;
+}
+
+@media (max-width: 959px) {
+  .headline {
+    text-align: center;
+    font-size: min(8vw, 2.6rem);
+  }
+}

@@ -88,8 +88,18 @@
 }
 
 .card {
+  display: block;
   color: inherit;
   text-decoration: none;
+}
+
+.landingLink {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .photo {
@@ -312,7 +322,7 @@
   }
 
   .bentoCell:first-child .bentoCardMedia {
-    grid-row: span 2;
+    grid-row: span 3;
   }
 
   .bentoCell:first-child p {

@@ -1,4 +1,6 @@
 import Image from 'next/image';
+import Link from 'next/link';
+import { landingLinks, landingTitle } from '@/components/landing/landingLinks';
 import { isProBlock } from '@/lib/proBlocks';
 
 import { BENTO_FEATURES } from './bentoFeatures';
@@ -24,6 +26,11 @@ export default function TopLandingBento() {
                 )}
               </h3>
               <p>{feature.description}</p>
+              {'landing' in feature && (
+                <Link href={landingLinks[feature.landing].href} prefetch={false} className={styles.landingLink}>
+                  {landingTitle(feature.landing)} →
+                </Link>
+              )}
             </article>
           ))}
         </div>

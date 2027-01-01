@@ -7,7 +7,7 @@ import useHeaderSession from '@/components/useHeaderSession';
 import pageStyles from './top.module.css';
 import styles from './TopLandingHero.module.css';
 
-export default function TopLandingHero({ children }: { children: ReactNode }) {
+export function TopLandingHeader() {
   const session = useHeaderSession();
   const [showMenu, setShowMenu] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -31,7 +31,6 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
   }, [accountMenuOpen]);
 
   return (
-    <>
       <div className={styles.navLayer}>
         <div className={styles.navPc}>
           <div className={styles.headerBar}>
@@ -175,7 +174,13 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
           )}
         </div>
       </div>
+  );
+}
 
+export default function TopLandingHero({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <TopLandingHeader />
       <div className={pageStyles.heroStrip}>
         <div className={pageStyles.heroInner}>
           <header>

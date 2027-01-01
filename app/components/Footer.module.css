@@ -1,3 +1,37 @@
+.landingNav {
+  max-width: 800px;
+  margin: 0 auto 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #ffffff38;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.landingNav > div {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  line-height: 2.3;
+}
+
+.landingNav strong {
+  color: #ffb5cc;
+}
+
+.landingNav ul {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(12px, 2vw, 24px);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.landingNav a {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 /* AuthHeader.module.css の .header と同じ背景・発光。上端にラインを置く。 */
 .auth {
   position: relative;

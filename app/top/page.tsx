@@ -20,9 +20,9 @@ import TopLandingVisual from './TopLandingVisual';
 import styles from './top.module.css';
 
 export const metadata = {
-  title: 'Procom（プロコム） - SNS・プロフィール・リンク集を1ページに集約',
+  title: '無料でプロフィール作成・SNSリンクまとめ｜Procom（プロコム）',
   description:
-    'クリエイター向けのプロフィールページ。SNSと実績をひとつのURLに。無料で始められます。',
+    'Procom（プロコム）は、クリエイター向けの無料プロフィールサイトです。SNSのリンクや作品、活動予定を1ページにまとめて、ひとつのURLでシェアできます。',
   alternates: {
     canonical: '/top',
   },

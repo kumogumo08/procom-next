@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   return [
     { url: `${SITE}/top`, lastModified, changeFrequency: 'weekly', priority: 1 },
+    { url: `${SITE}/pro`, lastModified },
     { url: `${SITE}/users`, lastModified, changeFrequency: 'daily', priority: 0.8 },
   ];
 }

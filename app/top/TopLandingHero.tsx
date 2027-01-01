@@ -180,7 +180,7 @@ export default function TopLandingHero({ children }: { children: ReactNode }) {
         <div className={pageStyles.heroInner}>
           <header>
             <h1 className={styles.heroHeadline}>
-              あなたの活動を、<br />ひとつのページに。
+              プロフィールを<br />無料で作ろう。
             </h1>
             <p className={styles.topLandingSub}>
               SNSも、作品も、活動予定も、ショップも。<br />
